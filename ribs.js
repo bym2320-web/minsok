@@ -1172,7 +1172,6 @@
         const id = delOrderBtn.dataset.ribOrderDelete;
         const found = ribsState.orders.find(function (o) { return o.id === id; });
         if (!found) return;
-        const b = getBridge();
         const doDel = function () {
           const nextOrders = ribsState.orders.filter(function (o) { return o.id !== id; });
           if (ribsState.editingOrderId === id) resetOrderForm();
