@@ -70,6 +70,32 @@
     return window.MinsokBridge || null;
   }
 
+  function isAdminUser() {
+    const b = getBridge();
+    if (!b || typeof b.getCurrentUser !== 'function') return false;
+    const u = b.getCurrentUser();
+    return !!(u && u.isAdmin === true);
+  }
+
+  function isOfficeUser() {
+    const b = getBridge();
+    if (!b || typeof b.getCurrentUser !== 'function') return false;
+    const u = b.getCurrentUser();
+    if (!u) return false;
+    const wp = typeof b.normalizeWorkplace === 'function'
+      ? b.normalizeWorkplace(u.workplace)
+      : (u.workplace === 'office' ? 'office' : 'field');
+    return wp === 'office';
+  }
+
+  function canEditNotice() {
+    return isAdminUser();
+  }
+
+  function canEditOrder() {
+    return isAdminUser() || isOfficeUser();
+  }
+
   function esc(val) {
     const b = getBridge();
     if (b && typeof b.escapeHtml === 'function') return b.escapeHtml(val);
@@ -261,6 +287,10 @@
   function saveVendorsToDb(nextList, successMsg) {
     const b = getBridge();
     if (!b) return;
+    if (!canEditOrder()) {
+      b.showToast('관리자 또는 사무실 인원만 수정할 수 있습니다.');
+      return;
+    }
     const db = b.getDb();
     if (!db) return;
 
@@ -278,6 +308,10 @@
   function saveOrdersToDb(nextList, toastMsg, pushBody) {
     const b = getBridge();
     if (!b) return;
+    if (!canEditOrder()) {
+      b.showToast('관리자 또는 사무실 인원만 수정할 수 있습니다.');
+      return;
+    }
     const db = b.getDb();
     const user = b.getCurrentUser();
     if (!db) return;
@@ -302,6 +336,10 @@
   function submitRibsNotice() {
     const b = getBridge();
     if (!b) return;
+    if (!canEditNotice()) {
+      b.showToast('배송 공지는 관리자만 수정할 수 있습니다.');
+      return;
+    }
     const db = b.getDb();
     const user = b.getCurrentUser();
     if (!db || !user) return;
@@ -375,6 +413,10 @@
   function submitRibsOrder() {
     const b = getBridge();
     if (!b) return;
+    if (!canEditOrder()) {
+      b.showToast('짝갈비 발주는 관리자 또는 사무실 인원만 수정할 수 있습니다.');
+      return;
+    }
     const user = b.getCurrentUser();
     if (!user) return;
 
@@ -445,6 +487,7 @@
     const pendingOrderCount = getSortedOrders().filter(function (o) { return !o.done; }).length;
     const isTodaySelected = (ribsState.selectedDate || getTodayKey()) === getTodayKey();
 
+    const allowVendorEdit = canEditOrder();
     const vendorRowsHtml = (ribsState.vendors || []).map(function (v) {
       return `
         <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80">
@@ -452,12 +495,14 @@
             <span class="text-xs font-extrabold text-slate-900 truncate">${esc(v.name)}</span>
             <span class="px-1.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-extrabold shrink-0">${esc(v.region)}</span>
           </div>
-          <button
-            type="button"
-            data-rib-del-vendor="${esc(v.id)}"
-            class="w-5 h-5 rounded-md bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 text-slate-400 hover:text-red-600 text-[10px] font-bold cursor-pointer transition shrink-0"
-            title="삭제"
-          >✕</button>
+          ${allowVendorEdit ? `
+            <button
+              type="button"
+              data-rib-del-vendor="${esc(v.id)}"
+              class="w-5 h-5 rounded-md bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 text-slate-400 hover:text-red-600 text-[10px] font-bold cursor-pointer transition shrink-0"
+              title="삭제"
+            >✕</button>
+          ` : ''}
         </div>
       `;
     }).join('');
@@ -531,27 +576,29 @@
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               ${vendorRowsHtml}
             </div>
-            <div class="flex items-center gap-1.5 pt-2 border-t border-slate-200/70 flex-wrap sm:flex-nowrap">
-              <input
-                id="ribNewVendorName"
-                type="text"
-                placeholder="업체명 (예: 우가원정육점)"
-                class="flex-1 min-w-[110px] px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold"
-              />
-              <input
-                id="ribNewVendorRegion"
-                type="text"
-                placeholder="지역 (예: 전주)"
-                class="flex-1 min-w-[90px] px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold"
-              />
-              <button
-                type="button"
-                data-rib-add-vendor="1"
-                class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap shrink-0"
-              >
-                + 등록
-              </button>
-            </div>
+            ${allowVendorEdit ? `
+              <div class="flex items-center gap-1.5 pt-2 border-t border-slate-200/70 flex-wrap sm:flex-nowrap">
+                <input
+                  id="ribNewVendorName"
+                  type="text"
+                  placeholder="업체명 (예: 우가원정육점)"
+                  class="flex-1 min-w-[110px] px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold"
+                />
+                <input
+                  id="ribNewVendorRegion"
+                  type="text"
+                  placeholder="지역 (예: 전주)"
+                  class="flex-1 min-w-[90px] px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold"
+                />
+                <button
+                  type="button"
+                  data-rib-add-vendor="1"
+                  class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap shrink-0"
+                >
+                  + 등록
+                </button>
+              </div>
+            ` : ''}
             <p class="text-[11px] text-slate-400 font-medium">
               ※ 등록된 업체는 [배송 공지] 자동 지역 매칭과 [짝갈비 발주] 업체 선택에 공통으로 적용됩니다.
             </p>
@@ -565,10 +612,18 @@
   // 렌더링: 탭 1 [배송 공지] (기존 기능 100% 유지 + 컴팩트)
   // =========================================================
   function renderNoticeTabHtml() {
+    const allowEdit = canEditNotice();
     const previewText = ribsState.draftText.trim() ? applyVendorRegions(ribsState.draftText) : '';
-    const isEditing = !!ribsState.editingNoticeId;
+    const isEditing = allowEdit && !!ribsState.editingNoticeId;
 
-    const composerHtml = `
+    const composerHtml = !allowEdit
+      ? `
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-xs font-extrabold text-slate-800">🥩 짝갈비 배송 공지</span>
+          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자)</span>
+        </div>
+      `
+      : `
       <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-2.5">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div>
@@ -637,8 +692,10 @@
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <button type="button" data-rib-copy="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold cursor-pointer transition">복사</button>
-                  <button type="button" data-rib-edit="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-extrabold cursor-pointer transition">수정</button>
-                  <button type="button" data-rib-delete="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition">삭제</button>
+                  ${allowEdit ? `
+                    <button type="button" data-rib-edit="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-extrabold cursor-pointer transition">수정</button>
+                    <button type="button" data-rib-delete="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition">삭제</button>
+                  ` : ''}
                 </div>
               </div>
               <pre class="text-sm font-semibold text-slate-800 whitespace-pre-wrap break-words font-sans leading-relaxed bg-slate-50/80 rounded-xl p-3 border border-slate-100">${esc(item.content)}</pre>
@@ -653,7 +710,8 @@
   // 렌더링: 탭 2 [짝갈비 발주] (신규 추가)
   // =========================================================
   function renderOrderTabHtml() {
-    const isEditing = !!ribsState.editingOrderId;
+    const allowEdit = canEditOrder();
+    const isEditing = allowEdit && !!ribsState.editingOrderId;
     const sortedOrders = getSortedOrders();
     const pendingCount = sortedOrders.filter(function (o) { return !o.done; }).length;
     const doneCount = sortedOrders.length - pendingCount;
@@ -691,8 +749,8 @@
       `;
     }).join('');
 
-    // 발주 입력 폼 카드
-    const orderFormHtml = `
+    // 발주 입력 폼 카드 (관리자 또는 사무실 소속만 표시)
+    const orderFormHtml = !allowEdit ? '' : `
       <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-3">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <h2 class="text-sm font-extrabold text-slate-900">${isEditing ? '✏️ 짝갈비 발주 수정' : '📝 짝갈비 발주 입력'}</h2>
@@ -789,10 +847,11 @@
     // 발주 리스트 상단 액션 바 (건수 + 전체 발주 카톡 복사)
     const listToolbarHtml = `
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
           <span class="text-xs font-extrabold text-slate-800">발주 현황</span>
           <span class="px-2 py-0.5 rounded-full bg-red-50 text-[#B30E2A] text-[11px] font-extrabold">미배정 ${pendingCount}건</span>
           ${doneCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-extrabold">완료 ${doneCount}건</span>` : ''}
+          ${!allowEdit ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자 · 사무실)</span>' : ''}
         </div>
         <button
           type="button"
@@ -818,12 +877,13 @@
               <!-- 카드 상단: 배정완료 체크 + 업체명(지역) + 배송요일 배지 + 복사/수정/삭제 -->
               <div class="flex items-start justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 flex-wrap min-w-0">
-                  <label class="inline-flex items-center gap-1.5 cursor-pointer select-none shrink-0" title="배정 완료 체크">
+                  <label class="inline-flex items-center gap-1.5 ${allowEdit ? 'cursor-pointer' : 'cursor-not-allowed'} select-none shrink-0" title="${allowEdit ? '배정 완료 체크' : '관리자·사무실만 체크 가능'}">
                     <input
                       type="checkbox"
                       data-rib-order-toggle-done="${esc(ord.id)}"
                       ${isDone ? 'checked' : ''}
-                      class="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+                      ${allowEdit ? '' : 'disabled'}
+                      class="w-4 h-4 rounded accent-emerald-600 ${allowEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}"
                     />
                   </label>
                   <h3 class="text-sm sm:text-base font-extrabold tracking-tight break-words ${isDone ? 'line-through text-slate-500' : 'text-slate-900'}">${esc(ord.vendor)}</h3>
@@ -833,8 +893,10 @@
 
                 <div class="flex items-center gap-1 shrink-0">
                   <button type="button" data-rib-order-copy="${esc(ord.id)}" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold cursor-pointer transition">복사</button>
-                  <button type="button" data-rib-order-edit="${esc(ord.id)}" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-extrabold cursor-pointer transition">수정</button>
-                  <button type="button" data-rib-order-delete="${esc(ord.id)}" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition">삭제</button>
+                  ${allowEdit ? `
+                    <button type="button" data-rib-order-edit="${esc(ord.id)}" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-extrabold cursor-pointer transition">수정</button>
+                    <button type="button" data-rib-order-delete="${esc(ord.id)}" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition">삭제</button>
+                  ` : ''}
                 </div>
               </div>
 
@@ -962,6 +1024,11 @@
 
       const editBtn = e.target.closest('[data-rib-edit]');
       if (editBtn) {
+        const b = getBridge();
+        if (!canEditNotice()) {
+          if (b) b.showToast('배송 공지는 관리자만 수정할 수 있습니다.');
+          return;
+        }
         const id = editBtn.dataset.ribEdit;
         const target = ribsState.notices.find(function (x) { return x.id === id; });
         if (!target) return;
@@ -974,8 +1041,12 @@
 
       const delNoticeBtn = e.target.closest('[data-rib-delete]');
       if (delNoticeBtn) {
-        const id = delNoticeBtn.dataset.ribDelete;
         const b = getBridge();
+        if (!canEditNotice()) {
+          if (b) b.showToast('배송 공지는 관리자만 삭제할 수 있습니다.');
+          return;
+        }
+        const id = delNoticeBtn.dataset.ribDelete;
         const db = b ? b.getDb() : null;
         if (!db) return;
         const doDelete = function () {
@@ -1071,6 +1142,11 @@
       // 개별 발주 수정
       const editOrderBtn = e.target.closest('[data-rib-order-edit]');
       if (editOrderBtn) {
+        const b = getBridge();
+        if (!canEditOrder()) {
+          if (b) b.showToast('짝갈비 발주는 관리자 또는 사무실 인원만 수정할 수 있습니다.');
+          return;
+        }
         const id = editOrderBtn.dataset.ribOrderEdit;
         const found = ribsState.orders.find(function (o) { return o.id === id; });
         if (!found) return;
@@ -1088,6 +1164,11 @@
       // 개별 발주 삭제
       const delOrderBtn = e.target.closest('[data-rib-order-delete]');
       if (delOrderBtn) {
+        const b = getBridge();
+        if (!canEditOrder()) {
+          if (b) b.showToast('짝갈비 발주는 관리자 또는 사무실 인원만 삭제할 수 있습니다.');
+          return;
+        }
         const id = delOrderBtn.dataset.ribOrderDelete;
         const found = ribsState.orders.find(function (o) { return o.id === id; });
         if (!found) return;
@@ -1133,6 +1214,12 @@
 
       // 배정 완료 체크박스 토글
       if (target.dataset.ribOrderToggleDone) {
+        if (!canEditOrder()) {
+          target.checked = !target.checked;
+          const b = getBridge();
+          if (b) b.showToast('관리자 또는 사무실 인원만 변경할 수 있습니다.');
+          return;
+        }
         const id = target.dataset.ribOrderToggleDone;
         const checked = !!target.checked;
         const nextOrders = ribsState.orders.map(function (ord) {
