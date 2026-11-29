@@ -2,6 +2,7 @@
   'use strict';
 
   const COLLECTION = 'hanwooSpecs';
+  const GRADING_COLLECTION = 'hanwooGradingSheets';
 
   const FIXED_CUTS = [
     '안심', '등심', '채끝', '양지', '설도', '앞다리', '사태',
@@ -10,7 +11,7 @@
 
   const GRADES = ['1++(9)', '1++(8)', '1++(7)', '1+', '1등급', '2등급', '기타'];
 
-  // 당일 소머리 스펙 5개 고정 옵션 (+(택배) 토글 제외, 깔끔한 5개 버튼)
+  // 당일 소머리 스펙 5개 고정 옵션
   const HEAD_SPEC_TYPES = ['4각', '4각 우설X', '골발', '골발 우설X', '택배'];
 
   const HEAD_GROUPS = [
@@ -73,10 +74,12 @@
 
   const hsState = {
     selectedDate: getTodayKey(),
-    subTab: 'spec', // 'spec' | 'head' | 'order'
+    subTab: 'grade', // 'grade' (맨앞) | 'spec' | 'head' | 'order'
     specs: createDefaultSpecs(),
     headSpecs: createDefaultHeadSpecs(),
-    orders: [], // [{ id, vendor, items: [{ id, grade, partName, qty, note, done }], createdAt, authorName }]
+    orders: [],
+    gradingSheets: [], // [{ id, dateKey, title, dataUrl, origSize, compSize, authorName, createdAt }]
+    uploadingGrade: false,
     updatedAt: null,
     updatedBy: null,
 
@@ -84,7 +87,7 @@
     editingCut: null,
     editingCutText: '',
 
-    // 소머리 스펙 입력 폼 상태 (그룹별 독립 유지)
+    // 소머리 스펙 입력 폼 상태
     headForm: {
       chinhanwoo: { type: '4각', qty: '', note: '' },
       purchase: { type: '4각', qty: '', note: '' }
@@ -96,8 +99,20 @@
     formItems: [createEmptyOrderItem()],
 
     unsubscribe: null,
+    unsubscribeGrading: null,
     initialized: false,
     listenersBound: false
+  };
+
+  // 전체 화면 이미지 확대 뷰어 상태
+  const viewerState = {
+    scale: 1,
+    tx: 0,
+    ty: 0,
+    dragging: false,
+    startX: 0,
+    startY: 0,
+    lastTap: 0
   };
 
   function getBridge() {
@@ -131,12 +146,21 @@
     return `${parts[1]}/${parts[2]}(${wk})`;
   }
 
+  function formatTimeHm(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
   function formatUpdated(ts, by) {
     if (!ts) return '저장 기록 없음';
-    const d = new Date(ts);
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
-    return `최종 수정 ${hh}:${mm}${by ? ` (${by})` : ''}`;
+    return `최종 수정 ${formatTimeHm(ts)}${by ? ` (${by})` : ''}`;
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes <= 0) return '0 KB';
+    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    return Math.round(bytes / 1024) + ' KB';
   }
 
   function isSpecialSpec(val) {
@@ -156,16 +180,65 @@
     return String(Math.round(n * 10) / 10);
   }
 
+  // 이미지 자동 압축 (가로 최대 1200px, JPEG 0.72 -> 약 150~250KB)
+  function compressImageFile(file) {
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onerror = function () { reject(new Error('파일을 읽을 수 없습니다.')); };
+      reader.onload = function (ev) {
+        const img = new Image();
+        img.onerror = function () { reject(new Error('이미지 형식이 올바르지 않습니다.')); };
+        img.onload = function () {
+          const maxW = 1200;
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (w > maxW) {
+            h = Math.round(h * (maxW / w));
+            w = maxW;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+
+          let quality = 0.72;
+          let dataUrl = canvas.toDataURL('image/jpeg', quality);
+          // Firestore 1MB 제한 여유 확보 (약 450KB 이하로 유지)
+          if (dataUrl.length > 600000) {
+            quality = 0.58;
+            dataUrl = canvas.toDataURL('image/jpeg', quality);
+          }
+          const compSize = Math.round((dataUrl.length * 3) / 4);
+          resolve({
+            dataUrl: dataUrl,
+            origSize: file.size || compSize,
+            compSize: compSize
+          });
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   function subscribeDateDoc(dateKey) {
     if (typeof hsState.unsubscribe === 'function') {
       hsState.unsubscribe();
       hsState.unsubscribe = null;
+    }
+    if (typeof hsState.unsubscribeGrading === 'function') {
+      hsState.unsubscribeGrading();
+      hsState.unsubscribeGrading = null;
     }
     const b = getBridge();
     if (!b) return;
     const db = b.getDb();
     if (!db) return;
 
+    // 1. 가공 스펙 / 소머리 스펙 / 발주 실시간 동기화
     hsState.unsubscribe = db.collection(COLLECTION).doc(dateKey).onSnapshot(function (doc) {
       if (doc.exists) {
         const data = doc.data() || {};
@@ -193,6 +266,22 @@
     }, function (err) {
       console.error('hanwooSpecs onSnapshot 오류:', err);
     });
+
+    // 2. 등급판정서 이미지 실시간 동기화 (1장당 1문서로 저장해 1MB 제한 방지)
+    hsState.unsubscribeGrading = db.collection(GRADING_COLLECTION)
+      .where('dateKey', '==', dateKey)
+      .onSnapshot(function (snapshot) {
+        const list = [];
+        snapshot.forEach(function (doc) {
+          const d = doc.data();
+          if (d && d.id && d.dataUrl) list.push(d);
+        });
+        list.sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+        hsState.gradingSheets = list;
+        render();
+      }, function (err) {
+        console.error('hanwooGradingSheets onSnapshot 오류:', err);
+      });
   }
 
   function saveDoc(nextSpecs, nextHeadSpecs, nextOrders, toastMsg, pushTitle, pushBody) {
@@ -222,6 +311,169 @@
         console.error('hanwooSpecs 저장 오류:', err);
         b.showToast('저장 중 오류가 발생했습니다.');
       });
+  }
+
+  function handleGradingFileUpload(files) {
+    const b = getBridge();
+    if (!b || !hasAccess()) return;
+    const db = b.getDb();
+    const user = b.getCurrentUser();
+    if (!db || !user || !files || files.length === 0) return;
+
+    const fileArr = Array.from(files).slice(0, 5);
+    hsState.uploadingGrade = true;
+    render();
+
+    const baseCount = hsState.gradingSheets.length;
+    const tasks = fileArr.map(function (file, idx) {
+      return compressImageFile(file).then(function (res) {
+        const now = Date.now() + idx;
+        const id = 'grd_' + now + '_' + Math.random().toString(36).slice(2, 6);
+        const title = `${formatDateKo(hsState.selectedDate)} 등급판정서 #${baseCount + idx + 1}`;
+        const docData = {
+          id: id,
+          dateKey: hsState.selectedDate,
+          title: title,
+          dataUrl: res.dataUrl,
+          origSize: res.origSize,
+          compSize: res.compSize,
+          authorName: user.name,
+          createdAt: now
+        };
+        return db.collection(GRADING_COLLECTION).doc(id).set(docData).then(function () {
+          return res;
+        });
+      });
+    });
+
+    Promise.all(tasks)
+      .then(function (results) {
+        hsState.uploadingGrade = false;
+        const first = results[0];
+        if (results.length === 1 && first) {
+          b.showToast(`등급판정서 등록 완료 (${formatBytes(first.origSize)} → ${formatBytes(first.compSize)})`);
+        } else {
+          b.showToast(`등급판정서 ${results.length}장 자동 압축 등록 완료!`);
+        }
+        if (typeof b.sendFcmPushForHanwooSpec === 'function') {
+          b.sendFcmPushForHanwooSpec(
+            '[등급판정서] 등록',
+            `${formatDateKo(hsState.selectedDate)} 등급판정서 ${results.length}장이 등록되었습니다.`,
+            user.name
+          );
+        }
+        render();
+      })
+      .catch(function (err) {
+        console.error('등급판정서 업로드 오류:', err);
+        hsState.uploadingGrade = false;
+        b.showToast('이미지 압축/저장 중 오류가 발생했습니다.');
+        render();
+      });
+  }
+
+  // =========================================================
+  // 전체 화면 이미지 확대 뷰어 모달
+  // =========================================================
+  function ensureZoomModal() {
+    let modal = document.getElementById('hsGradeZoomModal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'hsGradeZoomModal';
+    modal.className = 'hidden fixed inset-0 z-[80] bg-slate-950/95 flex flex-col select-none';
+    modal.innerHTML = `
+      <div class="px-4 py-3 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <p id="hsZoomTitle" class="text-xs sm:text-sm font-extrabold text-white truncate">등급판정서</p>
+          <p class="text-[10.5px] font-medium text-slate-400">더블 탭 또는 버튼으로 확대 · 드래그로 이동</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" id="hsZoomOutBtn" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-sm font-extrabold cursor-pointer">−</button>
+          <span id="hsZoomPct" class="text-xs font-extrabold text-slate-200 min-w-[42px] text-center">100%</span>
+          <button type="button" id="hsZoomInBtn" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-sm font-extrabold cursor-pointer">+</button>
+          <button type="button" id="hsZoomResetBtn" class="px-2.5 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold cursor-pointer">원본</button>
+          <button type="button" id="hsZoomCloseBtn" class="w-8 h-8 rounded-lg bg-[#B30E2A] hover:bg-[#960B22] text-white text-sm font-extrabold cursor-pointer">✕</button>
+        </div>
+      </div>
+      <div id="hsZoomStage" class="flex-1 overflow-hidden flex items-center justify-center touch-none cursor-grab active:cursor-grabbing p-2">
+        <img id="hsZoomImg" src="" alt="등급판정서 확대" class="max-w-full max-h-full object-contain transition-transform duration-75" draggable="false" />
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const img = modal.querySelector('#hsZoomImg');
+    const stage = modal.querySelector('#hsZoomStage');
+    const pct = modal.querySelector('#hsZoomPct');
+
+    function applyTransform() {
+      img.style.transform = `translate(${viewerState.tx}px, ${viewerState.ty}px) scale(${viewerState.scale})`;
+      pct.textContent = `${Math.round(viewerState.scale * 100)}%`;
+    }
+
+    function setScale(next) {
+      viewerState.scale = Math.max(1, Math.min(4, next));
+      if (viewerState.scale === 1) {
+        viewerState.tx = 0;
+        viewerState.ty = 0;
+      }
+      applyTransform();
+    }
+
+    modal.querySelector('#hsZoomInBtn').addEventListener('click', function () { setScale(viewerState.scale + 0.5); });
+    modal.querySelector('#hsZoomOutBtn').addEventListener('click', function () { setScale(viewerState.scale - 0.5); });
+    modal.querySelector('#hsZoomResetBtn').addEventListener('click', function () { setScale(1); });
+    modal.querySelector('#hsZoomCloseBtn').addEventListener('click', function () {
+      modal.classList.add('hidden');
+    });
+
+    stage.addEventListener('pointerdown', function (e) {
+      const now = Date.now();
+      if (now - viewerState.lastTap < 280) {
+        setScale(viewerState.scale > 1.2 ? 1 : 2.2);
+        viewerState.lastTap = 0;
+        return;
+      }
+      viewerState.lastTap = now;
+      if (viewerState.scale <= 1) return;
+      viewerState.dragging = true;
+      viewerState.startX = e.clientX - viewerState.tx;
+      viewerState.startY = e.clientY - viewerState.ty;
+      if (stage.setPointerCapture) stage.setPointerCapture(e.pointerId);
+    });
+
+    stage.addEventListener('pointermove', function (e) {
+      if (!viewerState.dragging) return;
+      viewerState.tx = e.clientX - viewerState.startX;
+      viewerState.ty = e.clientY - viewerState.startY;
+      applyTransform();
+    });
+
+    stage.addEventListener('pointerup', function () { viewerState.dragging = false; });
+    stage.addEventListener('pointercancel', function () { viewerState.dragging = false; });
+
+    stage.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      setScale(viewerState.scale + (e.deltaY < 0 ? 0.35 : -0.35));
+    }, { passive: false });
+
+    modal._openWith = function (title, src) {
+      modal.querySelector('#hsZoomTitle').textContent = title || '등급판정서';
+      img.src = src;
+      viewerState.scale = 1;
+      viewerState.tx = 0;
+      viewerState.ty = 0;
+      applyTransform();
+      modal.classList.remove('hidden');
+    };
+
+    return modal;
+  }
+
+  function openGradeZoom(sheet) {
+    if (!sheet || !sheet.dataUrl) return;
+    const modal = ensureZoomModal();
+    modal._openWith(sheet.title, sheet.dataUrl);
   }
 
   function copyText(text, successMsg) {
@@ -310,7 +562,88 @@
   }
 
   // =========================================================
-  // 탭 1: [당일 가공 스펙] (14개 고정 부위)
+  // 탭 1 (맨앞): [📄 등급판정서] (자동 압축 업로드 · 확대 뷰어 · 15일 자동 삭제)
+  // =========================================================
+  function renderGradeTabHtml() {
+    const sheets = hsState.gradingSheets || [];
+
+    const uploadCardHtml = `
+      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2">
+            <span class="text-xs sm:text-sm font-extrabold text-slate-900">📄 ${esc(formatDateKo(hsState.selectedDate))} 등급판정서</span>
+            <span class="px-2 py-0.5 rounded-full bg-red-50 text-[#B30E2A] text-[10.5px] font-extrabold">${sheets.length}장</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 15일 후 자동 삭제</span>
+        </div>
+
+        <label class="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl border-2 border-dashed border-[#B30E2A]/35 bg-red-50/30 hover:bg-red-50/60 text-[#B30E2A] text-xs sm:text-sm font-extrabold cursor-pointer transition">
+          <span>${hsState.uploadingGrade ? '⏳ 자동 압축 및 저장 중...' : '📷 등급판정서 사진 선택 (자동 압축 · 여러 장 가능)'}</span>
+          <input
+            id="hsGradeFileInput"
+            type="file"
+            accept="image/*"
+            multiple
+            ${hsState.uploadingGrade ? 'disabled' : ''}
+            class="hidden"
+          />
+        </label>
+        <p class="text-[11px] font-medium text-slate-400">
+          ※ 사진을 선택하면 글자·형광펜이 또렷하게 보이도록 자동 압축(약 200KB)되어 저장됩니다.
+        </p>
+      </section>
+    `;
+
+    const listHtml = sheets.length === 0
+      ? `
+        <div class="bg-white rounded-2xl border border-slate-200/80 py-12 px-4 text-center space-y-1">
+          <p class="text-sm font-bold text-slate-400">${esc(formatDateKo(hsState.selectedDate))}에 등록된 등급판정서가 없습니다.</p>
+          <p class="text-xs font-medium text-slate-400">위 버튼으로 단톡에서 받은 등급판정서 사진을 올려주세요.</p>
+        </div>
+      `
+      : sheets.map(function (sh) {
+          const sizeInfo = (sh.origSize && sh.compSize)
+            ? `${formatBytes(sh.origSize)} → ${formatBytes(sh.compSize)}`
+            : (sh.compSize ? formatBytes(sh.compSize) : '');
+          return `
+            <article class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+              <div class="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${esc(sh.title || '등급판정서')}</h3>
+                    ${sizeInfo ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold">${esc(sizeInfo)}</span>` : ''}
+                  </div>
+                  <p class="text-[11px] font-semibold text-slate-400 mt-0.5">${esc(sh.authorName || '')} · ${esc(formatTimeHm(sh.createdAt))}</p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    data-hs-zoom-grade="${esc(sh.id)}"
+                    class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-extrabold cursor-pointer transition"
+                  >🔍 확대</button>
+                  <button
+                    type="button"
+                    data-hs-del-grade="${esc(sh.id)}"
+                    class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition"
+                  >삭제</button>
+                </div>
+              </div>
+              <div data-hs-zoom-grade="${esc(sh.id)}" class="bg-slate-50 p-2 cursor-zoom-in">
+                <img
+                  src="${sh.dataUrl}"
+                  alt="${esc(sh.title || '등급판정서')}"
+                  class="w-full max-h-[540px] object-contain rounded-xl border border-slate-200/80 bg-white mx-auto"
+                />
+              </div>
+            </article>
+          `;
+        }).join('');
+
+    return uploadCardHtml + `<div class="space-y-3">${listHtml}</div>`;
+  }
+
+  // =========================================================
+  // 탭 2: [당일 가공 스펙] (14개 고정 부위)
   // =========================================================
   function renderSpecTabHtml() {
     const specialCount = FIXED_CUTS.filter(function (c) { return isSpecialSpec(hsState.specs[c]); }).length;
@@ -381,7 +714,6 @@
     }).join('');
 
     return `
-      <!-- 스펙 상단 액션 바 -->
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-2">
           <span class="text-xs font-extrabold text-slate-700">14개 고정 부위</span>
@@ -407,7 +739,6 @@
         </div>
       </div>
 
-      <!-- 14개 부위 카드 그리드 -->
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         ${cardsHtml}
       </div>
@@ -415,7 +746,7 @@
   }
 
   // =========================================================
-  // 탭 2: [당일 소머리 스펙] (친한우 / 한우매입 분리 + 5개 빠른 버튼)
+  // 탭 3: [당일 소머리 스펙] (친한우 / 한우매입 분리 + 5개 빠른 버튼)
   // =========================================================
   function renderHeadTabHtml() {
     const chinTotal = sumHeadQty(hsState.headSpecs.chinhanwoo);
@@ -488,7 +819,6 @@
 
       return `
         <section class="bg-white rounded-2xl border border-slate-200/90 ${grp.borderCls} shadow-sm p-4 space-y-3">
-          <!-- 카드 헤더 -->
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-2">
               <h3 class="text-base font-extrabold text-slate-900">${esc(grp.title)}</h3>
@@ -499,10 +829,8 @@
             </span>
           </div>
 
-          <!-- 등록된 소머리 항목 리스트 -->
           <div class="space-y-1.5">${itemsHtml}</div>
 
-          <!-- 빠른 추가 입력 영역 -->
           <div class="pt-3 border-t border-slate-100 space-y-2.5">
             <div class="flex items-center gap-1.5 flex-wrap">
               ${typeBtnsHtml}
@@ -545,7 +873,7 @@
   }
 
   // =========================================================
-  // 탭 3: [당일 생산분 발주]
+  // 탭 4: [당일 생산분 발주]
   // =========================================================
   function renderOrderTabHtml() {
     const isEditing = !!hsState.editingOrderId;
@@ -626,7 +954,6 @@
         }).join('');
 
     return `
-      <!-- 발주 상단 액션 바 -->
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
         <span class="text-xs font-extrabold text-slate-700">거래처 발주 ${hsState.orders.length}건</span>
         <button
@@ -638,7 +965,6 @@
         </button>
       </div>
 
-      <!-- 발주 추가/수정 입력 폼 -->
       <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <h3 class="text-sm font-extrabold text-slate-900">${isEditing ? '✏️ 거래처 발주 수정' : '➕ 거래처 발주 추가'}</h3>
@@ -676,7 +1002,6 @@
         </div>
       </section>
 
-      <!-- 거래처별 카드 목록 -->
       <div class="space-y-3">${orderCardsHtml}</div>
     `;
   }
@@ -690,9 +1015,11 @@
       return;
     }
 
+    const isGrade = hsState.subTab === 'grade';
     const isSpec = hsState.subTab === 'spec';
     const isHead = hsState.subTab === 'head';
     const isOrder = hsState.subTab === 'order';
+    const gradeCount = (hsState.gradingSheets || []).length;
     const headTotal = sumHeadQty(hsState.headSpecs.chinhanwoo) + sumHeadQty(hsState.headSpecs.purchase);
 
     const headerHtml = `
@@ -706,27 +1033,35 @@
         </div>
 
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <!-- 내부 3개 탭: 당일 가공 스펙 / 당일 소머리 스펙 / 당일 생산분 발주 -->
+          <!-- 내부 4개 탭: 등급판정서(맨앞) / 당일 가공 스펙 / 당일 소머리 스펙 / 당일 생산분 발주 -->
           <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1 flex-wrap">
             <button
               type="button"
+              data-hs-subtab="grade"
+              class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isGrade ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+            >
+              <span>📄 등급판정서</span>
+              ${gradeCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isGrade ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${gradeCount}</span>` : ''}
+            </button>
+            <button
+              type="button"
               data-hs-subtab="spec"
-              class="px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isSpec ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="px-2.5 sm:px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isSpec ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
               🔪 당일 가공 스펙
             </button>
             <button
               type="button"
               data-hs-subtab="head"
-              class="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHead ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHead ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
-              <span>🐮 당일 소머리 스펙</span>
+              <span>🐮 소머리 스펙</span>
               ${headTotal > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isHead ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${formatNumberClean(headTotal)}</span>` : ''}
             </button>
             <button
               type="button"
               data-hs-subtab="order"
-              class="px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isOrder ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="px-2.5 sm:px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isOrder ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
               📦 당일 생산분 발주
             </button>
@@ -753,7 +1088,8 @@
     `;
 
     let bodyHtml = '';
-    if (isSpec) bodyHtml = renderSpecTabHtml();
+    if (isGrade) bodyHtml = renderGradeTabHtml();
+    else if (isSpec) bodyHtml = renderSpecTabHtml();
     else if (isHead) bodyHtml = renderHeadTabHtml();
     else bodyHtml = renderOrderTabHtml();
 
@@ -777,6 +1113,47 @@
         hsState.selectedDate = getTodayKey();
         hsState.editingCut = null;
         subscribeDateDoc(hsState.selectedDate);
+        return;
+      }
+
+      // =================================================
+      // [📄 등급판정서] 이벤트
+      // =================================================
+      const zoomBtn = e.target.closest('[data-hs-zoom-grade]');
+      if (zoomBtn) {
+        const id = zoomBtn.dataset.hsZoomGrade;
+        const found = (hsState.gradingSheets || []).find(function (x) { return x.id === id; });
+        if (found) openGradeZoom(found);
+        return;
+      }
+
+      const delGradeBtn = e.target.closest('[data-hs-del-grade]');
+      if (delGradeBtn) {
+        const id = delGradeBtn.dataset.hsDelGrade;
+        const b = getBridge();
+        const db = b ? b.getDb() : null;
+        if (!db) return;
+        const doDel = function () {
+          db.collection(GRADING_COLLECTION).doc(id).delete()
+            .then(function () {
+              if (b) b.showToast('등급판정서가 삭제되었습니다.');
+            })
+            .catch(function (err) {
+              console.error('등급판정서 삭제 오류:', err);
+              if (b) b.showToast('삭제 중 오류가 발생했습니다.');
+            });
+        };
+        if (b && typeof b.openConfirmModal === 'function') {
+          b.openConfirmModal({
+            title: '등급판정서 삭제',
+            message: '이 등급판정서 이미지를 삭제하시겠습니까?',
+            okText: '삭제',
+            cancelText: '취소',
+            onConfirm: doDel
+          });
+        } else {
+          doDel();
+        }
         return;
       }
 
@@ -910,7 +1287,6 @@
         };
         nextHeadSpecs[grpKey].push(newItem);
 
-        // 입력창 초기화 (선택한 타입은 유지)
         hsState.headForm[grpKey].qty = '';
         hsState.headForm[grpKey].note = '';
 
@@ -1111,6 +1487,15 @@
         return;
       }
 
+      if (e.target && e.target.id === 'hsGradeFileInput') {
+        const files = e.target.files;
+        if (files && files.length > 0) {
+          handleGradingFileUpload(files);
+        }
+        e.target.value = '';
+        return;
+      }
+
       if (e.target && e.target.dataset.hsToggleItemDone) {
         const orderId = e.target.dataset.hsOrderId;
         const itemId = e.target.dataset.hsItemId;
@@ -1164,21 +1549,37 @@
     });
   }
 
-  function pruneOldHanwooSpecs() {
+  function getCutoffDateKey(daysAgo) {
+    const d = new Date();
+    d.setDate(d.getDate() - daysAgo);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function pruneOldData() {
     const b = getBridge();
     if (!b || !hasAccess()) return;
     const db = b.getDb();
     if (!db) return;
 
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - 30);
-    const cutoffKey = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, '0')}-${String(cutoffDate.getDate()).padStart(2, '0')}`;
-
+    // 1. 한우 스펙/소머리/발주: 30일 지난 문서 자동 삭제
+    const specCutoff = getCutoffDateKey(30);
     db.collection(COLLECTION).get().then(function (snapshot) {
       snapshot.forEach(function (doc) {
         const key = doc.id || (doc.data() && doc.data().dateKey) || '';
-        if (/^\d{4}-\d{2}-\d{2}$/.test(key) && key < cutoffKey) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(key) && key < specCutoff) {
           db.collection(COLLECTION).doc(doc.id).delete().catch(function () {});
+        }
+      });
+    }).catch(function () {});
+
+    // 2. 등급판정서 이미지: 15일 지난 문서 자동 삭제
+    const gradeCutoff = getCutoffDateKey(15);
+    db.collection(GRADING_COLLECTION).get().then(function (snapshot) {
+      snapshot.forEach(function (doc) {
+        const d = doc.data() || {};
+        const key = d.dateKey || '';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(key) && key < gradeCutoff) {
+          db.collection(GRADING_COLLECTION).doc(doc.id).delete().catch(function () {});
         }
       });
     }).catch(function () {});
@@ -1189,7 +1590,7 @@
     hsState.initialized = true;
     bindEvents();
     subscribeDateDoc(hsState.selectedDate);
-    setTimeout(pruneOldHanwooSpecs, 2500);
+    setTimeout(pruneOldData, 2500);
     render();
   }
 
