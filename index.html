@@ -831,17 +831,17 @@
   </div>
 
   <!-- 연차 관리 및 공유 모달 -->
-  <div id="leaveModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3">
-    <div class="w-full max-w-[540px] max-h-[88vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+  <div id="leaveModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4">
+    <div class="w-full max-w-[680px] max-h-[90vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
         <div>
-          <h3 class="text-base font-extrabold text-slate-900">🗓️ 연차 관리 · 전 직원 공유</h3>
-          <p class="text-[11px] font-semibold text-slate-500 mt-0.5">본인 연차를 등록하면 해당 날짜에 자동으로 휴무(연차)로 전환됩니다.</p>
+          <h3 class="text-base font-extrabold text-slate-900">🗓️ 연차 관리 · 월간 연차 캘린더</h3>
+          <p class="text-[11px] font-semibold text-slate-500 mt-0.5">누가 언제 쉬는지 한눈에 확인하고 겹치지 않게 연차를 등록하세요.</p>
         </div>
         <button id="closeLeaveModalBtn" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer">✕</button>
       </div>
 
-      <div class="flex-1 overflow-y-auto p-4 space-y-4">
+      <div class="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">
         <!-- 오늘 휴무자 요약 -->
         <div id="todayLeaveSummaryBox" class="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-3 space-y-1.5">
           <div class="flex items-center justify-between gap-2">
@@ -849,6 +849,29 @@
             <span id="todayLeaveCountBadge" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">0명</span>
           </div>
           <div id="todayLeaveNamesList" class="flex flex-wrap gap-1.5 text-xs font-bold text-slate-600"></div>
+        </div>
+
+        <!-- 직관적인 월간 연차 캘린더 -->
+        <div class="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-xs">
+          <div class="px-3.5 py-2.5 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5">
+              <button id="leaveCalPrevBtn" type="button" aria-label="이전 달" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold text-sm flex items-center justify-center cursor-pointer">‹</button>
+              <h4 id="leaveCalMonthTitle" class="text-sm font-extrabold text-slate-900 min-w-[92px] text-center"></h4>
+              <button id="leaveCalNextBtn" type="button" aria-label="다음 달" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold text-sm flex items-center justify-center cursor-pointer">›</button>
+              <button id="leaveCalTodayBtn" type="button" class="ml-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer">오늘</button>
+            </div>
+            <span class="text-[10.5px] font-bold text-slate-400">날짜 터치 시 시작일 자동 입력 · 2명↑ 강조</span>
+          </div>
+          <div class="grid grid-cols-7 text-center text-[11px] font-bold py-1.5 border-b border-slate-100 bg-white">
+            <span class="text-red-500">일</span>
+            <span class="text-slate-600">월</span>
+            <span class="text-slate-600">화</span>
+            <span class="text-slate-600">수</span>
+            <span class="text-slate-600">목</span>
+            <span class="text-slate-600">금</span>
+            <span class="text-blue-600">토</span>
+          </div>
+          <div id="leaveCalendarGrid" class="grid grid-cols-7 border-l border-slate-100"></div>
         </div>
 
         <!-- 내 연차 등록 폼 -->
@@ -1309,6 +1332,9 @@
         pendingPartOffAlerts: [],
         annualLeaves: [],
         leaveFilter: 'upcoming', // 'upcoming' | 'month' | 'mine'
+        leaveCalYear: nowDate.getFullYear(),
+        leaveCalMonth: nowDate.getMonth(),
+        leaveSelectedDate: null,
 
         currentUserName: null,
         activeTab: 'officeField', // 'officeField' | 'field'
@@ -2954,11 +2980,76 @@
         if (modal) modal.classList.add('hidden');
       }
 
+      function renderLeaveCalendar() {
+        const grid = document.getElementById('leaveCalendarGrid');
+        const titleEl = document.getElementById('leaveCalMonthTitle');
+        if (!grid || !titleEl) return;
+
+        const year = state.leaveCalYear;
+        const month = state.leaveCalMonth;
+        const todayKey = getDateKey();
+        titleEl.textContent = `${year}년 ${month + 1}월`;
+
+        const firstDay = new Date(year, month, 1);
+        const startWeekday = firstDay.getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const totalCells = Math.ceil((startWeekday + daysInMonth) / 7) * 7;
+
+        let html = '';
+        for (let i = 0; i < totalCells; i++) {
+          const cellDate = new Date(year, month, 1 - startWeekday + i);
+          const cellKey = getDateKey(cellDate);
+          const isCurrentMonth = cellDate.getMonth() === month;
+          const isToday = cellKey === todayKey;
+          const isSelected = cellKey === state.leaveSelectedDate;
+          const dow = cellDate.getDay();
+
+          const dayLeaves = (state.annualLeaves || []).filter(function (lv) {
+            const s = lv.startDate || '';
+            const e = lv.endDate || s;
+            return s <= cellKey && cellKey <= e;
+          });
+
+          let dayNumColor = isCurrentMonth ? 'text-slate-800' : 'text-slate-300';
+          if (isCurrentMonth && dow === 0) dayNumColor = 'text-red-500';
+          if (isCurrentMonth && dow === 6) dayNumColor = 'text-blue-600';
+
+          const dayNumHtml = isToday
+            ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#B30E2A] text-white text-[11px] font-extrabold">${cellDate.getDate()}</span>`
+            : `<span class="text-[11px] font-bold ${dayNumColor}">${cellDate.getDate()}</span>`;
+
+          const countTag = dayLeaves.length >= 2
+            ? `<span class="px-1 py-0.5 rounded bg-red-100 text-[#B30E2A] text-[9px] font-extrabold leading-none">${dayLeaves.length}명</span>`
+            : '';
+
+          const pillsHtml = dayLeaves.map(function (lv) {
+            const u = getUserByName(lv.userName);
+            const color = (u && u.color) || lv.userColor || '#059669';
+            const shortType = lv.type === '오전반차' ? '(오전)' : (lv.type === '오후반차' ? '(오후)' : '');
+            return `<div style="background-color:${escapeHtml(color)};" class="mt-0.5 px-1 py-0.5 rounded text-[9.5px] font-extrabold text-white truncate leading-tight" title="${escapeHtml(lv.userName)} (${escapeHtml(lv.type || '연차')})">${escapeHtml(lv.userName)}${shortType}</div>`;
+          }).join('');
+
+          const cellBg = isSelected
+            ? 'ring-2 ring-inset ring-[#B30E2A] bg-red-50/30 z-10'
+            : (dayLeaves.length >= 2 && isCurrentMonth ? 'bg-amber-50/45 hover:bg-amber-50' : (isCurrentMonth ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/40'));
+
+          html += `
+            <div data-leave-cal-date="${cellKey}" class="relative min-h-[64px] sm:min-h-[76px] p-1 border-r border-b border-slate-100 cursor-pointer transition ${cellBg}">
+              <div class="flex items-center justify-between gap-0.5">${dayNumHtml}${countTag}</div>
+              <div class="mt-0.5">${pillsHtml}</div>
+            </div>
+          `;
+        }
+        grid.innerHTML = html;
+      }
+
       function renderLeaveModal() {
         const me = getCurrentUser();
         if (!me) return;
         const todayKey = getDateKey();
         const thisMonthPrefix = todayKey.slice(0, 7);
+
+        renderLeaveCalendar();
 
         // 1. 오늘 휴무자 요약
         const todayLeaves = (state.annualLeaves || []).filter(function (lv) {
@@ -3640,6 +3731,54 @@
         if (leaveModalEl) {
           leaveModalEl.addEventListener('click', function (e) {
             if (e.target === this) closeLeaveModal();
+          });
+        }
+
+        const leaveCalPrevBtn = document.getElementById('leaveCalPrevBtn');
+        if (leaveCalPrevBtn) {
+          leaveCalPrevBtn.addEventListener('click', function () {
+            state.leaveCalMonth -= 1;
+            if (state.leaveCalMonth < 0) {
+              state.leaveCalMonth = 11;
+              state.leaveCalYear -= 1;
+            }
+            renderLeaveCalendar();
+          });
+        }
+        const leaveCalNextBtn = document.getElementById('leaveCalNextBtn');
+        if (leaveCalNextBtn) {
+          leaveCalNextBtn.addEventListener('click', function () {
+            state.leaveCalMonth += 1;
+            if (state.leaveCalMonth > 11) {
+              state.leaveCalMonth = 0;
+              state.leaveCalYear += 1;
+            }
+            renderLeaveCalendar();
+          });
+        }
+        const leaveCalTodayBtn = document.getElementById('leaveCalTodayBtn');
+        if (leaveCalTodayBtn) {
+          leaveCalTodayBtn.addEventListener('click', function () {
+            const now = new Date();
+            state.leaveCalYear = now.getFullYear();
+            state.leaveCalMonth = now.getMonth();
+            state.leaveSelectedDate = getDateKey(now);
+            renderLeaveCalendar();
+          });
+        }
+        const leaveCalGrid = document.getElementById('leaveCalendarGrid');
+        if (leaveCalGrid) {
+          leaveCalGrid.addEventListener('click', function (e) {
+            const cell = e.target.closest('[data-leave-cal-date]');
+            if (!cell) return;
+            const dateKey = cell.dataset.leaveCalDate;
+            state.leaveSelectedDate = dateKey;
+            const sInput = document.getElementById('leaveStartDateInput');
+            const eInput = document.getElementById('leaveEndDateInput');
+            if (sInput) sInput.value = dateKey;
+            if (eInput) eInput.value = dateKey;
+            renderLeaveCalendar();
+            showToast(`${dateKey} 선택됨 — 아래에서 바로 연차를 등록할 수 있습니다.`);
           });
         }
 

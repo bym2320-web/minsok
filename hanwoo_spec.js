@@ -811,11 +811,32 @@
     });
   }
 
+  function pruneOldHanwooSpecs() {
+    const b = getBridge();
+    if (!b || !hasAccess()) return;
+    const db = b.getDb();
+    if (!db) return;
+
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - 30);
+    const cutoffKey = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, '0')}-${String(cutoffDate.getDate()).padStart(2, '0')}`;
+
+    db.collection(COLLECTION).get().then(function (snapshot) {
+      snapshot.forEach(function (doc) {
+        const key = doc.id || (doc.data() && doc.data().dateKey) || '';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(key) && key < cutoffKey) {
+          db.collection(COLLECTION).doc(doc.id).delete().catch(function () {});
+        }
+      });
+    }).catch(function () {});
+  }
+
   function init() {
     if (hsState.initialized) return;
     hsState.initialized = true;
     bindEvents();
     subscribeDateDoc(hsState.selectedDate);
+    setTimeout(pruneOldHanwooSpecs, 2500);
     render();
   }
 
