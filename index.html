@@ -374,6 +374,16 @@
               class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer whitespace-nowrap flex items-center gap-1"
             ></button>
 
+            <!-- 연차 관리 (공유 + 본인 연차 설정) 버튼 -->
+            <button
+              id="openLeaveModalBtn"
+              type="button"
+              class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-extrabold transition cursor-pointer whitespace-nowrap flex items-center gap-1"
+            >
+              <span>🗓️</span>
+              <span>연차 관리</span>
+            </button>
+
             <!-- 카테고리별 알림 ON/OFF 설정 버튼 -->
             <button
               id="openNotifySettingsBtn"
@@ -820,6 +830,81 @@
     </div>
   </div>
 
+  <!-- 연차 관리 및 공유 모달 -->
+  <div id="leaveModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="w-full max-w-[540px] max-h-[88vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">🗓️ 연차 관리 · 전 직원 공유</h3>
+          <p class="text-[11px] font-semibold text-slate-500 mt-0.5">본인 연차를 등록하면 해당 날짜에 자동으로 휴무(연차)로 전환됩니다.</p>
+        </div>
+        <button id="closeLeaveModalBtn" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer">✕</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 space-y-4">
+        <!-- 오늘 휴무자 요약 -->
+        <div id="todayLeaveSummaryBox" class="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-3 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-emerald-900">🌿 오늘 연차/휴무 인원</span>
+            <span id="todayLeaveCountBadge" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">0명</span>
+          </div>
+          <div id="todayLeaveNamesList" class="flex flex-wrap gap-1.5 text-xs font-bold text-slate-600"></div>
+        </div>
+
+        <!-- 내 연차 등록 폼 -->
+        <form id="leaveForm" class="rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-2.5" novalidate>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-slate-900">➕ 내 연차 등록</span>
+            <span id="leaveFormUserLabel" class="text-[11px] font-bold text-slate-500"></span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="leaveStartDateInput" class="block text-[11px] font-bold text-slate-600 mb-1">시작일</label>
+              <input id="leaveStartDateInput" type="date" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
+            </div>
+            <div>
+              <label for="leaveEndDateInput" class="block text-[11px] font-bold text-slate-600 mb-1">종료일</label>
+              <input id="leaveEndDateInput" type="date" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
+            </div>
+          </div>
+          <div class="grid grid-cols-[120px_1fr] gap-2">
+            <div>
+              <label for="leaveTypeSelect" class="block text-[11px] font-bold text-slate-600 mb-1">구분</label>
+              <select id="leaveTypeSelect" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold text-slate-800">
+                <option value="연차">연차</option>
+                <option value="오전반차">오전반차</option>
+                <option value="오후반차">오후반차</option>
+                <option value="병가/기타">병가/기타</option>
+              </select>
+            </div>
+            <div>
+              <label for="leaveMemoInput" class="block text-[11px] font-bold text-slate-600 mb-1">메모 <span class="text-slate-400 font-normal">(선택)</span></label>
+              <input id="leaveMemoInput" type="text" placeholder="예: 가족 행사, 병원 등" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-medium" />
+            </div>
+          </div>
+          <div class="flex justify-end pt-0.5">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-sm cursor-pointer transition">
+              연차 등록하기
+            </button>
+          </div>
+        </form>
+
+        <!-- 전 직원 연차 공유 현황 -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-xs font-extrabold text-slate-800">📋 전 직원 연차 공유 현황</span>
+            <div class="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5">
+              <button type="button" data-leave-filter="upcoming" class="leave-filter-btn px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-slate-900 text-white cursor-pointer transition">다가오는 연차</button>
+              <button type="button" data-leave-filter="month" class="leave-filter-btn px-2.5 py-1 rounded-md text-[11px] font-extrabold text-slate-600 cursor-pointer transition">이번 달</button>
+              <button type="button" data-leave-filter="mine" class="leave-filter-btn px-2.5 py-1 rounded-md text-[11px] font-extrabold text-slate-600 cursor-pointer transition">내 연차</button>
+            </div>
+          </div>
+          <div id="leaveShareList" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 관리자 모달 (최대 5명 권한 관리, 파트 지정, 회원 강퇴) -->
   <div id="adminModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3">
     <div class="w-full max-w-[520px] max-h-[86vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
@@ -1049,7 +1134,8 @@
         calendarEvents: 'calendarEvents',
         officePosts: 'officePosts',
         fieldPosts: 'fieldPosts',
-        adminAlerts: 'adminAlerts'
+        adminAlerts: 'adminAlerts',
+        annualLeaves: 'annualLeaves'
       };
 
       function docIdFromName(name) {
@@ -1221,6 +1307,8 @@
         officePostsByDate: {},
         fieldReportsByDate: {},
         pendingPartOffAlerts: [],
+        annualLeaves: [],
+        leaveFilter: 'upcoming', // 'upcoming' | 'month' | 'mine'
 
         currentUserName: null,
         activeTab: 'officeField', // 'officeField' | 'field'
@@ -1276,6 +1364,7 @@
             clearLoginSession();
             closeAdminModal();
             closeNotifySettingsModal();
+          closeLeaveModal();
             renderApp();
             showToast('계정이 삭제되었거나 차단되어 로그아웃되었습니다.');
             return;
@@ -1485,6 +1574,58 @@
         }, function (err) {
           console.error('adminAlerts onSnapshot 오류:', err);
         });
+
+        // 8. 전 직원 연차 공유 실시간 동기화
+        db.collection(COLLECTIONS.annualLeaves).onSnapshot(function (snapshot) {
+          const list = [];
+          snapshot.forEach(function (doc) {
+            const data = doc.data();
+            if (data && data.id && data.userName && data.startDate) {
+              list.push(data);
+            }
+          });
+          list.sort(function (a, b) {
+            if (a.startDate !== b.startDate) return a.startDate < b.startDate ? -1 : 1;
+            return (a.createdAt || 0) - (b.createdAt || 0);
+          });
+          state.annualLeaves = list;
+          syncAutoLeaveStatusForCurrentUser();
+          const leaveModal = document.getElementById('leaveModal');
+          if (leaveModal && !leaveModal.classList.contains('hidden')) {
+            renderLeaveModal();
+          }
+        }, function (err) {
+          console.error('annualLeaves onSnapshot 오류:', err);
+        });
+      }
+
+      // 오늘 본인 연차가 설정되어 있으면 자동으로 근무 중 -> 휴무(연차) 전환
+      function isUserOnLeaveOnDate(userName, dateKey) {
+        if (!userName || !dateKey) return false;
+        return (state.annualLeaves || []).some(function (lv) {
+          if (lv.userName !== userName) return false;
+          const start = lv.startDate || '';
+          const end = lv.endDate || start;
+          return start <= dateKey && dateKey <= end;
+        });
+      }
+
+      function syncAutoLeaveStatusForCurrentUser() {
+        const user = getCurrentUser();
+        if (!user || !db) return;
+        const todayKey = getDateKey();
+        if (isUserOnLeaveOnDate(user.name, todayKey) && user.workStatus !== 'off') {
+          user.workStatus = 'off';
+          lastFcmSyncedKey = null;
+          db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update({
+            workStatus: 'off'
+          }).then(function () {
+            renderMainApp();
+            showToast('오늘 연차가 등록되어 있어 자동으로 휴무(연차)로 전환되었습니다.');
+          }).catch(function (err) {
+            console.error('자동 연차 전환 오류:', err);
+          });
+        }
       }
 
       function pruneOldNotices() {
@@ -2040,6 +2181,7 @@
         appView.classList.remove('hidden');
         renderMainApp();
         checkPendingPartOffAlerts();
+        syncAutoLeaveStatusForCurrentUser();
         if (user.workStatus !== 'off') {
           syncFcmTokenForCurrentUser(user);
         }
@@ -2793,6 +2935,113 @@
         if (modal) modal.classList.add('hidden');
       }
 
+      function openLeaveModal() {
+        const user = getCurrentUser();
+        if (!user) return;
+        const todayKey = getDateKey();
+        const startEl = document.getElementById('leaveStartDateInput');
+        const endEl = document.getElementById('leaveEndDateInput');
+        if (startEl && !startEl.value) startEl.value = todayKey;
+        if (endEl && !endEl.value) endEl.value = todayKey;
+        const userLbl = document.getElementById('leaveFormUserLabel');
+        if (userLbl) userLbl.textContent = `작성자: ${user.name}`;
+        renderLeaveModal();
+        document.getElementById('leaveModal').classList.remove('hidden');
+      }
+
+      function closeLeaveModal() {
+        const modal = document.getElementById('leaveModal');
+        if (modal) modal.classList.add('hidden');
+      }
+
+      function renderLeaveModal() {
+        const me = getCurrentUser();
+        if (!me) return;
+        const todayKey = getDateKey();
+        const thisMonthPrefix = todayKey.slice(0, 7);
+
+        // 1. 오늘 휴무자 요약
+        const todayLeaves = (state.annualLeaves || []).filter(function (lv) {
+          const s = lv.startDate || '';
+          const e = lv.endDate || s;
+          return s <= todayKey && todayKey <= e;
+        });
+        const countBadge = document.getElementById('todayLeaveCountBadge');
+        if (countBadge) countBadge.textContent = `${todayLeaves.length}명`;
+        const namesList = document.getElementById('todayLeaveNamesList');
+        if (namesList) {
+          if (todayLeaves.length === 0) {
+            namesList.innerHTML = '<span class="text-[11px] font-medium text-emerald-700/70">오늘 등록된 연차/휴무 인원이 없습니다.</span>';
+          } else {
+            namesList.innerHTML = todayLeaves.map(function (lv) {
+              const u = getUserByName(lv.userName);
+              const color = (u && u.color) || lv.userColor || '#059669';
+              const part = u ? u.part : (lv.userPart || '');
+              return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-emerald-200 text-xs font-extrabold text-slate-800"><span class="w-2 h-2 rounded-full" style="background-color:${escapeHtml(color)};"></span>${escapeHtml(lv.userName)}${renderPartBadgeHtml(part)}<span class="text-[10px] text-emerald-700">(${escapeHtml(lv.type || '연차')})</span></span>`;
+            }).join('');
+          }
+        }
+
+        // 2. 필터 버튼 스타일
+        document.querySelectorAll('.leave-filter-btn').forEach(function (btn) {
+          const active = btn.dataset.leaveFilter === state.leaveFilter;
+          btn.className = active
+            ? 'leave-filter-btn px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-slate-900 text-white cursor-pointer transition'
+            : 'leave-filter-btn px-2.5 py-1 rounded-md text-[11px] font-extrabold text-slate-600 cursor-pointer transition';
+        });
+
+        // 3. 연차 리스트 필터링
+        const filtered = (state.annualLeaves || []).filter(function (lv) {
+          const s = lv.startDate || '';
+          const e = lv.endDate || s;
+          if (state.leaveFilter === 'upcoming') return e >= todayKey;
+          if (state.leaveFilter === 'month') return s.startsWith(thisMonthPrefix) || e.startsWith(thisMonthPrefix);
+          if (state.leaveFilter === 'mine') return lv.userName === me.name;
+          return true;
+        });
+
+        const listEl = document.getElementById('leaveShareList');
+        if (!listEl) return;
+        if (filtered.length === 0) {
+          listEl.innerHTML = '<p class="py-6 text-center text-xs font-bold text-slate-400">표시할 연차 일정이 없습니다.</p>';
+          return;
+        }
+
+        listEl.innerHTML = filtered.map(function (lv) {
+          const u = getUserByName(lv.userName);
+          const color = (u && u.color) || lv.userColor || '#B30E2A';
+          const part = u ? u.part : (lv.userPart || '');
+          const s = lv.startDate || '';
+          const e = lv.endDate || s;
+          const isTodayActive = s <= todayKey && todayKey <= e;
+          const dateRangeText = s === e ? s : `${s} ~ ${e}`;
+          const canDelete = lv.userName === me.name || me.isAdmin === true;
+
+          return `
+            <div class="rounded-2xl border p-3 flex items-start justify-between gap-2 ${isTodayActive ? 'bg-emerald-50/40 border-emerald-300' : 'bg-white border-slate-200'}">
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${escapeHtml(color)};"></span>
+                  <span class="text-xs sm:text-sm font-extrabold text-slate-900">${escapeHtml(lv.userName)}</span>
+                  ${renderPartBadgeHtml(part)}
+                  <span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 text-[10px] font-extrabold">${escapeHtml(lv.type || '연차')}</span>
+                  ${isTodayActive ? '<span class="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">오늘 휴무</span>' : ''}
+                </div>
+                <p class="text-xs font-bold text-blue-700">📅 ${escapeHtml(dateRangeText)}</p>
+                ${lv.memo ? `<p class="text-[11px] font-medium text-slate-500 break-words">${escapeHtml(lv.memo)}</p>` : ''}
+              </div>
+              ${canDelete ? `
+                <button
+                  type="button"
+                  data-delete-leave="${escapeHtml(lv.id)}"
+                  class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer shrink-0 transition"
+                >삭제</button>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
       function openAdminModal() {
         const me = getCurrentUser();
         if (!me || !me.isAdmin) return;
@@ -3291,6 +3540,7 @@
           clearLoginSession();
           closeAdminModal();
           closeNotifySettingsModal();
+          closeLeaveModal();
           renderApp();
           showToast('로그아웃되었습니다.');
         });
@@ -3341,6 +3591,7 @@
         document.getElementById('closeNotifySettingsBtn').addEventListener('click', closeNotifySettingsModal);
         document.getElementById('notifySettingsModal').addEventListener('click', function (e) {
           if (e.target === this) closeNotifySettingsModal();
+          closeLeaveModal();
         });
 
         document.getElementById('toggleNotifyFieldBtn').addEventListener('click', function () {
@@ -3379,6 +3630,115 @@
             showToast('알림 설정 변경 중 오류가 발생했습니다.');
           });
         });
+
+        // --- 연차 관리 모달 ---
+        const openLeaveBtn = document.getElementById('openLeaveModalBtn');
+        if (openLeaveBtn) openLeaveBtn.addEventListener('click', openLeaveModal);
+        const closeLeaveBtn = document.getElementById('closeLeaveModalBtn');
+        if (closeLeaveBtn) closeLeaveBtn.addEventListener('click', closeLeaveModal);
+        const leaveModalEl = document.getElementById('leaveModal');
+        if (leaveModalEl) {
+          leaveModalEl.addEventListener('click', function (e) {
+            if (e.target === this) closeLeaveModal();
+          });
+        }
+
+        const leaveStartInput = document.getElementById('leaveStartDateInput');
+        const leaveEndInput = document.getElementById('leaveEndDateInput');
+        if (leaveStartInput && leaveEndInput) {
+          leaveStartInput.addEventListener('change', function () {
+            if (!leaveEndInput.value || leaveEndInput.value < leaveStartInput.value) {
+              leaveEndInput.value = leaveStartInput.value;
+            }
+          });
+        }
+
+        const leaveFormEl = document.getElementById('leaveForm');
+        if (leaveFormEl) {
+          leaveFormEl.addEventListener('submit', function (e) {
+            e.preventDefault();
+            const user = getCurrentUser();
+            if (!user || !db) return;
+            const startDate = document.getElementById('leaveStartDateInput').value;
+            const endDate = document.getElementById('leaveEndDateInput').value || startDate;
+            const type = document.getElementById('leaveTypeSelect').value || '연차';
+            const memo = document.getElementById('leaveMemoInput').value.trim();
+
+            if (!startDate) {
+              showToast('연차 시작일을 선택해 주세요.');
+              return;
+            }
+            if (endDate < startDate) {
+              showToast('종료일은 시작일보다 같거나 이후여야 합니다.');
+              return;
+            }
+
+            const newLeave = {
+              id: 'lv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              userName: user.name,
+              userPart: normalizePartName(user.part),
+              userColor: user.color || '#B30E2A',
+              startDate: startDate,
+              endDate: endDate,
+              type: type,
+              memo: memo,
+              createdAt: Date.now()
+            };
+
+            db.collection(COLLECTIONS.annualLeaves).doc(newLeave.id).set(newLeave)
+              .then(function () {
+                document.getElementById('leaveMemoInput').value = '';
+                const todayKey = getDateKey();
+                if (startDate <= todayKey && todayKey <= endDate && user.workStatus !== 'off') {
+                  return db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update({
+                    workStatus: 'off'
+                  }).then(function () {
+                    showToast('연차가 등록되어 자동으로 휴무(연차)로 전환되었습니다.');
+                  });
+                } else {
+                  showToast('연차가 등록되어 전 직원에게 공유되었습니다.');
+                }
+              })
+              .catch(function (err) {
+                console.error('연차 등록 오류:', err);
+                showToast('연차 등록 중 오류가 발생했습니다.');
+              });
+          });
+        }
+
+        document.querySelectorAll('.leave-filter-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.leaveFilter = this.dataset.leaveFilter;
+            renderLeaveModal();
+          });
+        });
+
+        const leaveShareListEl = document.getElementById('leaveShareList');
+        if (leaveShareListEl) {
+          leaveShareListEl.addEventListener('click', function (e) {
+            const delBtn = e.target.closest('[data-delete-leave]');
+            if (!delBtn || !db) return;
+            const id = delBtn.dataset.deleteLeave;
+            const target = (state.annualLeaves || []).find(function (x) { return x.id === id; });
+            if (!target) return;
+            openConfirmModal({
+              title: '연차 일정 삭제',
+              message: `${target.userName}님의 연차(${target.startDate}${target.endDate && target.endDate !== target.startDate ? ' ~ ' + target.endDate : ''})를 삭제하시겠습니까?`,
+              okText: '삭제',
+              cancelText: '취소',
+              onConfirm: function () {
+                db.collection(COLLECTIONS.annualLeaves).doc(id).delete()
+                  .then(function () {
+                    showToast('연차 일정이 삭제되었습니다.');
+                  })
+                  .catch(function (err) {
+                    console.error('연차 삭제 오류:', err);
+                    showToast('삭제 중 오류가 발생했습니다.');
+                  });
+              }
+            });
+          });
+        }
 
         // --- 관리자 모달 ---
         document.getElementById('openAdminBtn').addEventListener('click', openAdminModal);
@@ -3878,6 +4238,7 @@
           state.calViewYear = now.getFullYear();
           state.calViewMonth = now.getMonth();
           if (getCurrentUser()) {
+            syncAutoLeaveStatusForCurrentUser();
             renderMainApp();
             showToast('자정이 지나 오늘 날짜로 자동 전환되었습니다.');
           }
