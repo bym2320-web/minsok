@@ -1155,6 +1155,16 @@
             ? firebase.app()
             : firebase.initializeApp(firebaseConfig);
           db = firebase.firestore(fbApp);
+          // 오프라인 임시 저장(캐시) 활성화: 40MB 상한 자동 정리 + 다중 탭 동기화 + 미지원 브라우저 안전 폴백
+          try {
+            db.settings({ cacheSizeBytes: 40 * 1024 * 1024 });
+            db.enablePersistence({ synchronizeTabs: true }).catch(function (persistErr) {
+              // 시크릿 모드·미지원 브라우저 등에서는 오류 없이 일반 온라인 모드로 자동 동작
+              if (persistErr && persistErr.code !== 'failed-precondition' && persistErr.code !== 'unimplemented') {
+                console.warn('Firestore 오프라인 캐시 비활성화:', persistErr.code);
+              }
+            });
+          } catch (persistInitErr) {}
           if (IS_PROD_HOST) {
             try {
               if (typeof firebase.analytics === 'function') {
