@@ -298,9 +298,10 @@
             id="signupName"
             type="text"
             autocomplete="username"
-            placeholder="실명 또는 현장 이름 입력"
+            placeholder="실명 또는 현장 이름 입력 (띄어쓰기 없이)"
             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-sm font-medium transition"
           />
+          <p id="signupNameStatusMsg" class="hidden text-xs font-bold mt-1.5"></p>
         </div>
         <div>
           <label for="signupPassword" class="block text-xs font-bold text-slate-700 mb-1.5">비밀번호</label>
@@ -1058,11 +1059,21 @@
     </form>
   </div>
 
-  <!-- 공통 인앱 확인 모달 (window.confirm / alert 대체) -->
+  <!-- 공통 인앱 확인 모달 (window.confirm / alert 대체 + 2중 잠금 지원) -->
   <div id="confirmModal" class="hidden fixed inset-0 z-[60] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="w-full max-w-[380px] bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 space-y-4">
       <h3 id="confirmModalTitle" class="text-base font-extrabold text-slate-900">확인</h3>
       <p id="confirmModalMessage" class="text-sm text-slate-600 font-medium leading-relaxed whitespace-pre-line"></p>
+      <div id="confirmModalInputWrap" class="hidden space-y-1.5 pt-1">
+        <label id="confirmModalInputLabel" for="confirmModalInput" class="block text-xs font-extrabold text-red-600"></label>
+        <input
+          id="confirmModalInput"
+          type="text"
+          autocomplete="off"
+          placeholder="이름을 정확히 입력하세요"
+          class="w-full px-3.5 py-2.5 rounded-xl border border-red-200 bg-red-50/40 focus:bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-sm font-bold text-slate-900 transition"
+        />
+      </div>
       <div class="flex items-center justify-end gap-2 pt-1">
         <button
           id="confirmModalCancelBtn"
@@ -1357,8 +1368,9 @@
         noticeFilter: 'all', // 'all' | 'unread' | 'urgent' | '냉동' | '민속마감' | '택배' | '한우정리'
         expandedNoticeIds: new Set(),
 
-        // 확인 모달 콜백
-        confirmCallback: null
+        // 확인 모달 콜백 및 2중 잠금 텍스트
+        confirmCallback: null,
+        confirmRequiredText: null
       };
 
       const activeNotificationsMap = {};
@@ -1644,16 +1656,40 @@
         const user = getCurrentUser();
         if (!user || !db) return;
         const todayKey = getDateKey();
-        if (isUserOnLeaveOnDate(user.name, todayKey) && user.workStatus !== 'off') {
-          user.workStatus = 'off';
+        const onLeaveToday = isUserOnLeaveOnDate(user.name, todayKey);
+
+        if (onLeaveToday) {
+          if (user.workStatus !== 'off' || !user.autoOffByLeave) {
+            const wasWorking = user.workStatus !== 'off';
+            user.workStatus = 'off';
+            user.autoOffByLeave = true;
+            lastFcmSyncedKey = null;
+            db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update({
+              workStatus: 'off',
+              autoOffByLeave: true
+            }).then(function () {
+              renderMainApp();
+              if (wasWorking) {
+                showToast('오늘 연차가 등록되어 있어 자동으로 휴무(연차)로 전환되었습니다.');
+              }
+            }).catch(function (err) {
+              console.error('자동 연차 전환 오류:', err);
+            });
+          }
+        } else if (user.workStatus === 'off' && user.autoOffByLeave === true) {
+          // 연차가 종료된 다음 날(또는 오늘 연차 삭제 시) 자동으로 근무 중 복귀
+          user.workStatus = 'working';
+          user.autoOffByLeave = false;
           lastFcmSyncedKey = null;
           db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update({
-            workStatus: 'off'
+            workStatus: 'working',
+            autoOffByLeave: false
           }).then(function () {
             renderMainApp();
-            showToast('오늘 연차가 등록되어 있어 자동으로 휴무(연차)로 전환되었습니다.');
+            syncFcmTokenForCurrentUser(Object.assign({}, user, { workStatus: 'working', autoOffByLeave: false }));
+            showToast('연차가 종료되어 자동으로 근무 중으로 복귀되었습니다.');
           }).catch(function (err) {
-            console.error('자동 연차 전환 오류:', err);
+            console.error('자동 근무 복귀 오류:', err);
           });
         }
       }
@@ -2145,19 +2181,60 @@
       // =========================================================
       // 7. 확인 모달 & 파트 휴무 관리자 알림 체크
       // =========================================================
+      function updateConfirmModalOkBtnState() {
+        const okBtn = document.getElementById('confirmModalOkBtn');
+        const inputEl = document.getElementById('confirmModalInput');
+        if (!okBtn) return;
+        const required = state.confirmRequiredText;
+        const locked = !!(required && (!inputEl || inputEl.value.trim() !== required));
+        okBtn.disabled = locked;
+        if (locked) {
+          okBtn.className = 'px-4 py-2 rounded-xl bg-slate-200 text-slate-400 text-xs font-extrabold cursor-not-allowed transition';
+        } else {
+          okBtn.className = 'px-4 py-2 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] text-white text-xs font-extrabold cursor-pointer transition';
+        }
+      }
+
       function openConfirmModal(opts) {
         const modal = document.getElementById('confirmModal');
+        const inputWrap = document.getElementById('confirmModalInputWrap');
+        const inputLabel = document.getElementById('confirmModalInputLabel');
+        const inputEl = document.getElementById('confirmModalInput');
+
         document.getElementById('confirmModalTitle').textContent = opts.title || '확인';
         document.getElementById('confirmModalMessage').textContent = opts.message || '';
         document.getElementById('confirmModalOkBtn').textContent = opts.okText || '확인';
         document.getElementById('confirmModalCancelBtn').textContent = opts.cancelText || '취소';
         state.confirmCallback = opts.onConfirm || null;
+        state.confirmRequiredText = opts.requireText ? String(opts.requireText).trim() : null;
+
+        if (inputWrap && inputLabel && inputEl) {
+          if (state.confirmRequiredText) {
+            inputLabel.textContent = `2중 잠금: 강퇴할 이름 '${state.confirmRequiredText}'을(를) 직접 입력해 주세요.`;
+            inputEl.value = '';
+            inputEl.placeholder = `'${state.confirmRequiredText}' 입력`;
+            inputWrap.classList.remove('hidden');
+          } else {
+            inputEl.value = '';
+            inputWrap.classList.add('hidden');
+          }
+        }
+
+        updateConfirmModalOkBtnState();
         modal.classList.remove('hidden');
+        if (state.confirmRequiredText && inputEl) {
+          setTimeout(function () { inputEl.focus(); }, 50);
+        }
       }
 
       function closeConfirmModal() {
         document.getElementById('confirmModal').classList.add('hidden');
+        const inputWrap = document.getElementById('confirmModalInputWrap');
+        const inputEl = document.getElementById('confirmModalInput');
+        if (inputWrap) inputWrap.classList.add('hidden');
+        if (inputEl) inputEl.value = '';
         state.confirmCallback = null;
+        state.confirmRequiredText = null;
       }
 
       function checkPendingPartOffAlerts() {
@@ -3521,6 +3598,57 @@
         signupPw.addEventListener('input', checkPwMatchLive);
         signupPwConfirm.addEventListener('input', checkPwMatchLive);
 
+        const signupNameInput = document.getElementById('signupName');
+        const signupNameStatusMsg = document.getElementById('signupNameStatusMsg');
+
+        function checkSignupNameLive() {
+          if (!signupNameInput || !signupNameStatusMsg) return;
+          const rawVal = signupNameInput.value;
+          const trimmed = rawVal.trim();
+
+          signupNameInput.classList.remove('border-red-500', 'border-emerald-500');
+          if (!trimmed) {
+            signupNameStatusMsg.classList.add('hidden');
+            signupNameStatusMsg.textContent = '';
+            return;
+          }
+
+          if (/\s/.test(rawVal)) {
+            signupNameStatusMsg.textContent = '이름에 띄어쓰기는 사용할 수 없습니다.';
+            signupNameStatusMsg.className = 'text-xs font-bold text-red-600 mt-1.5';
+            signupNameInput.classList.add('border-red-500');
+            return;
+          }
+
+          if (!firestoreReady.users || !firestoreReady.banned) {
+            signupNameStatusMsg.textContent = '서버 연결 확인 중...';
+            signupNameStatusMsg.className = 'text-xs font-bold text-slate-400 mt-1.5';
+            return;
+          }
+
+          if (state.bannedNames.includes(trimmed)) {
+            signupNameStatusMsg.textContent = '강제 탈퇴된 이름은 재가입할 수 없습니다.';
+            signupNameStatusMsg.className = 'text-xs font-bold text-red-600 mt-1.5';
+            signupNameInput.classList.add('border-red-500');
+            return;
+          }
+
+          if (getUserByName(trimmed)) {
+            signupNameStatusMsg.textContent = '이미 등록된 이름입니다. 로그인해 주세요.';
+            signupNameStatusMsg.className = 'text-xs font-bold text-red-600 mt-1.5';
+            signupNameInput.classList.add('border-red-500');
+            return;
+          }
+
+          signupNameStatusMsg.textContent = '✓ 사용 가능한 이름입니다.';
+          signupNameStatusMsg.className = 'text-xs font-bold text-emerald-600 mt-1.5';
+          signupNameInput.classList.add('border-emerald-500');
+        }
+
+        if (signupNameInput) {
+          signupNameInput.addEventListener('input', checkSignupNameLive);
+        }
+
         // --- 로그인 제출 ---
         loginForm.addEventListener('submit', function (e) {
           e.preventDefault();
@@ -3562,7 +3690,8 @@
         // --- 회원가입 제출 ---
         signupForm.addEventListener('submit', function (e) {
           e.preventDefault();
-          const name = document.getElementById('signupName').value.trim();
+          const rawName = document.getElementById('signupName').value;
+          const name = rawName.trim();
           const pw = signupPw.value;
           const pwConfirm = signupPwConfirm.value;
           const errEl = document.getElementById('signupErrorMsg');
@@ -3574,6 +3703,11 @@
           }
           if (!name || !pw || !pwConfirm) {
             errEl.textContent = '모든 항목을 입력해 주세요.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          if (/\s/.test(rawName)) {
+            errEl.textContent = '이름에 띄어쓰기는 사용할 수 없습니다.';
             errEl.classList.remove('hidden');
             return;
           }
@@ -3615,6 +3749,11 @@
               state.activeTab = 'officeField';
 
               document.getElementById('signupName').value = '';
+              if (signupNameStatusMsg) {
+                signupNameStatusMsg.classList.add('hidden');
+                signupNameStatusMsg.textContent = '';
+              }
+              if (signupNameInput) signupNameInput.classList.remove('border-red-500', 'border-emerald-500');
               signupPw.value = '';
               signupPwConfirm.value = '';
               errEl.classList.add('hidden');
@@ -3647,7 +3786,8 @@
           const nextStatus = user.workStatus === 'off' ? 'working' : 'off';
 
           db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update({
-            workStatus: nextStatus
+            workStatus: nextStatus,
+            autoOffByLeave: false
           }).then(function () {
             if (nextStatus === 'working') {
               lastFcmSyncedKey = null;
@@ -3834,7 +3974,8 @@
                 const todayKey = getDateKey();
                 if (startDate <= todayKey && todayKey <= endDate && user.workStatus !== 'off') {
                   return db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update({
-                    workStatus: 'off'
+                    workStatus: 'off',
+                    autoOffByLeave: true
                   }).then(function () {
                     showToast('연차가 등록되어 자동으로 휴무(연차)로 전환되었습니다.');
                   });
@@ -3931,10 +4072,11 @@
             if (!me || targetName === me.name || !db) return;
 
             openConfirmModal({
-              title: '회원 강제 탈퇴',
+              title: '회원 강제 탈퇴 (2중 잠금)',
               message: `${targetName}님을 강제 탈퇴 처리하시겠습니까?\n탈퇴 후에는 해당 이름으로 로그인 및 재가입이 차단됩니다.`,
               okText: '강퇴하기',
               cancelText: '취소',
+              requireText: targetName,
               onConfirm: function () {
                 const docId = docIdFromName(targetName);
                 const batch = db.batch();
@@ -4344,11 +4486,27 @@
         });
 
         // --- 공통 확인 모달 ---
+        const confirmModalInputEl = document.getElementById('confirmModalInput');
+        if (confirmModalInputEl) {
+          confirmModalInputEl.addEventListener('input', updateConfirmModalOkBtnState);
+          confirmModalInputEl.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              const okBtn = document.getElementById('confirmModalOkBtn');
+              if (okBtn && !okBtn.disabled) okBtn.click();
+            }
+          });
+        }
         document.getElementById('confirmModalCancelBtn').addEventListener('click', closeConfirmModal);
         document.getElementById('confirmModal').addEventListener('click', function (e) {
           if (e.target === this) closeConfirmModal();
         });
         document.getElementById('confirmModalOkBtn').addEventListener('click', function () {
+          if (this.disabled) return;
+          if (state.confirmRequiredText) {
+            const val = confirmModalInputEl ? confirmModalInputEl.value.trim() : '';
+            if (val !== state.confirmRequiredText) return;
+          }
           const cb = state.confirmCallback;
           closeConfirmModal();
           if (typeof cb === 'function') cb();
