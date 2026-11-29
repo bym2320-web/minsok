@@ -18,8 +18,33 @@
   const RIB_GRADES = ['1++9', '1++8', '1++7', '1+', '1등급', '2등급', '기타'];
   const WEEKDAYS = ['월', '화', '수', '목', '금', '토'];
 
+  function getTodayKey() {
+    const b = window.MinsokBridge;
+    if (b && typeof b.getDateKey === 'function') return b.getDateKey();
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function getDateKeyFromTs(ts) {
+    if (!ts) return getTodayKey();
+    const d = new Date(ts);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function shiftDateKey(dateKey, deltaDays) {
+    const parts = String(dateKey || getTodayKey()).split('-').map(Number);
+    const d = new Date(parts[0], (parts[1] || 1) - 1, (parts[2] || 1) + deltaDays);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function getItemDateKey(item) {
+    if (item && item.dateKey) return item.dateKey;
+    return getDateKeyFromTs(item && item.createdAt);
+  }
+
   const ribsState = {
     subTab: 'notice', // 'notice' | 'order'
+    selectedDate: getTodayKey(),
     vendors: DEFAULT_VENDORS.slice(),
     notices: [], // 최신순 짝갈비 배송 공지 목록
     orders: [],  // 짝갈비 발주 목록
@@ -168,13 +193,24 @@
     return lines.join('\n').trim();
   }
 
-  function getSortedOrders() {
-    return (ribsState.orders || []).slice().sort(function (a, b) {
-      const aDone = a.done ? 1 : 0;
-      const bDone = b.done ? 1 : 0;
-      if (aDone !== bDone) return aDone - bDone;
-      return (b.createdAt || 0) - (a.createdAt || 0);
+  function getFilteredNotices() {
+    const targetDate = ribsState.selectedDate || getTodayKey();
+    return (ribsState.notices || []).filter(function (item) {
+      return getItemDateKey(item) === targetDate;
     });
+  }
+
+  function getSortedOrders() {
+    const targetDate = ribsState.selectedDate || getTodayKey();
+    return (ribsState.orders || [])
+      .filter(function (item) { return getItemDateKey(item) === targetDate; })
+      .slice()
+      .sort(function (a, b) {
+        const aDone = a.done ? 1 : 0;
+        const bDone = b.done ? 1 : 0;
+        if (aDone !== bDone) return aDone - bDone;
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
   }
 
   function initFirestoreSync() {
@@ -294,6 +330,7 @@
     } else {
       nextNotices.unshift({
         id: 'rib_' + now + '_' + Math.random().toString(36).slice(2, 6),
+        dateKey: ribsState.selectedDate || getTodayKey(),
         content: formatted,
         authorName: user.name,
         createdAt: now,
@@ -374,6 +411,7 @@
     } else {
       nextOrders.unshift({
         id: 'rord_' + now + '_' + Math.random().toString(36).slice(2, 6),
+        dateKey: ribsState.selectedDate || getTodayKey(),
         vendor: vendor,
         days: days,
         grade: grade,
@@ -404,7 +442,8 @@
   // =========================================================
   function renderTopHeaderHtml() {
     const isNotice = ribsState.subTab === 'notice';
-    const pendingOrderCount = (ribsState.orders || []).filter(function (o) { return !o.done; }).length;
+    const pendingOrderCount = getSortedOrders().filter(function (o) { return !o.done; }).length;
+    const isTodaySelected = (ribsState.selectedDate || getTodayKey()) === getTodayKey();
 
     const vendorRowsHtml = (ribsState.vendors || []).map(function (v) {
       return `
@@ -453,6 +492,38 @@
           >
             🏢 업체·지역 (${ribsState.vendors.length}) ${ribsState.showVendorManager ? '▴' : '▾'}
           </button>
+        </div>
+
+        <!-- 날짜별 조회 바 (하루씩 표시 · 지난 날짜 확인 가능) -->
+        <div class="px-3 py-2 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              data-rib-date-prev="1"
+              aria-label="이전 날짜"
+              class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-bold flex items-center justify-center cursor-pointer transition"
+            >‹</button>
+            <input
+              id="ribDateInput"
+              type="date"
+              value="${esc(ribsState.selectedDate)}"
+              class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-extrabold text-slate-800"
+            />
+            <button
+              type="button"
+              data-rib-date-next="1"
+              aria-label="다음 날짜"
+              class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-bold flex items-center justify-center cursor-pointer transition"
+            >›</button>
+            <button
+              type="button"
+              data-rib-date-today="1"
+              class="px-2.5 py-1 rounded-lg border text-xs font-extrabold cursor-pointer transition ${isTodaySelected ? 'bg-[#B30E2A] text-white border-[#B30E2A]' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'}"
+            >오늘</button>
+          </div>
+          <span class="text-[11px] font-bold ${isTodaySelected ? 'text-slate-500' : 'text-amber-700'}">
+            ${isTodaySelected ? '오늘 내역 표시 중' : `${esc(ribsState.selectedDate)} 기록 조회 중`}
+          </span>
         </div>
 
         ${ribsState.showVendorManager ? `
@@ -545,13 +616,14 @@
       </section>
     `;
 
-    const noticesHtml = (ribsState.notices || []).length === 0
+    const dailyNotices = getFilteredNotices();
+    const noticesHtml = dailyNotices.length === 0
       ? `
         <div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center">
-          <p class="text-sm font-bold text-slate-400">등록된 짝갈비 배송 공지가 없습니다.</p>
+          <p class="text-sm font-bold text-slate-400">${esc(ribsState.selectedDate)}에 등록된 짝갈비 배송 공지가 없습니다.</p>
         </div>
       `
-      : ribsState.notices.map(function (item) {
+      : dailyNotices.map(function (item) {
           const metaText = item.updatedAt
             ? `${formatDateTime(item.createdAt)} · 수정 ${item.updatedBy || ''} (${formatDateTime(item.updatedAt)})`
             : formatDateTime(item.createdAt);
@@ -736,7 +808,7 @@
     const orderCardsHtml = sortedOrders.length === 0
       ? `
         <div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center">
-          <p class="text-sm font-bold text-slate-400">등록된 짝갈비 발주 내역이 없습니다.</p>
+          <p class="text-sm font-bold text-slate-400">${esc(ribsState.selectedDate)}에 등록된 짝갈비 발주 내역이 없습니다.</p>
         </div>
       `
       : sortedOrders.map(function (ord) {
@@ -803,6 +875,23 @@
     ribsState.listenersBound = true;
 
     container.addEventListener('click', function (e) {
+      // 날짜 이동 (이전날 / 다음날 / 오늘)
+      if (e.target.closest('[data-rib-date-prev]')) {
+        ribsState.selectedDate = shiftDateKey(ribsState.selectedDate, -1);
+        render();
+        return;
+      }
+      if (e.target.closest('[data-rib-date-next]')) {
+        ribsState.selectedDate = shiftDateKey(ribsState.selectedDate, 1);
+        render();
+        return;
+      }
+      if (e.target.closest('[data-rib-date-today]')) {
+        ribsState.selectedDate = getTodayKey();
+        render();
+        return;
+      }
+
       // 서브 탭 전환
       const subTabBtn = e.target.closest('[data-rib-subtab]');
       if (subTabBtn) {
@@ -1025,6 +1114,13 @@
     container.addEventListener('change', function (e) {
       const target = e.target;
       if (!target) return;
+
+      // 날짜 직접 선택
+      if (target.id === 'ribDateInput' && target.value) {
+        ribsState.selectedDate = target.value;
+        render();
+        return;
+      }
 
       // 등록 업체 빠른 선택 드롭다운
       if (target.id === 'ribOrderVendorSelect' && target.value) {
