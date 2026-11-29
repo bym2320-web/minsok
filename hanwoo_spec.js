@@ -10,6 +10,26 @@
 
   const GRADES = ['1++(9)', '1++(8)', '1++(7)', '1+', '1등급', '2등급', '기타'];
 
+  // 당일 소머리 스펙 5개 고정 옵션 (+(택배) 토글 제외, 깔끔한 5개 버튼)
+  const HEAD_SPEC_TYPES = ['4각', '4각 우설X', '골발', '골발 우설X', '택배'];
+
+  const HEAD_GROUPS = [
+    {
+      key: 'chinhanwoo',
+      title: '친한우',
+      subtitle: '자체 작업분',
+      badgeCls: 'bg-[#B30E2A]/10 text-[#B30E2A] border-[#B30E2A]/20',
+      borderCls: 'border-t-[3px] border-t-[#B30E2A]'
+    },
+    {
+      key: 'purchase',
+      title: '한우매입',
+      subtitle: '타부서 매입 · 재고입고',
+      badgeCls: 'bg-blue-50 text-blue-700 border-blue-200',
+      borderCls: 'border-t-[3px] border-t-blue-600'
+    }
+  ];
+
   function getTodayKey() {
     const b = window.MinsokBridge;
     if (b && typeof b.getDateKey === 'function') return b.getDateKey();
@@ -25,6 +45,21 @@
     return specs;
   }
 
+  function createDefaultHeadSpecs() {
+    return {
+      chinhanwoo: [],
+      purchase: []
+    };
+  }
+
+  function normalizeHeadSpecs(raw) {
+    const base = createDefaultHeadSpecs();
+    if (!raw || typeof raw !== 'object') return base;
+    if (Array.isArray(raw.chinhanwoo)) base.chinhanwoo = raw.chinhanwoo;
+    if (Array.isArray(raw.purchase)) base.purchase = raw.purchase;
+    return base;
+  }
+
   function createEmptyOrderItem() {
     return {
       id: 'itm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -38,15 +73,22 @@
 
   const hsState = {
     selectedDate: getTodayKey(),
-    subTab: 'spec', // 'spec' | 'order'
+    subTab: 'spec', // 'spec' | 'head' | 'order'
     specs: createDefaultSpecs(),
+    headSpecs: createDefaultHeadSpecs(),
     orders: [], // [{ id, vendor, items: [{ id, grade, partName, qty, note, done }], createdAt, authorName }]
     updatedAt: null,
     updatedBy: null,
 
-    // 스펙 편집 상태
+    // 가공 스펙 편집 상태
     editingCut: null,
     editingCutText: '',
+
+    // 소머리 스펙 입력 폼 상태 (그룹별 독립 유지)
+    headForm: {
+      chinhanwoo: { type: '4각', qty: '', note: '' },
+      purchase: { type: '4각', qty: '', note: '' }
+    },
 
     // 발주 입력 폼 상태
     editingOrderId: null,
@@ -102,6 +144,18 @@
     return t !== '' && t !== '정상';
   }
 
+  function sumHeadQty(list) {
+    return (list || []).reduce(function (acc, item) {
+      const num = parseFloat(String(item && item.qty != null ? item.qty : '').replace(/[^0-9.]/g, ''));
+      return acc + (isNaN(num) ? 0 : num);
+    }, 0);
+  }
+
+  function formatNumberClean(n) {
+    if (Number.isInteger(n)) return String(n);
+    return String(Math.round(n * 10) / 10);
+  }
+
   function subscribeDateDoc(dateKey) {
     if (typeof hsState.unsubscribe === 'function') {
       hsState.unsubscribe();
@@ -124,11 +178,13 @@
           });
         }
         hsState.specs = mergedSpecs;
+        hsState.headSpecs = normalizeHeadSpecs(data.headSpecs);
         hsState.orders = Array.isArray(data.orders) ? data.orders : [];
         hsState.updatedAt = data.updatedAt || null;
         hsState.updatedBy = data.updatedBy || null;
       } else {
         hsState.specs = createDefaultSpecs();
+        hsState.headSpecs = createDefaultHeadSpecs();
         hsState.orders = [];
         hsState.updatedAt = null;
         hsState.updatedBy = null;
@@ -139,7 +195,7 @@
     });
   }
 
-  function saveDoc(nextSpecs, nextOrders, toastMsg, pushTitle, pushBody) {
+  function saveDoc(nextSpecs, nextHeadSpecs, nextOrders, toastMsg, pushTitle, pushBody) {
     const b = getBridge();
     if (!b || !hasAccess()) return;
     const db = b.getDb();
@@ -149,6 +205,7 @@
     const payload = {
       dateKey: hsState.selectedDate,
       specs: nextSpecs,
+      headSpecs: normalizeHeadSpecs(nextHeadSpecs),
       orders: nextOrders,
       updatedAt: Date.now(),
       updatedBy: user.name
@@ -203,6 +260,36 @@
     return lines.join('\n');
   }
 
+  function formatHeadGroupSummaryLine(groupTitle, items) {
+    const list = items || [];
+    if (list.length === 0) return null;
+    const total = sumHeadQty(list);
+    const detail = list.map(function (it) {
+      const qtyStr = String(it.qty || '').trim();
+      const noteStr = it.note && it.note.trim() ? `(${it.note.trim()})` : '';
+      return `${it.type} ${qtyStr}${noteStr}`.trim();
+    }).join(' / ');
+    return `${groupTitle} ${formatNumberClean(total)}두 - ${detail}`;
+  }
+
+  function buildHeadSpecCopyText() {
+    const lines = [`[${formatDateKo(hsState.selectedDate)} 당일 소머리 스펙]`, ''];
+    const line1 = formatHeadGroupSummaryLine('친한우', hsState.headSpecs.chinhanwoo);
+    const line2 = formatHeadGroupSummaryLine('한우매입', hsState.headSpecs.purchase);
+
+    if (!line1 && !line2) {
+      lines.push('등록된 소머리 스펙이 없습니다.');
+      return lines.join('\n');
+    }
+    if (line1) lines.push(line1);
+    if (line2) lines.push(line2);
+
+    const grandTotal = sumHeadQty(hsState.headSpecs.chinhanwoo) + sumHeadQty(hsState.headSpecs.purchase);
+    lines.push('');
+    lines.push(`※ 합계: 총 ${formatNumberClean(grandTotal)}두`);
+    return lines.join('\n');
+  }
+
   function buildOrderCopyText() {
     const lines = [`[${formatDateKo(hsState.selectedDate)} 한우 당일 생산분 발주]`, ''];
     if (!hsState.orders || hsState.orders.length === 0) {
@@ -222,6 +309,9 @@
     return lines.join('\n').trim();
   }
 
+  // =========================================================
+  // 탭 1: [당일 가공 스펙] (14개 고정 부위)
+  // =========================================================
   function renderSpecTabHtml() {
     const specialCount = FIXED_CUTS.filter(function (c) { return isSpecialSpec(hsState.specs[c]); }).length;
 
@@ -324,10 +414,142 @@
     `;
   }
 
+  // =========================================================
+  // 탭 2: [당일 소머리 스펙] (친한우 / 한우매입 분리 + 5개 빠른 버튼)
+  // =========================================================
+  function renderHeadTabHtml() {
+    const chinTotal = sumHeadQty(hsState.headSpecs.chinhanwoo);
+    const purTotal = sumHeadQty(hsState.headSpecs.purchase);
+    const grandTotal = chinTotal + purTotal;
+
+    const toolbarHtml = `
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="text-xs font-extrabold text-slate-800">소머리 합계</span>
+          <span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[11px] font-extrabold">총 ${formatNumberClean(grandTotal)}두</span>
+          <span class="px-2 py-0.5 rounded-full bg-red-50 text-[#B30E2A] text-[11px] font-extrabold">친한우 ${formatNumberClean(chinTotal)}두</span>
+          <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-extrabold">매입 ${formatNumberClean(purTotal)}두</span>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            data-hs-copy-head="1"
+            class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-900 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+          >
+            💬 소머리 카톡 복사
+          </button>
+          <button
+            type="button"
+            data-hs-reset-head="1"
+            class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+          >
+            초기화
+          </button>
+        </div>
+      </div>
+    `;
+
+    const groupCardsHtml = HEAD_GROUPS.map(function (grp) {
+      const items = hsState.headSpecs[grp.key] || [];
+      const groupTotal = sumHeadQty(items);
+      const form = hsState.headForm[grp.key] || { type: '4각', qty: '', note: '' };
+
+      const typeBtnsHtml = HEAD_SPEC_TYPES.map(function (t) {
+        const active = form.type === t;
+        return `
+          <button
+            type="button"
+            data-hs-head-type="${esc(t)}"
+            data-hs-head-group="${esc(grp.key)}"
+            class="px-2.5 py-1.5 rounded-lg border text-xs font-extrabold cursor-pointer transition ${active ? 'bg-[#B30E2A] text-white border-[#B30E2A] shadow-xs' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}"
+          >${esc(t)}</button>
+        `;
+      }).join('');
+
+      const itemsHtml = items.length === 0
+        ? `<div class="rounded-xl bg-slate-50/80 border border-dashed border-slate-200 py-5 px-3 text-center text-xs font-bold text-slate-400">등록된 ${esc(grp.title)} 소머리 스펙이 없습니다.</div>`
+        : items.map(function (it) {
+            return `
+              <div class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                <div class="flex items-center gap-2 flex-wrap min-w-0">
+                  <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-extrabold shrink-0">${esc(it.type)}</span>
+                  <span class="text-sm sm:text-base font-extrabold text-slate-900">${esc(it.qty)}두</span>
+                  ${it.note ? `<span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] font-bold text-slate-600 break-words">${esc(it.note)}</span>` : ''}
+                </div>
+                <button
+                  type="button"
+                  data-hs-del-head="${esc(it.id)}"
+                  data-hs-head-group="${esc(grp.key)}"
+                  class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer shrink-0 transition"
+                >삭제</button>
+              </div>
+            `;
+          }).join('');
+
+      return `
+        <section class="bg-white rounded-2xl border border-slate-200/90 ${grp.borderCls} shadow-sm p-4 space-y-3">
+          <!-- 카드 헤더 -->
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2">
+              <h3 class="text-base font-extrabold text-slate-900">${esc(grp.title)}</h3>
+              <span class="px-2 py-0.5 rounded-md border text-[10px] font-extrabold ${grp.badgeCls}">${esc(grp.subtitle)}</span>
+            </div>
+            <span class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-900 text-xs font-extrabold">
+              총 ${formatNumberClean(groupTotal)}두
+            </span>
+          </div>
+
+          <!-- 등록된 소머리 항목 리스트 -->
+          <div class="space-y-1.5">${itemsHtml}</div>
+
+          <!-- 빠른 추가 입력 영역 -->
+          <div class="pt-3 border-t border-slate-100 space-y-2.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${typeBtnsHtml}
+            </div>
+            <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+              <div class="flex items-center w-[110px] shrink-0 rounded-xl border border-slate-200 bg-slate-50/70 focus-within:bg-white focus-within:border-[#B30E2A] overflow-hidden">
+                <input
+                  type="text"
+                  inputmode="decimal"
+                  data-hs-head-input="qty"
+                  data-hs-head-group="${esc(grp.key)}"
+                  value="${esc(form.qty)}"
+                  placeholder="수량"
+                  class="w-full px-2.5 py-2 bg-transparent outline-none text-xs sm:text-sm font-extrabold text-center text-slate-900"
+                />
+                <span class="px-2.5 py-2 bg-slate-100 border-l border-slate-200 text-xs font-extrabold text-slate-600 shrink-0">두</span>
+              </div>
+              <input
+                type="text"
+                data-hs-head-input="note"
+                data-hs-head-group="${esc(grp.key)}"
+                value="${esc(form.note)}"
+                placeholder="비고 (선택)"
+                class="flex-1 min-w-[110px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-medium"
+              />
+              <button
+                type="button"
+                data-hs-add-head="${esc(grp.key)}"
+                class="px-4 py-2 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0"
+              >
+                + 추가
+              </button>
+            </div>
+          </div>
+        </section>
+      `;
+    }).join('');
+
+    return toolbarHtml + `<div class="space-y-3">${groupCardsHtml}</div>`;
+  }
+
+  // =========================================================
+  // 탭 3: [당일 생산분 발주]
+  // =========================================================
   function renderOrderTabHtml() {
     const isEditing = !!hsState.editingOrderId;
 
-    // 발주 입력 폼의 품목 행들
     const formRowsHtml = hsState.formItems.map(function (it, idx) {
       const gradeOpts = GRADES.map(function (g) {
         return `<option value="${esc(g)}" ${it.grade === g ? 'selected' : ''}>${esc(g)}</option>`;
@@ -353,7 +575,6 @@
       `;
     }).join('');
 
-    // 거래처별 발주 카드 목록
     const orderCardsHtml = hsState.orders.length === 0
       ? `
         <div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center">
@@ -470,6 +691,9 @@
     }
 
     const isSpec = hsState.subTab === 'spec';
+    const isHead = hsState.subTab === 'head';
+    const isOrder = hsState.subTab === 'order';
+    const headTotal = sumHeadQty(hsState.headSpecs.chinhanwoo) + sumHeadQty(hsState.headSpecs.purchase);
 
     const headerHtml = `
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 space-y-3">
@@ -482,19 +706,27 @@
         </div>
 
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <!-- 내부 2개 탭 -->
-          <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+          <!-- 내부 3개 탭: 당일 가공 스펙 / 당일 소머리 스펙 / 당일 생산분 발주 -->
+          <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1 flex-wrap">
             <button
               type="button"
               data-hs-subtab="spec"
-              class="px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isSpec ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isSpec ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
               🔪 당일 가공 스펙
             </button>
             <button
               type="button"
+              data-hs-subtab="head"
+              class="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHead ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+            >
+              <span>🐮 당일 소머리 스펙</span>
+              ${headTotal > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isHead ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${formatNumberClean(headTotal)}</span>` : ''}
+            </button>
+            <button
+              type="button"
               data-hs-subtab="order"
-              class="px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${!isSpec ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isOrder ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
               📦 당일 생산분 발주
             </button>
@@ -520,7 +752,12 @@
       </div>
     `;
 
-    container.innerHTML = headerHtml + (isSpec ? renderSpecTabHtml() : renderOrderTabHtml());
+    let bodyHtml = '';
+    if (isSpec) bodyHtml = renderSpecTabHtml();
+    else if (isHead) bodyHtml = renderHeadTabHtml();
+    else bodyHtml = renderOrderTabHtml();
+
+    container.innerHTML = headerHtml + bodyHtml;
   }
 
   function bindEvents() {
@@ -543,7 +780,9 @@
         return;
       }
 
-      // --- 스펙 이벤트 ---
+      // =================================================
+      // [당일 가공 스펙] 이벤트
+      // =================================================
       const editCutBtn = e.target.closest('[data-hs-edit-cut]');
       if (editCutBtn) {
         const cut = editCutBtn.dataset.hsEditCut;
@@ -570,6 +809,7 @@
         hsState.editingCut = null;
         saveDoc(
           nextSpecs,
+          hsState.headSpecs,
           hsState.orders,
           `${cut} 부위가 '정상'으로 변경되었습니다.`,
           '[한우 스펙] 업데이트',
@@ -589,6 +829,7 @@
         hsState.editingCut = null;
         saveDoc(
           nextSpecs,
+          hsState.headSpecs,
           hsState.orders,
           `${cut} 스펙이 저장되었습니다.`,
           '[한우 스펙] 업데이트',
@@ -603,6 +844,7 @@
           hsState.editingCut = null;
           saveDoc(
             createDefaultSpecs(),
+            hsState.headSpecs,
             hsState.orders,
             '모든 부위가 정상으로 초기화되었습니다.',
             '[한우 스펙] 전체 정상 초기화',
@@ -628,7 +870,109 @@
         return;
       }
 
-      // --- 발주 이벤트 ---
+      // =================================================
+      // [당일 소머리 스펙] 이벤트
+      // =================================================
+      const headTypeBtn = e.target.closest('[data-hs-head-type]');
+      if (headTypeBtn) {
+        const grpKey = headTypeBtn.dataset.hsHeadGroup;
+        const typeVal = headTypeBtn.dataset.hsHeadType;
+        if (hsState.headForm[grpKey]) {
+          hsState.headForm[grpKey].type = typeVal;
+          render();
+        }
+        return;
+      }
+
+      const addHeadBtn = e.target.closest('[data-hs-add-head]');
+      if (addHeadBtn) {
+        const grpKey = addHeadBtn.dataset.hsAddHead;
+        const b = getBridge();
+        const form = hsState.headForm[grpKey];
+        if (!form) return;
+
+        const qtyVal = String(form.qty || '').replace(/두$/g, '').trim();
+        if (!qtyVal) {
+          if (b) b.showToast('수량(두수)을 입력해 주세요.');
+          return;
+        }
+
+        const newItem = {
+          id: 'hd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          type: form.type || '4각',
+          qty: qtyVal,
+          note: String(form.note || '').trim()
+        };
+
+        const nextHeadSpecs = {
+          chinhanwoo: (hsState.headSpecs.chinhanwoo || []).slice(),
+          purchase: (hsState.headSpecs.purchase || []).slice()
+        };
+        nextHeadSpecs[grpKey].push(newItem);
+
+        // 입력창 초기화 (선택한 타입은 유지)
+        hsState.headForm[grpKey].qty = '';
+        hsState.headForm[grpKey].note = '';
+
+        const grpLabel = grpKey === 'chinhanwoo' ? '친한우' : '한우매입';
+        saveDoc(
+          hsState.specs,
+          nextHeadSpecs,
+          hsState.orders,
+          `${grpLabel} 소머리(${newItem.type} ${newItem.qty}두)가 추가되었습니다.`,
+          '[당일 소머리 스펙] 업데이트',
+          `${formatDateKo(hsState.selectedDate)} ${grpLabel} - ${newItem.type} ${newItem.qty}두${newItem.note ? ' (' + newItem.note + ')' : ''}`
+        );
+        return;
+      }
+
+      const delHeadBtn = e.target.closest('[data-hs-del-head]');
+      if (delHeadBtn) {
+        const grpKey = delHeadBtn.dataset.hsHeadGroup;
+        const id = delHeadBtn.dataset.hsDelHead;
+        const nextHeadSpecs = {
+          chinhanwoo: (hsState.headSpecs.chinhanwoo || []).slice(),
+          purchase: (hsState.headSpecs.purchase || []).slice()
+        };
+        nextHeadSpecs[grpKey] = nextHeadSpecs[grpKey].filter(function (x) { return x.id !== id; });
+        saveDoc(hsState.specs, nextHeadSpecs, hsState.orders, '소머리 스펙 항목이 삭제되었습니다.', null, null);
+        return;
+      }
+
+      if (e.target.closest('[data-hs-copy-head]')) {
+        copyText(buildHeadSpecCopyText(), '당일 소머리 스펙이 복사되었습니다.');
+        return;
+      }
+
+      if (e.target.closest('[data-hs-reset-head]')) {
+        const b = getBridge();
+        const doResetHead = function () {
+          saveDoc(
+            hsState.specs,
+            createDefaultHeadSpecs(),
+            hsState.orders,
+            '당일 소머리 스펙이 초기화되었습니다.',
+            null,
+            null
+          );
+        };
+        if (b && typeof b.openConfirmModal === 'function') {
+          b.openConfirmModal({
+            title: '소머리 스펙 초기화',
+            message: `${formatDateKo(hsState.selectedDate)} 등록된 소머리 스펙(친한우·한우매입)을 모두 초기화하시겠습니까?`,
+            okText: '초기화',
+            cancelText: '취소',
+            onConfirm: doResetHead
+          });
+        } else {
+          doResetHead();
+        }
+        return;
+      }
+
+      // =================================================
+      // [당일 생산분 발주] 이벤트
+      // =================================================
       if (e.target.closest('[data-hs-copy-order]')) {
         copyText(buildOrderCopyText(), '당일 생산분 발주가 복사되었습니다.');
         return;
@@ -708,6 +1052,7 @@
 
         saveDoc(
           hsState.specs,
+          hsState.headSpecs,
           nextOrders,
           isEdit ? `'${vendor}' 발주가 수정되었습니다.` : `'${vendor}' 발주가 등록되었습니다.`,
           '[한우 발주] 업데이트',
@@ -738,7 +1083,7 @@
         const b = getBridge();
         const doDel = function () {
           const nextOrders = hsState.orders.filter(function (o) { return o.id !== id; });
-          saveDoc(hsState.specs, nextOrders, `'${found.vendor}' 발주가 삭제되었습니다.`, null, null);
+          saveDoc(hsState.specs, hsState.headSpecs, nextOrders, `'${found.vendor}' 발주가 삭제되었습니다.`, null, null);
         };
         if (b && typeof b.openConfirmModal === 'function') {
           b.openConfirmModal({
@@ -779,7 +1124,7 @@
             })
           });
         });
-        saveDoc(hsState.specs, nextOrders, null, null, null);
+        saveDoc(hsState.specs, hsState.headSpecs, nextOrders, null, null, null);
         return;
       }
 
@@ -799,6 +1144,14 @@
       }
       if (e.target.id === 'hsFormVendorInput') {
         hsState.formVendor = e.target.value;
+        return;
+      }
+      if (e.target.dataset.hsHeadInput) {
+        const grpKey = e.target.dataset.hsHeadGroup;
+        const field = e.target.dataset.hsHeadInput;
+        if (hsState.headForm[grpKey]) {
+          hsState.headForm[grpKey][field] = e.target.value;
+        }
         return;
       }
       if (e.target.dataset.hsFormField) {
