@@ -130,13 +130,17 @@
       .replace(/'/g, '&#039;');
   }
 
-  function hasAccess() {
+  function hasViewAccess() {
+    const b = getBridge();
+    if (!b || typeof b.getCurrentUser !== 'function') return false;
+    return !!b.getCurrentUser();
+  }
+
+  function isAdminUser() {
     const b = getBridge();
     if (!b || typeof b.getCurrentUser !== 'function') return false;
     const u = b.getCurrentUser();
-    if (!u) return false;
-    const part = typeof b.normalizePartName === 'function' ? b.normalizePartName(u.part) : (u.part || '');
-    return u.isAdmin === true || part === '한우정리';
+    return !!(u && u.isAdmin === true);
   }
 
   function formatDateKo(dateKey) {
@@ -284,9 +288,13 @@
       });
   }
 
-  function saveDoc(nextSpecs, nextHeadSpecs, nextOrders, toastMsg, pushTitle, pushBody) {
+  function saveDoc(nextSpecs, nextHeadSpecs, nextOrders, toastMsg, pushTitle, pushBody, requireAdmin) {
     const b = getBridge();
-    if (!b || !hasAccess()) return;
+    if (!b || !hasViewAccess()) return;
+    if (requireAdmin !== false && !isAdminUser()) {
+      b.showToast('관리자만 수정할 수 있습니다.');
+      return;
+    }
     const db = b.getDb();
     const user = b.getCurrentUser();
     if (!db || !user) return;
@@ -315,7 +323,10 @@
 
   function handleGradingFileUpload(files) {
     const b = getBridge();
-    if (!b || !hasAccess()) return;
+    if (!b || !isAdminUser()) {
+      if (b) b.showToast('관리자만 등급판정서를 등록할 수 있습니다.');
+      return;
+    }
     const db = b.getDb();
     const user = b.getCurrentUser();
     if (!db || !user || !files || files.length === 0) return;
@@ -566,6 +577,7 @@
   // =========================================================
   function renderGradeTabHtml() {
     const sheets = hsState.gradingSheets || [];
+    const canAdmin = isAdminUser();
 
     const uploadCardHtml = `
       <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-2.5">
@@ -574,23 +586,28 @@
             <span class="text-xs sm:text-sm font-extrabold text-slate-900">📄 ${esc(formatDateKo(hsState.selectedDate))} 등급판정서</span>
             <span class="px-2 py-0.5 rounded-full bg-red-50 text-[#B30E2A] text-[10.5px] font-extrabold">${sheets.length}장</span>
           </div>
-          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 15일 후 자동 삭제</span>
+          <div class="flex items-center gap-1.5">
+            ${!canAdmin ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자)</span>' : ''}
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 15일 후 자동 삭제</span>
+          </div>
         </div>
 
-        <label class="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl border-2 border-dashed border-[#B30E2A]/35 bg-red-50/30 hover:bg-red-50/60 text-[#B30E2A] text-xs sm:text-sm font-extrabold cursor-pointer transition">
-          <span>${hsState.uploadingGrade ? '⏳ 자동 압축 및 저장 중...' : '📷 등급판정서 사진 선택 (자동 압축 · 여러 장 가능)'}</span>
-          <input
-            id="hsGradeFileInput"
-            type="file"
-            accept="image/*"
-            multiple
-            ${hsState.uploadingGrade ? 'disabled' : ''}
-            class="hidden"
-          />
-        </label>
-        <p class="text-[11px] font-medium text-slate-400">
-          ※ 사진을 선택하면 글자·형광펜이 또렷하게 보이도록 자동 압축(약 200KB)되어 저장됩니다.
-        </p>
+        ${canAdmin ? `
+          <label class="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl border-2 border-dashed border-[#B30E2A]/35 bg-red-50/30 hover:bg-red-50/60 text-[#B30E2A] text-xs sm:text-sm font-extrabold cursor-pointer transition">
+            <span>${hsState.uploadingGrade ? '⏳ 자동 압축 및 저장 중...' : '📷 등급판정서 사진 선택 (자동 압축 · 여러 장 가능)'}</span>
+            <input
+              id="hsGradeFileInput"
+              type="file"
+              accept="image/*"
+              multiple
+              ${hsState.uploadingGrade ? 'disabled' : ''}
+              class="hidden"
+            />
+          </label>
+          <p class="text-[11px] font-medium text-slate-400">
+            ※ 사진을 선택하면 글자·형광펜이 또렷하게 보이도록 자동 압축(약 200KB)되어 저장됩니다.
+          </p>
+        ` : ''}
       </section>
     `;
 
@@ -598,7 +615,7 @@
       ? `
         <div class="bg-white rounded-2xl border border-slate-200/80 py-12 px-4 text-center space-y-1">
           <p class="text-sm font-bold text-slate-400">${esc(formatDateKo(hsState.selectedDate))}에 등록된 등급판정서가 없습니다.</p>
-          <p class="text-xs font-medium text-slate-400">위 버튼으로 단톡에서 받은 등급판정서 사진을 올려주세요.</p>
+          <p class="text-xs font-medium text-slate-400">${canAdmin ? '위 버튼으로 단톡에서 받은 등급판정서 사진을 올려주세요.' : '관리자가 등급판정서를 등록하면 이곳에 표시됩니다.'}</p>
         </div>
       `
       : sheets.map(function (sh) {
@@ -621,11 +638,13 @@
                     data-hs-zoom-grade="${esc(sh.id)}"
                     class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-extrabold cursor-pointer transition"
                   >🔍 확대</button>
-                  <button
-                    type="button"
-                    data-hs-del-grade="${esc(sh.id)}"
-                    class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition"
-                  >삭제</button>
+                  ${canAdmin ? `
+                    <button
+                      type="button"
+                      data-hs-del-grade="${esc(sh.id)}"
+                      class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition"
+                    >삭제</button>
+                  ` : ''}
                 </div>
               </div>
               <div data-hs-zoom-grade="${esc(sh.id)}" class="bg-slate-50 p-2 cursor-zoom-in">
@@ -646,12 +665,13 @@
   // 탭 2: [당일 가공 스펙] (14개 고정 부위)
   // =========================================================
   function renderSpecTabHtml() {
+    const canAdmin = isAdminUser();
     const specialCount = FIXED_CUTS.filter(function (c) { return isSpecialSpec(hsState.specs[c]); }).length;
 
     const cardsHtml = FIXED_CUTS.map(function (cut) {
       const val = (hsState.specs[cut] || '정상').trim();
       const special = isSpecialSpec(val);
-      const isEditing = hsState.editingCut === cut;
+      const isEditing = canAdmin && hsState.editingCut === cut;
 
       if (isEditing) {
         return `
@@ -683,43 +703,66 @@
       }
 
       if (special) {
+        if (canAdmin) {
+          return `
+            <button
+              type="button"
+              data-hs-edit-cut="${esc(cut)}"
+              class="text-left rounded-2xl border-2 border-[#B30E2A] bg-red-50/60 hover:bg-red-50 p-3 space-y-1.5 shadow-xs transition cursor-pointer"
+            >
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-sm font-extrabold text-slate-900">${esc(cut)}</span>
+                <span class="px-2 py-0.5 rounded-full bg-[#B30E2A] text-white text-[10px] font-extrabold shrink-0">특이사항</span>
+              </div>
+              <p class="text-xs font-bold text-[#960B22] whitespace-pre-wrap break-words leading-snug">${esc(val)}</p>
+            </button>
+          `;
+        }
         return `
-          <button
-            type="button"
-            data-hs-edit-cut="${esc(cut)}"
-            class="text-left rounded-2xl border-2 border-[#B30E2A] bg-red-50/60 hover:bg-red-50 p-3 space-y-1.5 shadow-xs transition cursor-pointer"
-          >
+          <div class="text-left rounded-2xl border-2 border-[#B30E2A] bg-red-50/60 p-3 space-y-1.5 shadow-xs">
             <div class="flex items-center justify-between gap-1.5">
               <span class="text-sm font-extrabold text-slate-900">${esc(cut)}</span>
               <span class="px-2 py-0.5 rounded-full bg-[#B30E2A] text-white text-[10px] font-extrabold shrink-0">특이사항</span>
             </div>
             <p class="text-xs font-bold text-[#960B22] whitespace-pre-wrap break-words leading-snug">${esc(val)}</p>
-          </button>
+          </div>
         `;
       }
 
+      if (canAdmin) {
+        return `
+          <button
+            type="button"
+            data-hs-edit-cut="${esc(cut)}"
+            class="text-left rounded-2xl border border-emerald-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/30 p-3 space-y-1 shadow-xs transition cursor-pointer"
+          >
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="text-sm font-extrabold text-slate-900">${esc(cut)}</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold shrink-0">정상</span>
+            </div>
+            <p class="text-[11px] font-medium text-emerald-700/70">터치하여 특이사항 입력</p>
+          </button>
+        `;
+      }
       return `
-        <button
-          type="button"
-          data-hs-edit-cut="${esc(cut)}"
-          class="text-left rounded-2xl border border-emerald-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/30 p-3 space-y-1 shadow-xs transition cursor-pointer"
-        >
+        <div class="text-left rounded-2xl border border-emerald-200 bg-white p-3 space-y-1 shadow-xs">
           <div class="flex items-center justify-between gap-1.5">
             <span class="text-sm font-extrabold text-slate-900">${esc(cut)}</span>
             <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold shrink-0">정상</span>
           </div>
-          <p class="text-[11px] font-medium text-emerald-700/70">터치하여 특이사항 입력</p>
-        </button>
+          <p class="text-[11px] font-medium text-emerald-700/70">특이사항 없음</p>
+        </div>
       `;
     }).join('');
 
     return `
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
           <span class="text-xs font-extrabold text-slate-700">14개 고정 부위</span>
           <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${specialCount > 0 ? 'bg-red-100 text-[#B30E2A]' : 'bg-slate-100 text-slate-500'}">
             특이사항 ${specialCount}건
           </span>
+          ${!canAdmin ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자)</span>' : ''}
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
           <button
@@ -729,13 +772,15 @@
           >
             💬 스펙 카톡 복사
           </button>
-          <button
-            type="button"
-            data-hs-reset-all="1"
-            class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
-          >
-            전체 정상 초기화
-          </button>
+          ${canAdmin ? `
+            <button
+              type="button"
+              data-hs-reset-all="1"
+              class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+            >
+              전체 정상 초기화
+            </button>
+          ` : ''}
         </div>
       </div>
 
@@ -749,6 +794,7 @@
   // 탭 3: [당일 소머리 스펙] (친한우 / 한우매입 분리 + 5개 빠른 버튼)
   // =========================================================
   function renderHeadTabHtml() {
+    const canAdmin = isAdminUser();
     const chinTotal = sumHeadQty(hsState.headSpecs.chinhanwoo);
     const purTotal = sumHeadQty(hsState.headSpecs.purchase);
     const grandTotal = chinTotal + purTotal;
@@ -760,6 +806,7 @@
           <span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[11px] font-extrabold">총 ${formatNumberClean(grandTotal)}두</span>
           <span class="px-2 py-0.5 rounded-full bg-red-50 text-[#B30E2A] text-[11px] font-extrabold">친한우 ${formatNumberClean(chinTotal)}두</span>
           <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-extrabold">매입 ${formatNumberClean(purTotal)}두</span>
+          ${!canAdmin ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자)</span>' : ''}
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
           <button
@@ -769,13 +816,15 @@
           >
             💬 소머리 카톡 복사
           </button>
-          <button
-            type="button"
-            data-hs-reset-head="1"
-            class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
-          >
-            초기화
-          </button>
+          ${canAdmin ? `
+            <button
+              type="button"
+              data-hs-reset-head="1"
+              class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+            >
+              초기화
+            </button>
+          ` : ''}
         </div>
       </div>
     `;
@@ -807,12 +856,14 @@
                   <span class="text-sm sm:text-base font-extrabold text-slate-900">${esc(it.qty)}두</span>
                   ${it.note ? `<span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] font-bold text-slate-600 break-words">${esc(it.note)}</span>` : ''}
                 </div>
-                <button
-                  type="button"
-                  data-hs-del-head="${esc(it.id)}"
-                  data-hs-head-group="${esc(grp.key)}"
-                  class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer shrink-0 transition"
-                >삭제</button>
+                ${canAdmin ? `
+                  <button
+                    type="button"
+                    data-hs-del-head="${esc(it.id)}"
+                    data-hs-head-group="${esc(grp.key)}"
+                    class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer shrink-0 transition"
+                  >삭제</button>
+                ` : ''}
               </div>
             `;
           }).join('');
@@ -831,40 +882,42 @@
 
           <div class="space-y-1.5">${itemsHtml}</div>
 
-          <div class="pt-3 border-t border-slate-100 space-y-2.5">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              ${typeBtnsHtml}
-            </div>
-            <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-              <div class="flex items-center w-[110px] shrink-0 rounded-xl border border-slate-200 bg-slate-50/70 focus-within:bg-white focus-within:border-[#B30E2A] overflow-hidden">
+          ${canAdmin ? `
+            <div class="pt-3 border-t border-slate-100 space-y-2.5">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${typeBtnsHtml}
+              </div>
+              <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                <div class="flex items-center w-[110px] shrink-0 rounded-xl border border-slate-200 bg-slate-50/70 focus-within:bg-white focus-within:border-[#B30E2A] overflow-hidden">
+                  <input
+                    type="text"
+                    inputmode="decimal"
+                    data-hs-head-input="qty"
+                    data-hs-head-group="${esc(grp.key)}"
+                    value="${esc(form.qty)}"
+                    placeholder="수량"
+                    class="w-full px-2.5 py-2 bg-transparent outline-none text-xs sm:text-sm font-extrabold text-center text-slate-900"
+                  />
+                  <span class="px-2.5 py-2 bg-slate-100 border-l border-slate-200 text-xs font-extrabold text-slate-600 shrink-0">두</span>
+                </div>
                 <input
                   type="text"
-                  inputmode="decimal"
-                  data-hs-head-input="qty"
+                  data-hs-head-input="note"
                   data-hs-head-group="${esc(grp.key)}"
-                  value="${esc(form.qty)}"
-                  placeholder="수량"
-                  class="w-full px-2.5 py-2 bg-transparent outline-none text-xs sm:text-sm font-extrabold text-center text-slate-900"
+                  value="${esc(form.note)}"
+                  placeholder="비고 (선택)"
+                  class="flex-1 min-w-[110px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-medium"
                 />
-                <span class="px-2.5 py-2 bg-slate-100 border-l border-slate-200 text-xs font-extrabold text-slate-600 shrink-0">두</span>
+                <button
+                  type="button"
+                  data-hs-add-head="${esc(grp.key)}"
+                  class="px-4 py-2 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0"
+                >
+                  + 추가
+                </button>
               </div>
-              <input
-                type="text"
-                data-hs-head-input="note"
-                data-hs-head-group="${esc(grp.key)}"
-                value="${esc(form.note)}"
-                placeholder="비고 (선택)"
-                class="flex-1 min-w-[110px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-medium"
-              />
-              <button
-                type="button"
-                data-hs-add-head="${esc(grp.key)}"
-                class="px-4 py-2 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0"
-              >
-                + 추가
-              </button>
             </div>
-          </div>
+          ` : ''}
         </section>
       `;
     }).join('');
@@ -1010,11 +1063,12 @@
     const container = document.getElementById('hanwooSpecTabPanel');
     if (!container) return;
 
-    if (!hasAccess()) {
+    if (!hasViewAccess()) {
       container.innerHTML = '';
       return;
     }
 
+    const canAdmin = isAdminUser();
     const isGrade = hsState.subTab === 'grade';
     const isSpec = hsState.subTab === 'spec';
     const isHead = hsState.subTab === 'head';
@@ -1027,7 +1081,7 @@
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-2">
             <span class="text-sm font-extrabold text-slate-900">📋 한우 스펙&amp;발주</span>
-            <span class="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold">관리자 · 한우정리 전용</span>
+            <span class="px-2 py-0.5 rounded-md ${canAdmin ? 'bg-emerald-50 border border-emerald-200 text-emerald-700' : 'bg-sky-50 border border-sky-200 text-sky-700'} text-[10px] font-extrabold">${canAdmin ? '관리자 · 전체 수정 가능' : '전 직원 열람 · 발주 수정 가능'}</span>
           </div>
           <span class="text-[11px] font-bold text-slate-400">${esc(formatUpdated(hsState.updatedAt, hsState.updatedBy))}</span>
         </div>
@@ -1129,8 +1183,12 @@
 
       const delGradeBtn = e.target.closest('[data-hs-del-grade]');
       if (delGradeBtn) {
-        const id = delGradeBtn.dataset.hsDelGrade;
         const b = getBridge();
+        if (!isAdminUser()) {
+          if (b) b.showToast('관리자만 삭제할 수 있습니다.');
+          return;
+        }
+        const id = delGradeBtn.dataset.hsDelGrade;
         const db = b ? b.getDb() : null;
         if (!db) return;
         const doDel = function () {
@@ -1162,6 +1220,7 @@
       // =================================================
       const editCutBtn = e.target.closest('[data-hs-edit-cut]');
       if (editCutBtn) {
+        if (!isAdminUser()) return;
         const cut = editCutBtn.dataset.hsEditCut;
         hsState.editingCut = cut;
         const cur = (hsState.specs[cut] || '정상').trim();
@@ -1217,6 +1276,10 @@
 
       if (e.target.closest('[data-hs-reset-all]')) {
         const b = getBridge();
+        if (!isAdminUser()) {
+          if (b) b.showToast('관리자만 초기화할 수 있습니다.');
+          return;
+        }
         const doReset = function () {
           hsState.editingCut = null;
           saveDoc(
@@ -1263,8 +1326,12 @@
 
       const addHeadBtn = e.target.closest('[data-hs-add-head]');
       if (addHeadBtn) {
-        const grpKey = addHeadBtn.dataset.hsAddHead;
         const b = getBridge();
+        if (!isAdminUser()) {
+          if (b) b.showToast('관리자만 소머리 스펙을 수정할 수 있습니다.');
+          return;
+        }
+        const grpKey = addHeadBtn.dataset.hsAddHead;
         const form = hsState.headForm[grpKey];
         if (!form) return;
 
@@ -1304,6 +1371,7 @@
 
       const delHeadBtn = e.target.closest('[data-hs-del-head]');
       if (delHeadBtn) {
+        if (!isAdminUser()) return;
         const grpKey = delHeadBtn.dataset.hsHeadGroup;
         const id = delHeadBtn.dataset.hsDelHead;
         const nextHeadSpecs = {
@@ -1322,6 +1390,10 @@
 
       if (e.target.closest('[data-hs-reset-head]')) {
         const b = getBridge();
+        if (!isAdminUser()) {
+          if (b) b.showToast('관리자만 초기화할 수 있습니다.');
+          return;
+        }
         const doResetHead = function () {
           saveDoc(
             hsState.specs,
@@ -1432,7 +1504,8 @@
           nextOrders,
           isEdit ? `'${vendor}' 발주가 수정되었습니다.` : `'${vendor}' 발주가 등록되었습니다.`,
           '[한우 발주] 업데이트',
-          `${formatDateKo(hsState.selectedDate)} ${vendor} (${validItems.length}건)`
+          `${formatDateKo(hsState.selectedDate)} ${vendor} (${validItems.length}건)`,
+          false
         );
         return;
       }
@@ -1459,7 +1532,7 @@
         const b = getBridge();
         const doDel = function () {
           const nextOrders = hsState.orders.filter(function (o) { return o.id !== id; });
-          saveDoc(hsState.specs, hsState.headSpecs, nextOrders, `'${found.vendor}' 발주가 삭제되었습니다.`, null, null);
+          saveDoc(hsState.specs, hsState.headSpecs, nextOrders, `'${found.vendor}' 발주가 삭제되었습니다.`, null, null, false);
         };
         if (b && typeof b.openConfirmModal === 'function') {
           b.openConfirmModal({
@@ -1509,7 +1582,7 @@
             })
           });
         });
-        saveDoc(hsState.specs, hsState.headSpecs, nextOrders, null, null, null);
+        saveDoc(hsState.specs, hsState.headSpecs, nextOrders, null, null, null, false);
         return;
       }
 
@@ -1557,7 +1630,7 @@
 
   function pruneOldData() {
     const b = getBridge();
-    if (!b || !hasAccess()) return;
+    if (!b || !isAdminUser()) return;
     const db = b.getDb();
     if (!db) return;
 
