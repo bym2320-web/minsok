@@ -120,6 +120,13 @@
     // 현장 건별 사무실 코멘트 입력 상태 { [id]: text }
     officeCommentDrafts: {},
 
+    // 업체명 통합 검색 상태 (최근 30일 전체: 반품 접수 + 현장 반품처리)
+    searchQuery: '',
+    searchActive: false,
+    searchLoading: false,
+    searchResults: [],
+    highlightItemId: null,
+
     unsubscribe: null,
     initialized: false,
     listenersBound: false
@@ -251,6 +258,11 @@
         retState.officeItems = off;
         retState.fieldItems = fld;
         render();
+        if (retState.highlightItemId) {
+          const targetId = retState.highlightItemId;
+          retState.highlightItemId = null;
+          scrollToReturnCard(targetId);
+        }
       }, function (err) {
         console.error('hanwooReturns onSnapshot 오류:', err);
       });
@@ -269,6 +281,73 @@
         });
       })
       .catch(function () {});
+  }
+
+  function runVendorSearch() {
+    const b = getBridge();
+    if (!b) return;
+    const db = b.getDb();
+    if (!db) return;
+
+    const q = (retState.searchQuery || '').trim();
+    if (!q) {
+      retState.searchActive = false;
+      retState.searchResults = [];
+      render();
+      b.showToast('검색할 업체명을 입력해 주세요.');
+      return;
+    }
+
+    const qLower = q.toLowerCase();
+    retState.searchActive = true;
+    retState.searchLoading = true;
+    render();
+
+    const nowTs = Date.now();
+    db.collection(COLLECTION).get()
+      .then(function (snapshot) {
+        const matched = [];
+        snapshot.forEach(function (doc) {
+          const d = doc.data();
+          if (!d || !d.id) return;
+          if (d.createdAt && (nowTs - d.createdAt >= THIRTY_DAYS_MS)) return;
+          const vendorStr = String(d.vendor || '').toLowerCase();
+          const productStr = String(d.product || '').toLowerCase();
+          const memoStr = String(d.memo || '').toLowerCase();
+          if (vendorStr.includes(qLower) || productStr.includes(qLower) || memoStr.includes(qLower)) {
+            matched.push(d);
+          }
+        });
+        matched.sort(function (a, b) {
+          if ((a.dateKey || '') !== (b.dateKey || '')) {
+            return (b.dateKey || '').localeCompare(a.dateKey || '');
+          }
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+        retState.searchResults = matched;
+        retState.searchLoading = false;
+        render();
+      })
+      .catch(function (err) {
+        console.error('반품 업체 검색 오류:', err);
+        retState.searchLoading = false;
+        render();
+        b.showToast('검색 중 오류가 발생했습니다.');
+      });
+  }
+
+  function scrollToReturnCard(itemId) {
+    if (!itemId) return;
+    setTimeout(function () {
+      const el = document.querySelector(`[data-ret-card-id="${itemId}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('ring-2', 'ring-[#B30E2A]', 'ring-offset-2');
+        setTimeout(function () {
+          el.classList.remove('ring-2', 'ring-[#B30E2A]', 'ring-offset-2');
+        }, 2400);
+      }
+    }, 160);
   }
 
   function handlePhotoFiles(files, targetKind) {
@@ -509,7 +588,7 @@
       : retState.officeItems.map(function (it) {
           const canDel = (curUser && it.authorName === curUser.name) || isAdminUser();
           return `
-            <article class="bg-white rounded-2xl border ${it.done ? 'border-emerald-300 bg-emerald-50/20 opacity-75' : 'border-slate-200/90'} shadow-sm p-3.5 sm:p-4 space-y-2.5">
+            <article data-ret-card-id="${esc(it.id)}" class="bg-white rounded-2xl border ${it.done ? 'border-emerald-300 bg-emerald-50/20 opacity-75' : 'border-slate-200/90'} shadow-sm p-3.5 sm:p-4 space-y-2.5 transition">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-1.5 flex-wrap min-w-0">
                   <span class="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-extrabold">&lt;${esc(it.channel || '카카오채널')}&gt;</span>
@@ -592,7 +671,7 @@
           const draftComment = retState.officeCommentDrafts[it.id] != null ? retState.officeCommentDrafts[it.id] : (it.officeComment || '');
 
           return `
-            <article class="bg-white rounded-2xl border ${it.done ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200/90'} shadow-sm p-3.5 sm:p-4 space-y-2.5">
+            <article data-ret-card-id="${esc(it.id)}" class="bg-white rounded-2xl border ${it.done ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200/90'} shadow-sm p-3.5 sm:p-4 space-y-2.5 transition">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 flex-wrap min-w-0">
                   <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-extrabold">현장 측정</span>
@@ -668,19 +747,100 @@
           </div>
         </div>
 
-        <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
-          <button type="button" data-ret-subtab="office" class="px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isOffice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
-            📞 반품 접수 (${retState.officeItems.length})
-          </button>
-          <button type="button" data-ret-subtab="field" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${!isOffice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
-            <span>⚖️ 현장 반품처리</span>
-            ${pendingFieldCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${!isOffice ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${pendingFieldCount}</span>` : ''}
-          </button>
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+            <button type="button" data-ret-subtab="office" class="px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isOffice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+              📞 반품 접수 (${retState.officeItems.length})
+            </button>
+            <button type="button" data-ret-subtab="field" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${!isOffice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+              <span>⚖️ 현장 반품처리</span>
+              ${pendingFieldCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${!isOffice ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${pendingFieldCount}</span>` : ''}
+            </button>
+          </div>
+
+          <!-- 업체명 통합 검색 바 (반품 접수 + 현장 반품처리 전체 조회) -->
+          <div class="flex items-center gap-1.5 flex-1 min-w-[220px] sm:max-w-[340px]">
+            <input
+              id="retSearchInput"
+              type="text"
+              value="${esc(retState.searchQuery)}"
+              placeholder="업체명 검색 (최근 30일 전체)..."
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/80 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-bold"
+            />
+            <button
+              type="button"
+              data-ret-search-run="1"
+              class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer transition shrink-0 whitespace-nowrap"
+            >🔍 검색</button>
+            ${retState.searchActive ? `
+              <button
+                type="button"
+                data-ret-search-clear="1"
+                class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-extrabold cursor-pointer transition shrink-0"
+                title="검색 닫기"
+              >✕</button>
+            ` : ''}
+          </div>
         </div>
       </section>
     `;
 
-    container.innerHTML = headerHtml + (isOffice ? renderOfficeTabHtml() : renderFieldTabHtml());
+    const searchResultHtml = retState.searchActive
+      ? `
+        <section class="bg-white rounded-2xl border-2 border-slate-900/15 shadow-sm p-3.5 sm:p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs sm:text-sm font-extrabold text-slate-900">🔍 '${esc(retState.searchQuery)}' 검색 결과</span>
+              <span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10.5px] font-extrabold">${retState.searchLoading ? '조회 중...' : `${retState.searchResults.length}건`}</span>
+            </div>
+            <button type="button" data-ret-search-clear="1" class="text-[11px] font-extrabold text-slate-500 hover:text-slate-800 cursor-pointer">검색 닫기 ✕</button>
+          </div>
+          ${retState.searchLoading
+            ? '<p class="py-5 text-center text-xs font-bold text-slate-400">최근 30일 반품 내역을 검색 중입니다...</p>'
+            : (retState.searchResults.length === 0
+                ? '<p class="py-5 text-center text-xs font-bold text-slate-400">해당 업체의 최근 30일 반품 내역이 없습니다.</p>'
+                : `
+                  <div class="divide-y divide-slate-100">
+                    ${retState.searchResults.map(function (it) {
+                      const isFieldKind = it.kind === 'field';
+                      const kindBadge = isFieldKind
+                        ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold shrink-0">현장 반품처리</span>'
+                        : '<span class="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-extrabold shrink-0">반품 접수</span>';
+                      const statusBadge = it.done
+                        ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold shrink-0">✓ 처리완료${it.doneBy ? ' (' + esc(it.doneBy) + ')' : ''}</span>`
+                        : '<span class="px-1.5 py-0.5 rounded-full bg-red-100 text-[#B30E2A] text-[10px] font-extrabold shrink-0">처리 대기</span>';
+                      const summaryDetail = isFieldKind
+                        ? [it.weight, it.memo, it.officeComment ? '지시: ' + it.officeComment : ''].filter(Boolean).join(' · ')
+                        : [it.product, it.reason, it.handling].filter(Boolean).join(' · ');
+
+                      return `
+                        <button
+                          type="button"
+                          data-ret-jump-id="${esc(it.id)}"
+                          data-ret-jump-date="${esc(it.dateKey || '')}"
+                          data-ret-jump-kind="${isFieldKind ? 'field' : 'office'}"
+                          class="w-full text-left py-2.5 px-2 -mx-2 rounded-xl hover:bg-slate-50 transition cursor-pointer flex items-center justify-between gap-2"
+                        >
+                          <div class="min-w-0 space-y-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                              <span class="text-[11px] font-extrabold text-slate-500">${esc(formatShortDateDot(it.dateKey))}</span>
+                              ${kindBadge}
+                              <span class="text-xs sm:text-sm font-extrabold text-slate-900">${esc(it.vendor || '')}</span>
+                              ${statusBadge}
+                            </div>
+                            ${summaryDetail ? `<p class="text-[11px] font-semibold text-slate-500 truncate">${esc(summaryDetail)}</p>` : ''}
+                          </div>
+                          <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-extrabold shrink-0 whitespace-nowrap">이동 →</span>
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                `)}
+        </section>
+      `
+      : '';
+
+    container.innerHTML = headerHtml + searchResultHtml + (isOffice ? renderOfficeTabHtml() : renderFieldTabHtml());
   }
 
   function bindEvents() {
@@ -709,6 +869,38 @@
       if (subBtn) {
         retState.subTab = subBtn.dataset.retSubtab;
         render();
+        return;
+      }
+
+      if (e.target.closest('[data-ret-search-run]')) {
+        runVendorSearch();
+        return;
+      }
+
+      if (e.target.closest('[data-ret-search-clear]')) {
+        retState.searchQuery = '';
+        retState.searchActive = false;
+        retState.searchResults = [];
+        render();
+        return;
+      }
+
+      const jumpBtn = e.target.closest('[data-ret-jump-id]');
+      if (jumpBtn) {
+        const targetId = jumpBtn.dataset.retJumpId;
+        const targetDate = jumpBtn.dataset.retJumpDate;
+        const targetKind = jumpBtn.dataset.retJumpKind === 'field' ? 'field' : 'office';
+        const sameDate = targetDate === retState.selectedDate;
+        retState.subTab = targetKind;
+        retState.searchActive = false;
+        if (sameDate) {
+          render();
+          scrollToReturnCard(targetId);
+        } else {
+          retState.selectedDate = targetDate;
+          retState.highlightItemId = targetId;
+          subscribeDate(targetDate);
+        }
         return;
       }
 
@@ -839,7 +1031,8 @@
 
     container.addEventListener('input', function (e) {
       if (!e.target) return;
-      if (e.target.id === 'retVendorInput') retState.vendor = e.target.value;
+      if (e.target.id === 'retSearchInput') retState.searchQuery = e.target.value;
+      else if (e.target.id === 'retVendorInput') retState.vendor = e.target.value;
       else if (e.target.id === 'retProductInput') retState.product = e.target.value;
       else if (e.target.id === 'retReasonInput') retState.reason = e.target.value;
       else if (e.target.id === 'retPickupInput') retState.pickupDate = e.target.value;
@@ -849,6 +1042,13 @@
       else if (e.target.id === 'retFieldMemoInput') retState.fieldMemo = e.target.value;
       else if (e.target.dataset.retCommentInput) {
         retState.officeCommentDrafts[e.target.dataset.retCommentInput] = e.target.value;
+      }
+    });
+
+    container.addEventListener('keydown', function (e) {
+      if (e.target && e.target.id === 'retSearchInput' && e.key === 'Enter') {
+        e.preventDefault();
+        runVendorSearch();
       }
     });
   }
