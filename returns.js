@@ -407,7 +407,7 @@
         retState.fieldMemo = '';
         retState.fieldPhotos = [];
         render();
-        b.showToast('현장 반품 무게/사진이 등록되었습니다.');
+        b.showToast('현장 반품 중량/사진이 등록되었습니다.');
         if (typeof b.sendFcmPushForReturnsOfficeAdmins === 'function') {
           b.sendFcmPushForReturnsOfficeAdmins(`[현장 반품] ${vendor}${payload.weight ? ' (' + payload.weight + ')' : ''} 사진 등록`, user.name);
         }
@@ -549,8 +549,8 @@
     const formHtml = `
       <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <h3 class="text-sm font-extrabold text-slate-900">⚖️ 현장 저울 무게 측정 및 반품 사진 등록</h3>
-          <span class="text-[11px] font-bold text-slate-400">저울 kg 숫자가 보이게 촬영</span>
+          <h3 class="text-sm font-extrabold text-slate-900">⚖️ 현장 반품 중량 측정 및 사진 등록</h3>
+          <span class="text-[11px] font-bold text-slate-400">중량(kg) 숫자가 보이게 촬영</span>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -559,7 +559,7 @@
             <input id="retFieldVendorInput" type="text" value="${esc(retState.fieldVendor)}" placeholder="예: 부남, 영양 숯불로, 썰다 옥계" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs sm:text-sm font-bold" />
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-slate-500 mb-1">저울 무게 (kg/g)</label>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">중량 (kg/g)</label>
             <input id="retFieldWeightInput" type="text" value="${esc(retState.fieldWeight)}" placeholder="예: 1.28kg, 224g" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs sm:text-sm font-bold" />
           </div>
           <div>
@@ -570,7 +570,7 @@
 
         <div>
           <label class="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-amber-400/70 bg-amber-50/50 hover:bg-amber-50 text-amber-900 text-xs font-extrabold cursor-pointer transition">
-            <span>${retState.fieldCompressing ? '⏳ 사진 자동 압축 중...' : '📷 저울 무게 · 라벨 사진 촬영/선택 (여러 장 가능 · 자동 압축)'}</span>
+            <span>${retState.fieldCompressing ? '⏳ 사진 자동 압축 중...' : '📷 중량 · 라벨 사진 촬영/선택 (여러 장 가능 · 자동 압축)'}</span>
             <input id="retFieldPhotoInput" type="file" accept="image/*" multiple ${retState.fieldCompressing ? 'disabled' : ''} class="hidden" />
           </label>
           ${renderPhotoThumbs(retState.fieldPhotos, 'data-ret-rm-fld-photo')}
@@ -579,14 +579,14 @@
         <div class="flex items-center justify-between gap-2 pt-1 flex-wrap">
           <span class="text-[11px] font-bold text-slate-400">등록자: ${esc(curUser ? curUser.name : '')}</span>
           <button type="button" data-ret-submit-field="1" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shadow-sm cursor-pointer transition">
-            현장 무게/사진 등록
+            현장 중량/사진 등록
           </button>
         </div>
       </section>
     `;
 
     const listHtml = retState.fieldItems.length === 0
-      ? `<div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center text-xs font-bold text-slate-400">${esc(formatDateKo(retState.selectedDate))}에 등록된 현장 반품 무게 내역이 없습니다.</div>`
+      ? `<div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center text-xs font-bold text-slate-400">${esc(formatDateKo(retState.selectedDate))}에 등록된 현장 반품처리 내역이 없습니다.</div>`
       : retState.fieldItems.map(function (it) {
           const canDel = (curUser && it.authorName === curUser.name) || isAdminUser();
           const draftComment = retState.officeCommentDrafts[it.id] != null ? retState.officeCommentDrafts[it.id] : (it.officeComment || '');
@@ -673,7 +673,7 @@
             📞 반품 접수 (${retState.officeItems.length})
           </button>
           <button type="button" data-ret-subtab="field" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${!isOffice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
-            <span>⚖️ 현장 무게/처리</span>
+            <span>⚖️ 현장 반품처리</span>
             ${pendingFieldCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${!isOffice ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${pendingFieldCount}</span>` : ''}
           </button>
         </div>
