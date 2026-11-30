@@ -202,6 +202,15 @@
     });
   }
 
+  function notifyFrozenUpdated(b, senderName) {
+    if (!b) return;
+    if (typeof b.sendFcmPushForFrozenInventory === 'function') {
+      b.sendFcmPushForFrozenInventory(senderName);
+    } else if (typeof b.sendFcmPushForRibs === 'function') {
+      b.sendFcmPushForRibs('냉동 재고 최신화 되었습니다.', senderName, '냉동 재고 현황');
+    }
+  }
+
   function saveHanwoo() {
     const b = getBridge();
     if (!b || !canEditFrozenInventory()) {
@@ -227,6 +236,7 @@
         invState.hanwoo.updatedBy = payload.updatedBy;
         render();
         b.showToast('한우 냉동재고가 저장되었습니다.');
+        notifyFrozenUpdated(b, user.name);
       })
       .catch(function (err) {
         console.error('한우 재고 저장 오류:', err);
@@ -257,6 +267,7 @@
         invState.handon.updatedBy = payload.updatedBy;
         render();
         b.showToast('한돈 냉동재고가 저장되었습니다.');
+        notifyFrozenUpdated(b, user.name);
       })
       .catch(function (err) {
         console.error('한돈 재고 저장 오류:', err);
