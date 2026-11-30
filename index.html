@@ -199,6 +199,62 @@
         border-radius: 5px !important;
       }
     }
+
+    /* 일반 스마트폰(폭 639px 이하) 전용: 하단 탭 글씨·여백 및 캘린더 셀 일정 가독성 최적화 */
+    @media (max-width: 639px) {
+      #bottomTabInner {
+        gap: 4px !important;
+        padding-left: 6px !important;
+        padding-right: 6px !important;
+      }
+      #bottomTabInner button {
+        padding: 8px 3px !important;
+        font-size: 9.5px !important;
+        gap: 2px !important;
+        border-radius: 10px !important;
+        min-width: 0 !important;
+      }
+      #bottomTabInner button span.truncate {
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+        letter-spacing: -0.03em !important;
+      }
+      .cal-day-cell {
+        min-height: 76px !important;
+        padding: 3px 2px !important;
+      }
+      .cal-day-num {
+        font-size: 11px !important;
+        line-height: 1.1 !important;
+      }
+      .cal-day-num-today {
+        width: 20px !important;
+        height: 20px !important;
+        font-size: 11px !important;
+      }
+      .cal-schedule-item {
+        font-size: 9px !important;
+        line-height: 1.2 !important;
+        padding: 2px 3px !important;
+        margin-top: 2px !important;
+        border-radius: 4px !important;
+      }
+      .cal-schedule-text {
+        white-space: normal !important;
+        word-break: break-word !important;
+        overflow-wrap: anywhere !important;
+        display: -webkit-box !important;
+        -webkit-line-clamp: 3 !important;
+        -webkit-box-orient: vertical !important;
+        overflow: hidden !important;
+      }
+      .cal-count-badge {
+        font-size: 8px !important;
+        padding: 1px 3px !important;
+        letter-spacing: -0.03em !important;
+      }
+    }
   </style>
 </head>
 <body class="bg-[#F4F6F9] text-slate-900 min-h-screen">
