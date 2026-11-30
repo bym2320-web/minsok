@@ -956,14 +956,27 @@
       `;
     }).join('');
 
-    const orderCardsHtml = hsState.orders.length === 0
+    const sortedOrders = (hsState.orders || []).slice().sort(function (a, b) {
+      const aItems = a.items || [];
+      const bItems = b.items || [];
+      const aDone = aItems.length > 0 && aItems.every(function (x) { return !!x.done; }) ? 1 : 0;
+      const bDone = bItems.length > 0 && bItems.every(function (x) { return !!x.done; }) ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+
+    const orderCardsHtml = sortedOrders.length === 0
       ? `
         <div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center">
           <p class="text-sm font-bold text-slate-400">등록된 당일 생산분 발주가 없습니다.</p>
         </div>
       `
-      : hsState.orders.map(function (ord) {
-          const items = ord.items || [];
+      : sortedOrders.map(function (ord) {
+          const items = (ord.items || []).slice().sort(function (a, b) {
+            const ad = a.done ? 1 : 0;
+            const bd = b.done ? 1 : 0;
+            return ad - bd;
+          });
           const allDone = items.length > 0 && items.every(function (x) { return !!x.done; });
 
           const itemsHtml = items.map(function (it) {
@@ -992,8 +1005,9 @@
           return `
             <article class="bg-white rounded-2xl border ${allDone ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200/90'} shadow-sm p-4 space-y-3">
               <div class="flex items-center justify-between gap-2 flex-wrap">
-                <div class="flex items-center gap-2 min-w-0">
+                <div class="flex items-center gap-2 flex-wrap min-w-0">
                   <h3 class="text-sm sm:text-base font-extrabold ${allDone ? 'line-through text-slate-400' : 'text-slate-900'}">${esc(ord.vendor)}</h3>
+                  ${ord.authorName ? `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10.5px] font-bold">작성: ${esc(ord.authorName)}</span>` : ''}
                   ${allDone ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">작업 완료</span>' : ''}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
