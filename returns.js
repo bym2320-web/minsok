@@ -320,6 +320,9 @@
     const now = Date.now();
     const id = 'retoff_' + now + '_' + Math.random().toString(36).slice(2, 6);
     const photos = (retState.officePhotos || []).map(function (p) { return p.dataUrl; });
+    const photoMeta = (retState.officePhotos || []).map(function (p) {
+      return { origSize: p.origSize || 0, compSize: p.compSize || 0 };
+    });
 
     const payload = {
       id: id,
@@ -332,6 +335,7 @@
       pickupDate: (retState.pickupDate || '').trim(),
       handling: (retState.handling || '').trim(),
       photos: photos,
+      photoMeta: photoMeta,
       authorName: user.name,
       createdAt: now,
       done: false,
@@ -349,8 +353,8 @@
         retState.officePhotos = [];
         render();
         b.showToast('반품 접수 내역이 등록되었습니다.');
-        if (typeof b.sendFcmPushForRibs === 'function') {
-          b.sendFcmPushForRibs(`[반품접수] ${vendor} · ${product} (${payload.reason || '사유 확인'})`, user.name, '반품관리 업데이트');
+        if (typeof b.sendFcmPushForReturnsOfficeAdmins === 'function') {
+          b.sendFcmPushForReturnsOfficeAdmins(`[반품접수] ${vendor} · ${product} (${payload.reason || '사유 확인'})`, user.name);
         }
       })
       .catch(function (err) {
@@ -375,6 +379,9 @@
     const now = Date.now();
     const id = 'retfld_' + now + '_' + Math.random().toString(36).slice(2, 6);
     const photos = (retState.fieldPhotos || []).map(function (p) { return p.dataUrl; });
+    const photoMeta = (retState.fieldPhotos || []).map(function (p) {
+      return { origSize: p.origSize || 0, compSize: p.compSize || 0 };
+    });
 
     const payload = {
       id: id,
@@ -384,6 +391,7 @@
       weight: (retState.fieldWeight || '').trim(),
       memo: (retState.fieldMemo || '').trim(),
       photos: photos,
+      photoMeta: photoMeta,
       authorName: user.name,
       createdAt: now,
       officeComment: '',
@@ -400,8 +408,8 @@
         retState.fieldPhotos = [];
         render();
         b.showToast('현장 반품 무게/사진이 등록되었습니다.');
-        if (typeof b.sendFcmPushForRibs === 'function') {
-          b.sendFcmPushForRibs(`[현장 반품] ${vendor}${payload.weight ? ' (' + payload.weight + ')' : ''} 사진 등록`, user.name, '반품관리 업데이트');
+        if (typeof b.sendFcmPushForReturnsOfficeAdmins === 'function') {
+          b.sendFcmPushForReturnsOfficeAdmins(`[현장 반품] ${vendor}${payload.weight ? ' (' + payload.weight + ')' : ''} 사진 등록`, user.name);
         }
       })
       .catch(function (err) {
@@ -410,18 +418,27 @@
       });
   }
 
-  function renderPhotoThumbs(photos, removeAttrName) {
+  function renderPhotoThumbs(photos, removeAttrName, photoMeta) {
     if (!photos || photos.length === 0) return '';
+    const metaList = Array.isArray(photoMeta) ? photoMeta : [];
     return `
       <div class="grid grid-cols-3 sm:grid-cols-4 gap-2 pt-1">
         ${photos.map(function (p, idx) {
-          const src = typeof p === 'string' ? p : p.dataUrl;
+          const isObj = typeof p === 'object' && p !== null;
+          const src = isObj ? p.dataUrl : p;
+          const m = isObj ? p : (metaList[idx] || null);
+          const sizeBadge = (m && m.origSize && m.compSize)
+            ? `<div class="px-1.5 py-0.5 bg-slate-900/75 text-white text-[9.5px] font-extrabold text-center truncate">${esc(formatBytes(m.origSize))} → ${esc(formatBytes(m.compSize))}</div>`
+            : (m && m.compSize ? `<div class="px-1.5 py-0.5 bg-slate-900/75 text-white text-[9.5px] font-extrabold text-center truncate">${esc(formatBytes(m.compSize))}</div>` : '');
           return `
-            <div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-square">
-              <img src="${src}" data-ret-zoom-src="${src}" alt="첨부 사진" class="w-full h-full object-cover cursor-zoom-in" />
-              ${removeAttrName ? `
-                <button type="button" ${removeAttrName}="${idx}" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-slate-900/80 text-white text-xs font-extrabold cursor-pointer">✕</button>
-              ` : ''}
+            <div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100 flex flex-col">
+              <div class="relative aspect-square w-full">
+                <img src="${src}" data-ret-zoom-src="${src}" alt="첨부 사진" class="w-full h-full object-cover cursor-zoom-in" />
+                ${removeAttrName ? `
+                  <button type="button" ${removeAttrName}="${idx}" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-slate-900/80 text-white text-xs font-extrabold cursor-pointer">✕</button>
+                ` : ''}
+              </div>
+              ${sizeBadge}
             </div>
           `;
         }).join('')}
@@ -516,7 +533,7 @@
                 ${it.handling ? `<p><span class="text-slate-500 font-bold">처리방법:</span> <span class="text-[#B30E2A] font-extrabold">${esc(it.handling)}</span></p>` : ''}
               </div>
 
-              ${renderPhotoThumbs(it.photos, null)}
+              ${renderPhotoThumbs(it.photos, null, it.photoMeta)}
             </article>
           `;
         }).join('');
@@ -591,7 +608,7 @@
 
               ${it.memo ? `<p class="text-xs font-bold text-slate-700 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">${esc(it.memo)}</p>` : ''}
 
-              ${renderPhotoThumbs(it.photos, null)}
+              ${renderPhotoThumbs(it.photos, null, it.photoMeta)}
 
               <!-- 사무실 처리 코멘트 & 처리완료 영역 -->
               <div class="pt-2.5 border-t border-slate-100 space-y-2">

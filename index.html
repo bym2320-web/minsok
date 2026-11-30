@@ -198,6 +198,16 @@
         padding: 2px 5px !important;
         border-radius: 5px !important;
       }
+      /* PC 전용: 우측 하단 단일 알림 배너 표시 */
+      #pushBanner {
+        top: auto !important;
+        bottom: 24px !important;
+        left: auto !important;
+        right: 24px !important;
+        transform: none !important;
+        width: 380px !important;
+        max-width: calc(100vw - 48px) !important;
+      }
     }
 
     /* 모바일·폴드8(폭 1023px 이하) 전용 최적화 (PC 1024px 이상은 기존 레이아웃 100% 유지) */
@@ -888,6 +898,74 @@
             class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer bg-[#B30E2A]"
           >
             <span id="toggleNotifyOfficeKnob" class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform translate-x-6"></span>
+          </button>
+        </div>
+
+        <!-- 한우스펙&발주 알림 ON/OFF -->
+        <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+          <div class="min-w-0">
+            <p class="text-sm font-extrabold text-slate-900">📋 한우스펙&amp;발주 알림</p>
+            <p class="text-[11px] font-medium text-slate-500 mt-0.5">등급판정서·가공/소머리 스펙·생산분 발주 알림</p>
+          </div>
+          <button
+            id="toggleNotifySpecBtn"
+            type="button"
+            role="switch"
+            aria-checked="true"
+            class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer bg-[#B30E2A]"
+          >
+            <span id="toggleNotifySpecKnob" class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform translate-x-6"></span>
+          </button>
+        </div>
+
+        <!-- 냉동재고 알림 ON/OFF -->
+        <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+          <div class="min-w-0">
+            <p class="text-sm font-extrabold text-slate-900">❄️ 냉동재고 알림</p>
+            <p class="text-[11px] font-medium text-slate-500 mt-0.5">한우·한돈 냉동재고 저장 알림 수신</p>
+          </div>
+          <button
+            id="toggleNotifyFrozenBtn"
+            type="button"
+            role="switch"
+            aria-checked="true"
+            class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer bg-[#B30E2A]"
+          >
+            <span id="toggleNotifyFrozenKnob" class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform translate-x-6"></span>
+          </button>
+        </div>
+
+        <!-- 짝갈비/생고기 알림 ON/OFF -->
+        <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+          <div class="min-w-0">
+            <p class="text-sm font-extrabold text-slate-900">🥩 짝갈비/생고기 알림</p>
+            <p class="text-[11px] font-medium text-slate-500 mt-0.5">짝갈비·생고기 공지 및 발주 업데이트 알림</p>
+          </div>
+          <button
+            id="toggleNotifyRibsBtn"
+            type="button"
+            role="switch"
+            aria-checked="true"
+            class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer bg-[#B30E2A]"
+          >
+            <span id="toggleNotifyRibsKnob" class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform translate-x-6"></span>
+          </button>
+        </div>
+
+        <!-- 반품관리 알림 ON/OFF (사무실 관리자 대상) -->
+        <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+          <div class="min-w-0">
+            <p class="text-sm font-extrabold text-slate-900">↩️ 반품관리 알림</p>
+            <p class="text-[11px] font-medium text-slate-500 mt-0.5">사무실 관리자 대상 반품 접수·무게 등록 알림</p>
+          </div>
+          <button
+            id="toggleNotifyReturnsBtn"
+            type="button"
+            role="switch"
+            aria-checked="true"
+            class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer bg-[#B30E2A]"
+          >
+            <span id="toggleNotifyReturnsKnob" class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform translate-x-6"></span>
           </button>
         </div>
 
@@ -2106,6 +2184,39 @@
         } catch (e) {}
       }
 
+      // [반품관리] 사무실 관리자 전용 푸시 발송
+      function sendFcmPushForReturnsOfficeAdmins(bodyText, senderName) {
+        try {
+          if (!IS_PROD_HOST) return;
+          if (!db) return;
+
+          db.collection(COLLECTIONS.users).get().then(function (snapshot) {
+            const tokenSet = new Set();
+            snapshot.forEach(function (doc) {
+              const u = doc.data();
+              if (!u || u.workStatus === 'off') return;
+              if (u.name === senderName) return;
+              if (u.isAdmin !== true || normalizeWorkplace(u.workplace) !== 'office') return;
+              if (u.notifyReturns === false) return;
+              collectUserTokens(u, tokenSet);
+            });
+
+            const tokens = Array.from(tokenSet);
+            if (tokens.length === 0) return;
+
+            fetch('/api/send-push', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                tokens: tokens,
+                title: '[반품관리] 업데이트',
+                body: (bodyText || '반품관리 내역이 업데이트되었습니다.').slice(0, 120)
+              })
+            }).catch(function () {});
+          }).catch(function () {});
+        } catch (e) {}
+      }
+
       // [사무실&현장] 새 글 등록 시 푸시 발송 (근무 중 + notifyOffice ON 대상자, 다중 기기 지원)
       function sendFcmPushForOfficePost(post, postTypeLabel, senderName) {
         try {
@@ -2209,6 +2320,13 @@
         const me = getCurrentUser();
         if (!me || me.workStatus === 'off') return false;
         if (category === 'office') return me.notifyOffice !== false;
+        if (category === 'spec') return me.notifySpec !== false;
+        if (category === 'frozen') return me.notifyFrozen !== false;
+        if (category === 'ribs') return me.notifyRibs !== false;
+        if (category === 'returns') {
+          if (me.notifyReturns === false) return false;
+          return me.isAdmin === true && normalizeWorkplace(me.workplace) === 'office';
+        }
         return me.notifyField !== false;
       }
 
@@ -2240,14 +2358,30 @@
         const author = getUserByName(notice.authorName);
         const color = (author && author.color) || notice.authorColor || '#B30E2A';
 
+        const tabMap = {
+          office: 'officeField',
+          field: 'field',
+          spec: 'hanwooSpec',
+          frozen: 'frozen',
+          ribs: 'ribs',
+          returns: 'returns'
+        };
         banner.dataset.noticeId = notice.id || '';
+        banner.dataset.targetTab = tabMap[cat] || 'field';
         avatar.style.backgroundColor = color;
         avatar.textContent = (notice.authorName || '').slice(0, 3);
         urgentEl.classList.toggle('hidden', !notice.isUrgent);
 
         const targetPart = normalizePartName(notice.targetPart);
         const targetSuffix = targetPart && targetPart !== '전체' ? ` [${targetPart}]` : '';
-        const prefix = cat === 'office' ? '[사무실&현장]' : '[현장]';
+        const prefixMap = {
+          office: '[배송스케쥴]',
+          spec: '[한우스펙&발주]',
+          frozen: '[냉동재고]',
+          ribs: '[짝갈비/생고기]',
+          returns: '[반품관리]'
+        };
+        const prefix = prefixMap[cat] || '[알림]';
         titleEl.textContent = `${prefix} ${notice.authorName} · 민속 알림${targetSuffix}`;
         bodyEl.textContent = notice.content || '';
 
@@ -2257,7 +2391,7 @@
 
         pushBannerTimer = setTimeout(function () {
           banner.classList.add('hidden');
-        }, notice.isUrgent ? 6500 : 4500);
+        }, 5000);
       }
 
       function playAlertSound(isUrgent, category) {
@@ -3288,6 +3422,22 @@
           officeKnob.className = `inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${officeOn ? 'translate-x-6' : 'translate-x-1'}`;
         }
 
+        const extraToggles = [
+          { on: user.notifySpec !== false, btnId: 'toggleNotifySpecBtn', knobId: 'toggleNotifySpecKnob' },
+          { on: user.notifyFrozen !== false, btnId: 'toggleNotifyFrozenBtn', knobId: 'toggleNotifyFrozenKnob' },
+          { on: user.notifyRibs !== false, btnId: 'toggleNotifyRibsBtn', knobId: 'toggleNotifyRibsKnob' },
+          { on: user.notifyReturns !== false, btnId: 'toggleNotifyReturnsBtn', knobId: 'toggleNotifyReturnsKnob' }
+        ];
+        extraToggles.forEach(function (cfg) {
+          const btn = document.getElementById(cfg.btnId);
+          const knob = document.getElementById(cfg.knobId);
+          if (btn && knob) {
+            btn.setAttribute('aria-checked', String(cfg.on));
+            btn.className = `relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer ${cfg.on ? 'bg-[#B30E2A]' : 'bg-slate-300'}`;
+            knob.className = `inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${cfg.on ? 'translate-x-6' : 'translate-x-1'}`;
+          }
+        });
+
         const statusBadge = document.getElementById('pushConnectStatusBadge');
         if (statusBadge) {
           const perm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
@@ -4238,6 +4388,31 @@
           });
         });
 
+        [
+          { btnId: 'toggleNotifySpecBtn', prop: 'notifySpec', label: '한우스펙&발주 알림' },
+          { btnId: 'toggleNotifyFrozenBtn', prop: 'notifyFrozen', label: '냉동재고 알림' },
+          { btnId: 'toggleNotifyRibsBtn', prop: 'notifyRibs', label: '짝갈비/생고기 알림' },
+          { btnId: 'toggleNotifyReturnsBtn', prop: 'notifyReturns', label: '반품관리 알림' }
+        ].forEach(function (cfg) {
+          const btn = document.getElementById(cfg.btnId);
+          if (!btn) return;
+          btn.addEventListener('click', function () {
+            const user = getCurrentUser();
+            if (!user || !db) return;
+            const nextVal = user[cfg.prop] === false ? true : false;
+            user[cfg.prop] = nextVal;
+            renderNotifySettingsModal();
+            const upd = {};
+            upd[cfg.prop] = nextVal;
+            db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update(upd).then(function () {
+              showToast(nextVal ? `[${cfg.label}]이 켜졌습니다.` : `[${cfg.label}]이 꺼졌습니다.`);
+            }).catch(function (err) {
+              console.error('알림 설정 오류:', err);
+              showToast('알림 설정 변경 중 오류가 발생했습니다.');
+            });
+          });
+        });
+
         // --- 연차 관리 모달 ---
         const openLeaveBtn = document.getElementById('openLeaveModalBtn');
         if (openLeaveBtn) openLeaveBtn.addEventListener('click', openLeaveModal);
@@ -5054,14 +5229,16 @@
           e.stopPropagation();
           document.getElementById('pushBanner').classList.add('hidden');
         });
-        document.getElementById('pushBanner').addEventListener('click', function () {
+        document.getElementById('pushBanner').addEventListener('dblclick', function () {
           const id = this.dataset.noticeId;
+          const targetTab = this.dataset.targetTab || 'field';
+          clearTimeout(pushBannerTimer);
           this.classList.add('hidden');
-          if (id && getCurrentUser()) {
-            state.activeTab = 'field';
-            state.selectedNoticeDate = getDateKey();
+          if (getCurrentUser()) {
+            state.activeTab = targetTab;
+            if (targetTab === 'field') state.selectedNoticeDate = getDateKey();
             renderMainApp();
-            scrollToNoticeCard(id);
+            if (id && targetTab === 'field') scrollToNoticeCard(id);
           }
         });
 
@@ -5141,7 +5318,8 @@
         getDateKey: getDateKey,
         sendFcmPushForRibs: sendFcmPushForRibs,
         sendFcmPushForHanwooSpec: sendFcmPushForHanwooSpec,
-        sendFcmPushForFrozenInventory: sendFcmPushForFrozenInventory
+        sendFcmPushForFrozenInventory: sendFcmPushForFrozenInventory,
+        sendFcmPushForReturnsOfficeAdmins: sendFcmPushForReturnsOfficeAdmins
       };
 
 
