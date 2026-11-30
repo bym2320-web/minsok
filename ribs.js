@@ -238,10 +238,24 @@
     });
   }
 
+  const TEN_DAYS_MS = 10 * 24 * 60 * 60 * 1000;
+
+  function isOrderExpiredAfterDone(ord, nowTs) {
+    if (!ord || !ord.done) return false;
+    const doneTs = ord.doneAt || ord.updatedAt || ord.createdAt;
+    if (!doneTs) return false;
+    return (nowTs || Date.now()) - doneTs >= TEN_DAYS_MS;
+  }
+
+  function pruneExpiredDoneOrders(orders) {
+    const nowTs = Date.now();
+    return (orders || []).filter(function (ord) {
+      return !isOrderExpiredAfterDone(ord, nowTs);
+    });
+  }
+
   function getSortedOrders() {
-    const targetDate = ribsState.selectedDate || getTodayKey();
-    return (ribsState.orders || [])
-      .filter(function (item) { return getItemDateKey(item) === targetDate; })
+    return pruneExpiredDoneOrders(ribsState.orders || [])
       .slice()
       .sort(function (a, b) {
         const aDone = a.done ? 1 : 0;
@@ -297,10 +311,18 @@
       console.error('ribsDelivery/rawMeatNotices onSnapshot 오류:', err);
     });
 
-    // 3. 짝갈비 발주 목록 실시간 동기화
+    // 3. 짝갈비 발주 목록 실시간 동기화 (날짜 무관 고정 + 배정완료 10일 후 자동 삭제)
     db.collection(COLLECTION).doc('orders').onSnapshot(function (doc) {
       if (doc.exists && Array.isArray(doc.data().list)) {
-        ribsState.orders = doc.data().list;
+        const rawList = doc.data().list;
+        const cleanedList = pruneExpiredDoneOrders(rawList);
+        ribsState.orders = cleanedList;
+        if (cleanedList.length !== rawList.length && canEditOrder()) {
+          db.collection(COLLECTION).doc('orders').set({
+            list: cleanedList,
+            updatedAt: Date.now()
+          }).catch(function () {});
+        }
       } else {
         ribsState.orders = [];
       }
@@ -342,8 +364,9 @@
     const user = b.getCurrentUser();
     if (!db) return;
 
+    const activeOnly = pruneExpiredDoneOrders(nextList);
     // 최근 60건 유지
-    const trimmed = nextList.length > 60 ? nextList.slice(0, 60) : nextList;
+    const trimmed = activeOnly.length > 60 ? activeOnly.slice(0, 60) : activeOnly;
 
     db.collection(COLLECTION).doc('orders').set({
       list: trimmed,
@@ -1056,7 +1079,7 @@
     const orderCardsHtml = sortedOrders.length === 0
       ? `
         <div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center">
-          <p class="text-sm font-bold text-slate-400">${esc(ribsState.selectedDate)}에 등록된 짝갈비 발주 내역이 없습니다.</p>
+          <p class="text-sm font-bold text-slate-400">등록된 짝갈비 발주 내역이 없습니다.</p>
         </div>
       `
       : sortedOrders.map(function (ord) {
@@ -1077,7 +1100,7 @@
                   </label>
                   <h3 class="text-sm sm:text-base font-extrabold tracking-tight break-words ${isDone ? 'line-through text-slate-500' : 'text-slate-900'}">${esc(ord.vendor)}</h3>
                   ${ord.days ? `<span class="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-extrabold shrink-0">${esc(ord.days)}</span>` : ''}
-                  ${isDone ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold shrink-0">✓ 배정 완료</span>' : ''}
+                  ${isDone ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold shrink-0">✓ 배정 완료${ord.doneBy ? ` · ${esc(ord.doneBy)}` : ''}${ord.doneAt ? ` (${esc(formatDateTime(ord.doneAt))})` : ''}</span>` : ''}
                 </div>
 
                 <div class="flex items-center gap-1 shrink-0">
@@ -1490,9 +1513,16 @@
         }
         const id = target.dataset.ribOrderToggleDone;
         const checked = !!target.checked;
+        const actorUser = getBridge() && typeof getBridge().getCurrentUser === 'function' ? getBridge().getCurrentUser() : null;
+        const actorName = actorUser ? actorUser.name : '';
+        const doneTs = Date.now();
         const nextOrders = ribsState.orders.map(function (ord) {
           if (ord.id !== id) return ord;
-          return Object.assign({}, ord, { done: checked });
+          return Object.assign({}, ord, {
+            done: checked,
+            doneBy: checked ? actorName : null,
+            doneAt: checked ? doneTs : null
+          });
         });
         saveOrdersToDb(nextOrders, checked ? '배정 완료 처리되었습니다.' : '배정 완료가 해제되었습니다.', null);
       }

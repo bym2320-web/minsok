@@ -2455,13 +2455,19 @@
         renderOfficeFieldTab(user);
         renderFieldTab(user);
         if (window.MinsokInventory && typeof window.MinsokInventory.render === 'function') {
+          document.getElementById('frozenTabPanel').dataset.externalReady = '1';
           window.MinsokInventory.render();
+        } else {
+          renderFrozenFallback();
         }
         if (window.MinsokRibs && typeof window.MinsokRibs.render === 'function') {
           window.MinsokRibs.render();
         }
         if (window.MinsokHanwooSpec && typeof window.MinsokHanwooSpec.render === 'function') {
+          document.getElementById('hanwooSpecTabPanel').dataset.externalReady = '1';
           window.MinsokHanwooSpec.render();
+        } else {
+          renderSpecFallback();
         }
       }
 
@@ -5018,8 +5024,236 @@
         formatMonthDayTime: formatMonthDayTime,
         getDateKey: getDateKey,
         sendFcmPushForRibs: sendFcmPushForRibs,
-        sendFcmPushForHanwooSpec: sendFcmPushForHanwooSpec
+        sendFcmPushForHanwooSpec: sendFcmPushForHanwooSpec,
+        sendFcmPushForFrozenInventory: sendFcmPushForFrozenInventory
       };
+
+
+      // =========================================================
+      // 14. 내장 폴백 모듈 (#hanwooSpecTabPanel / #frozenTabPanel)
+      //     외부 hanwoo_spec.js / inventory.js가 없을 때도 동작 보장
+      // =========================================================
+      function sendFcmPushForFrozenInventory(senderName) {
+        try {
+          if (!IS_PROD_HOST || !db) return;
+          db.collection(COLLECTIONS.users).get().then(function (snapshot) {
+            const tokenSet = new Set();
+            snapshot.forEach(function (doc) {
+              const u = doc.data();
+              if (!u || u.workStatus === 'off') return;
+              if (u.name === senderName) return;
+              collectUserTokens(u, tokenSet);
+            });
+            const tokens = Array.from(tokenSet);
+            if (tokens.length === 0) return;
+            fetch('/api/send-push', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                tokens: tokens,
+                title: '냉동 재고 현황',
+                body: '냉동 재고 최신화 되었습니다.'
+              })
+            }).catch(function () {});
+          }).catch(function () {});
+        } catch (e) {}
+      }
+
+      const specFallbackState = {
+        subTab: 'prod', // 'grading' | 'cut' | 'head' | 'prod'
+        orders: [],
+        vendorName: '',
+        grade: '1++(8)',
+        part: '',
+        qty: '1두',
+        note: '',
+        editingId: null,
+        initialized: false,
+        bound: false
+      };
+
+      function getSortedSpecOrders() {
+        return (specFallbackState.orders || []).slice().sort(function (a, b) {
+          const aDone = a.done ? 1 : 0;
+          const bDone = b.done ? 1 : 0;
+          if (aDone !== bDone) return aDone - bDone;
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+      }
+
+      function renderSpecFallback() {
+        const panel = document.getElementById('hanwooSpecTabPanel');
+        if (!panel || panel.dataset.externalReady === '1') return;
+        const me = getCurrentUser();
+        const isAdmin = !!(me && me.isAdmin === true);
+        const sorted = getSortedSpecOrders();
+
+        const cardsHtml = sorted.length === 0
+          ? '<div class="bg-white rounded-2xl border border-slate-200 py-8 px-4 text-center text-xs font-bold text-slate-400">등록된 당일 생산분 발주가 없습니다. (최신순 표시)</div>'
+          : sorted.map(function (o) {
+              const done = !!o.done;
+              return `
+                <div class="rounded-2xl border p-3.5 space-y-2 transition ${done ? 'bg-emerald-50/50 border-emerald-200' : 'bg-white border-slate-200'}">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="text-sm font-extrabold ${done ? 'line-through text-slate-400' : 'text-slate-900'}">${escapeHtml(o.vendorName)}</span>
+                      ${done ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">작업 완료</span>' : ''}
+                    </div>
+                    <div class="flex items-center gap-1.5 text-[11px] text-slate-500 font-bold">
+                      <span>작성: ${escapeHtml(o.authorName || '-')}</span>
+                      <button type="button" data-spec-edit="${escapeHtml(o.id)}" class="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 font-extrabold cursor-pointer">수정</button>
+                      <button type="button" data-spec-del="${escapeHtml(o.id)}" class="px-2 py-1 rounded-lg bg-red-50 text-red-600 font-extrabold cursor-pointer">삭제</button>
+                    </div>
+                  </div>
+                  <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 cursor-pointer">
+                    <input type="checkbox" data-spec-toggle="${escapeHtml(o.id)}" ${done ? 'checked' : ''} class="w-4 h-4 rounded accent-emerald-600 cursor-pointer" />
+                    <span class="px-2 py-0.5 rounded bg-slate-800 text-white text-[11px] font-extrabold">${escapeHtml(o.grade)}</span>
+                    <span class="text-xs font-extrabold ${done ? 'line-through text-slate-400' : 'text-slate-800'}">${escapeHtml(o.part)}</span>
+                    <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[11px] font-extrabold">${escapeHtml(o.qty)}</span>
+                  </label>
+                  ${o.note ? `<p class="text-[11px] text-slate-500 font-medium px-1">${escapeHtml(o.note)}</p>` : ''}
+                </div>
+              `;
+            }).join('');
+
+        panel.innerHTML = `
+          <section class="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h2 class="text-sm font-extrabold text-slate-900">📋 당일 생산분 발주 (최신순 · 완료 건 하단 이동)</h2>
+              <span class="text-[11px] font-bold text-slate-400">작성자 표기 지원</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <input id="specVendorInput" type="text" value="${escapeHtml(specFallbackState.vendorName)}" placeholder="거래처명 (예: 오금점(서울))" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+              <input id="specGradeInput" type="text" value="${escapeHtml(specFallbackState.grade)}" placeholder="등급 (예: 1++(8))" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+              <input id="specPartInput" type="text" value="${escapeHtml(specFallbackState.part)}" placeholder="부위/품목 (예: 설도(삼각제외))" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+              <input id="specQtyInput" type="text" value="${escapeHtml(specFallbackState.qty)}" placeholder="수량 (예: 1두)" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="specNoteInput" type="text" value="${escapeHtml(specFallbackState.note)}" placeholder="비고 (선택)" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium" />
+              <button id="specSaveBtn" type="button" class="px-4 py-2 rounded-xl bg-[#B30E2A] text-white text-xs font-extrabold cursor-pointer whitespace-nowrap">${specFallbackState.editingId ? '수정 저장' : '발주 등록'}</button>
+            </div>
+          </section>
+          <div class="space-y-2.5">${cardsHtml}</div>
+        `;
+
+        if (!specFallbackState.bound) {
+          specFallbackState.bound = true;
+          panel.addEventListener('input', function (e) {
+            if (e.target.id === 'specVendorInput') specFallbackState.vendorName = e.target.value;
+            if (e.target.id === 'specGradeInput') specFallbackState.grade = e.target.value;
+            if (e.target.id === 'specPartInput') specFallbackState.part = e.target.value;
+            if (e.target.id === 'specQtyInput') specFallbackState.qty = e.target.value;
+            if (e.target.id === 'specNoteInput') specFallbackState.note = e.target.value;
+          });
+          panel.addEventListener('change', function (e) {
+            const chk = e.target.closest('[data-spec-toggle]');
+            if (!chk) return;
+            const id = chk.dataset.specToggle;
+            specFallbackState.orders = specFallbackState.orders.map(function (o) {
+              return o.id === id ? Object.assign({}, o, { done: !!chk.checked }) : o;
+            });
+            renderSpecFallback();
+          });
+          panel.addEventListener('click', function (e) {
+            if (e.target.closest('#specSaveBtn')) {
+              const u = getCurrentUser();
+              if (!u) return;
+              const v = (specFallbackState.vendorName || '').trim();
+              const p = (specFallbackState.part || '').trim();
+              if (!v || !p) {
+                showToast('거래처명과 부위/품목을 입력해 주세요.');
+                return;
+              }
+              if (specFallbackState.editingId) {
+                specFallbackState.orders = specFallbackState.orders.map(function (o) {
+                  return o.id === specFallbackState.editingId
+                    ? Object.assign({}, o, {
+                        vendorName: v,
+                        grade: specFallbackState.grade || '1++(8)',
+                        part: p,
+                        qty: specFallbackState.qty || '1두',
+                        note: specFallbackState.note || ''
+                      })
+                    : o;
+                });
+                specFallbackState.editingId = null;
+              } else {
+                specFallbackState.orders.unshift({
+                  id: 'sp_' + Date.now(),
+                  vendorName: v,
+                  grade: specFallbackState.grade || '1++(8)',
+                  part: p,
+                  qty: specFallbackState.qty || '1두',
+                  note: specFallbackState.note || '',
+                  authorName: u.name,
+                  done: false,
+                  createdAt: Date.now()
+                });
+              }
+              specFallbackState.vendorName = '';
+              specFallbackState.part = '';
+              specFallbackState.qty = '1두';
+              specFallbackState.note = '';
+              renderSpecFallback();
+              showToast('저장되었습니다.');
+            }
+            const ed = e.target.closest('[data-spec-edit]');
+            if (ed) {
+              const found = specFallbackState.orders.find(function (o) { return o.id === ed.dataset.specEdit; });
+              if (found) {
+                specFallbackState.editingId = found.id;
+                specFallbackState.vendorName = found.vendorName;
+                specFallbackState.grade = found.grade;
+                specFallbackState.part = found.part;
+                specFallbackState.qty = found.qty;
+                specFallbackState.note = found.note || '';
+                renderSpecFallback();
+              }
+            }
+            const dl = e.target.closest('[data-spec-del]');
+            if (dl) {
+              specFallbackState.orders = specFallbackState.orders.filter(function (o) { return o.id !== dl.dataset.specDel; });
+              renderSpecFallback();
+            }
+          });
+        }
+      }
+
+      const frozenFallbackState = { text: '', bound: false };
+      function renderFrozenFallback() {
+        const panel = document.getElementById('frozenTabPanel');
+        if (!panel || panel.dataset.externalReady === '1') return;
+        panel.innerHTML = `
+          <section class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <h2 class="text-sm font-extrabold text-slate-900">❄️ 냉동 재고 현황</h2>
+            <textarea id="frozenStockTextarea" rows="6" placeholder="냉동 재고 현황을 입력하세요..." class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-medium">${escapeHtml(frozenFallbackState.text)}</textarea>
+            <div class="flex justify-end">
+              <button id="frozenSaveBtn" type="button" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer">재고 저장</button>
+            </div>
+          </section>
+        `;
+        if (!frozenFallbackState.bound) {
+          frozenFallbackState.bound = true;
+          panel.addEventListener('input', function (e) {
+            if (e.target.id === 'frozenStockTextarea') frozenFallbackState.text = e.target.value;
+          });
+          panel.addEventListener('click', function (e) {
+            if (e.target.closest('#frozenSaveBtn')) {
+              const u = getCurrentUser();
+              if (!u) return;
+              if (db) {
+                db.collection('frozenInventory').doc('current').set({
+                  content: frozenFallbackState.text,
+                  updatedBy: u.name,
+                  updatedAt: Date.now()
+                }).catch(function () {});
+              }
+              sendFcmPushForFrozenInventory(u.name);
+              showToast('냉동 재고 최신화 되었습니다.');
+            }
+          });
+        }
+      }
 
       window.onload = function () {
         const authLogo = document.getElementById('authLogoSlot');
