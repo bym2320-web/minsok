@@ -541,13 +541,22 @@
               </button>
             </div>
 
-            <button
-              id="calAddScheduleBtn"
-              type="button"
-              class="px-3 py-1.5 lg:px-3.5 lg:py-1.5 shrink-0 whitespace-nowrap rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm transition cursor-pointer"
-            >
-              + 일정추가
-            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                id="openMinsokClosingBtn"
+                type="button"
+                class="px-3 py-1.5 lg:px-3.5 lg:py-1.5 shrink-0 whitespace-nowrap rounded-xl bg-purple-600 hover:bg-purple-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm transition cursor-pointer"
+              >
+                📋 민속마감
+              </button>
+              <button
+                id="calAddScheduleBtn"
+                type="button"
+                class="px-3 py-1.5 lg:px-3.5 lg:py-1.5 shrink-0 whitespace-nowrap rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm transition cursor-pointer"
+              >
+                + 일정추가
+              </button>
+            </div>
           </div>
 
           <!-- 요일 헤더 -->
@@ -729,7 +738,6 @@
             <button data-notice-filter="냉동" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">냉동</button>
             <button data-notice-filter="민속마감" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">민속마감</button>
             <button data-notice-filter="택배" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">택배</button>
-            <button data-notice-filter="한우정리" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">한우정리</button>
           </div>
           <span id="noticeCountSummary" class="text-xs font-bold text-slate-500">0건</span>
         </div>
@@ -764,7 +772,7 @@
           class="flex items-center justify-center gap-1 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer bg-[#B30E2A] text-white shadow-sm"
         >
           <span>📅</span>
-          <span class="truncate">사무실&amp;현장</span>
+          <span class="truncate">배송스케쥴</span>
         </button>
         <button
           id="tabFieldBtn"
@@ -772,7 +780,7 @@
           class="relative flex items-center justify-center gap-1 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer bg-slate-100 hover:bg-slate-200/70 text-slate-600"
         >
           <span>📢</span>
-          <span class="truncate">현장</span>
+          <span class="truncate">알림</span>
           <span id="fieldTabUnreadBadge" class="hidden ml-0.5 px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold leading-none">0</span>
         </button>
         <button
@@ -822,7 +830,7 @@
         <!-- 현장 알림 ON/OFF -->
         <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
           <div class="min-w-0">
-            <p class="text-sm font-extrabold text-slate-900">📢 현장 알림</p>
+            <p class="text-sm font-extrabold text-slate-900">📢 알림</p>
             <p class="text-[11px] font-medium text-slate-500 mt-0.5">전원 전파 및 파트별·긴급 알림 수신</p>
           </div>
           <button
@@ -839,7 +847,7 @@
         <!-- 사무실&현장 알림 ON/OFF -->
         <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
           <div class="min-w-0">
-            <p class="text-sm font-extrabold text-slate-900">📅 사무실&amp;현장 알림</p>
+            <p class="text-sm font-extrabold text-slate-900">📅 배송스케쥴 알림</p>
             <p class="text-[11px] font-medium text-slate-500 mt-0.5">사무실 전달 사항·현장 보고 등록 알림 수신</p>
           </div>
           <button
@@ -1111,6 +1119,50 @@
     </form>
   </div>
 
+  <!-- 민속마감 인수인계 모달 -->
+  <div id="minsokClosingModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="w-full max-w-[540px] max-h-[88vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">📋 민속마감 인수인계</h3>
+          <p class="text-[11px] font-semibold text-slate-500 mt-0.5">다음날 새벽 출고 품목 및 현장 인수인계 사항을 기록·공유합니다.</p>
+        </div>
+        <button id="closeMinsokClosingBtn" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer">✕</button>
+      </div>
+
+      <div class="px-5 py-2.5 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap shrink-0">
+        <div class="flex items-center gap-1.5">
+          <input id="minsokClosingDateInput" type="date" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-800 outline-none focus:border-purple-600" />
+          <button id="minsokClosingTodayBtn" type="button" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-bold text-slate-600 cursor-pointer">오늘</button>
+        </div>
+        <span id="minsokClosingMeta" class="text-[11px] font-bold text-slate-400"></span>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 space-y-3">
+        <textarea
+          id="minsokClosingTextarea"
+          rows="14"
+          placeholder="예시)&#10;11월 30일 월&#10;&#10;민속&#10;-냉장5p (짝갈비1p)&#10;-냉동1p (사능 1p)&#10;&#10;정직&#10;-금천 2p&#10;&#10;냉장&#10;-신포항 1p - 김두수 기사님&#10;&#10;*현장에 풍산 물건 구루마에 있습니다&#10;*조출자 구형지게차 충전해주세요"
+          class="w-full px-3.5 py-3 rounded-2xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-purple-600 focus:ring-2 focus:ring-purple-600/15 outline-none text-xs sm:text-sm font-medium leading-relaxed resize-y"
+        ></textarea>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap shrink-0">
+        <button id="minsokClosingCopyBtn" type="button" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-900 text-xs font-extrabold cursor-pointer transition">
+          💬 카톡 복사
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="minsokClosingCancelBtn" type="button" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-xs font-extrabold cursor-pointer transition">
+            닫기
+          </button>
+          <button id="minsokClosingSaveBtn" type="button" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold shadow-sm cursor-pointer transition">
+            저장 및 알림 발송
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 공통 인앱 확인 모달 (window.confirm / alert 대체 + 2중 잠금 지원) -->
   <div id="confirmModal" class="hidden fixed inset-0 z-[60] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="w-full max-w-[380px] bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 space-y-4">
@@ -1235,6 +1287,7 @@
         officePosts: 'officePosts',
         fieldPosts: 'fieldPosts',
         pendingDeliveries: 'pendingDeliveries',
+        minsokClosing: 'minsokClosing',
         adminAlerts: 'adminAlerts',
         annualLeaves: 'annualLeaves'
       };
@@ -1253,8 +1306,8 @@
         return wp === 'office' ? 'office' : 'field';
       }
 
-      const PARTS = ['냉동', '민속마감', '택배', '한우정리'];
-      const TARGET_PARTS = ['전체', '냉동', '민속마감', '택배', '한우정리'];
+      const PARTS = ['냉동', '민속마감', '택배'];
+      const TARGET_PARTS = ['전체', '냉동', '민속마감', '택배'];
 
       const PART_STYLES = {
         '냉동': 'bg-sky-100 text-sky-800 border-sky-200',
@@ -1420,6 +1473,8 @@
         officePostsByDate: {},
         fieldReportsByDate: {},
         pendingDeliveries: [],
+        minsokClosingByDate: {},
+        minsokClosingDate: todayInitial,
         pendingPartOffAlerts: [],
         annualLeaves: [],
         leaveFilter: 'upcoming', // 'upcoming' | 'month' | 'mine'
@@ -1705,6 +1760,22 @@
           console.error('pendingDeliveries onSnapshot 오류:', err);
         });
 
+        // 6-2. [배송스케쥴] 민속마감 인수인계 실시간 동기화
+        db.collection(COLLECTIONS.minsokClosing).onSnapshot(function (snapshot) {
+          const map = {};
+          snapshot.forEach(function (doc) {
+            const d = doc.data();
+            if (d && d.dateKey) map[d.dateKey] = d;
+          });
+          state.minsokClosingByDate = map;
+          const modal = document.getElementById('minsokClosingModal');
+          if (modal && !modal.classList.contains('hidden')) {
+            loadMinsokClosingIntoModal(state.minsokClosingDate);
+          }
+        }, function (err) {
+          console.error('minsokClosing onSnapshot 오류:', err);
+        });
+
         // 7. 파트 담당자 휴무 전환 관리자 알림 실시간 동기화
         db.collection(COLLECTIONS.adminAlerts).onSnapshot(function (snapshot) {
           const alerts = [];
@@ -1908,6 +1979,9 @@
             try {
               if (Notification.permission !== 'granted') return;
               navigator.serviceWorker.register('/firebase-messaging-sw.js')
+                .then(function () {
+                  return navigator.serviceWorker.ready;
+                })
                 .then(function (registration) {
                   return messaging.getToken({
                     vapidKey: FCM_VAPID_KEY,
@@ -1990,7 +2064,7 @@
             if (tokens.length === 0) return;
 
             const targetSuffix = targetPart !== '전체' ? ` [${targetPart}]` : '';
-            const title = `[현장] ${notice.isUrgent ? '[긴급] ' : ''}${notice.authorName} · 민속 알림${targetSuffix}`;
+            const title = `[알림] ${notice.isUrgent ? '[긴급] ' : ''}${notice.authorName} · 민속 알림${targetSuffix}`;
             const body = notice.content || '';
 
             fetch('/api/send-push', {
@@ -2021,7 +2095,7 @@
             const tokens = Array.from(tokenSet);
             if (tokens.length === 0) return;
 
-            const title = `[사무실&현장] ${post.authorName} (${postTypeLabel})`;
+            const title = `[배송스케쥴] ${post.authorName} (${postTypeLabel})`;
             const body = post.content || '';
 
             fetch('/api/send-push', {
@@ -3767,33 +3841,54 @@
         }
 
         const docRef = db.collection(COLLECTIONS.broadcasts).doc(noticeId);
-        db.runTransaction(function (tx) {
-          return tx.get(docRef).then(function (doc) {
-            if (!doc.exists) throw new Error('NOT_FOUND');
-            const data = doc.data();
-            if (data.handledBy) throw new Error('ALREADY_HANDLED:' + data.handledBy);
-            tx.update(docRef, {
-              handledBy: user.name,
-              confirmedBy: firebase.firestore.FieldValue.arrayUnion(user.name)
-            });
-          });
+        docRef.update({
+          handledBy: user.name,
+          confirmedBy: firebase.firestore.FieldValue.arrayUnion(user.name)
         }).then(function () {
           closeOsNotification(noticeId);
           showToast(`업무 수행 등록 완료: ${user.name}`);
         }).catch(function (err) {
-          if (err && String(err.message).startsWith('ALREADY_HANDLED:')) {
-            const who = String(err.message).split(':')[1] || '다른 담당자';
-            showToast(`이미 ${who}님이 처리를 완료했습니다.`);
-          } else {
-            console.error('업무 수행 처리 오류:', err);
-            showToast('업무 수행 처리 중 오류가 발생했습니다.');
-          }
+          console.error('업무 수행 처리 오류:', err);
+          showToast('업무 수행 처리 중 오류가 발생했습니다.');
         });
       }
 
       // =========================================================
       // 11. 이벤트 바인딩
       // =========================================================
+      function loadMinsokClosingIntoModal(dateKey) {
+        const key = dateKey || getDateKey();
+        state.minsokClosingDate = key;
+        const dateInput = document.getElementById('minsokClosingDateInput');
+        const textarea = document.getElementById('minsokClosingTextarea');
+        const metaEl = document.getElementById('minsokClosingMeta');
+        if (dateInput) dateInput.value = key;
+        const rec = state.minsokClosingByDate[key] || null;
+        if (textarea && document.activeElement !== textarea) {
+          textarea.value = rec ? (rec.content || '') : '';
+        }
+        if (metaEl) {
+          metaEl.textContent = rec && rec.updatedAt
+            ? `최종 수정 ${formatMonthDayTime(rec.updatedAt)} (${rec.updatedBy || ''})`
+            : '저장된 내용 없음';
+        }
+      }
+
+      function openMinsokClosingModal() {
+        const key = state.selectedCalDate || getDateKey();
+        state.minsokClosingDate = key;
+        const textarea = document.getElementById('minsokClosingTextarea');
+        if (textarea) textarea.blur();
+        loadMinsokClosingIntoModal(key);
+        const modal = document.getElementById('minsokClosingModal');
+        if (modal) modal.classList.remove('hidden');
+      }
+
+      function closeMinsokClosingModal() {
+        const modal = document.getElementById('minsokClosingModal');
+        if (modal) modal.classList.add('hidden');
+      }
+
       function bindEvents() {
         // --- 로그인 / 회원가입 화면 전환 ---
         const loginForm = document.getElementById('loginForm');
@@ -4439,6 +4534,80 @@
         document.getElementById('calAddScheduleBtn').addEventListener('click', function () {
           openScheduleFormModal(null);
         });
+
+        // --- 민속마감 인수인계 모달 ---
+        const openClosingBtn = document.getElementById('openMinsokClosingBtn');
+        if (openClosingBtn) openClosingBtn.addEventListener('click', openMinsokClosingModal);
+        const closeClosingBtn = document.getElementById('closeMinsokClosingBtn');
+        if (closeClosingBtn) closeClosingBtn.addEventListener('click', closeMinsokClosingModal);
+        const cancelClosingBtn = document.getElementById('minsokClosingCancelBtn');
+        if (cancelClosingBtn) cancelClosingBtn.addEventListener('click', closeMinsokClosingModal);
+        const closingModalEl = document.getElementById('minsokClosingModal');
+        if (closingModalEl) {
+          closingModalEl.addEventListener('click', function (e) {
+            if (e.target === this) closeMinsokClosingModal();
+          });
+        }
+        const closingDateEl = document.getElementById('minsokClosingDateInput');
+        if (closingDateEl) {
+          closingDateEl.addEventListener('change', function () {
+            if (this.value) {
+              const ta = document.getElementById('minsokClosingTextarea');
+              if (ta) ta.blur();
+              loadMinsokClosingIntoModal(this.value);
+            }
+          });
+        }
+        const closingTodayBtn = document.getElementById('minsokClosingTodayBtn');
+        if (closingTodayBtn) {
+          closingTodayBtn.addEventListener('click', function () {
+            const ta = document.getElementById('minsokClosingTextarea');
+            if (ta) ta.blur();
+            loadMinsokClosingIntoModal(getDateKey());
+          });
+        }
+        const closingCopyBtn = document.getElementById('minsokClosingCopyBtn');
+        if (closingCopyBtn) {
+          closingCopyBtn.addEventListener('click', function () {
+            const ta = document.getElementById('minsokClosingTextarea');
+            const text = ta ? ta.value.trim() : '';
+            if (!text) { showToast('복사할 내용이 없습니다.'); return; }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).then(function () {
+                showToast('민속마감 인수인계 내용이 복사되었습니다.');
+              });
+            }
+          });
+        }
+        const closingSaveBtn = document.getElementById('minsokClosingSaveBtn');
+        if (closingSaveBtn) {
+          closingSaveBtn.addEventListener('click', function () {
+            const user = getCurrentUser();
+            if (!user || !db) return;
+            const ta = document.getElementById('minsokClosingTextarea');
+            const content = ta ? ta.value.trim() : '';
+            const dateKey = state.minsokClosingDate || getDateKey();
+            if (!content) {
+              showToast('인수인계 내용을 입력해 주세요.');
+              return;
+            }
+            const payload = {
+              dateKey: dateKey,
+              content: content,
+              updatedBy: user.name,
+              updatedAt: Date.now()
+            };
+            db.collection(COLLECTIONS.minsokClosing).doc(dateKey).set(payload)
+              .then(function () {
+                showToast('민속마감 인수인계가 저장되었습니다.');
+                sendFcmPushForOfficePost({ authorName: user.name, content: content }, '민속마감 인수인계', user.name);
+              })
+              .catch(function (err) {
+                console.error('민속마감 저장 오류:', err);
+                showToast('저장 중 오류가 발생했습니다.');
+              });
+          });
+        }
 
         document.getElementById('calendarGrid').addEventListener('click', function (e) {
           const schEl = e.target.closest('[data-schedule-click]');

@@ -38,6 +38,24 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
+  function shiftDateKey(dateKey, deltaDays) {
+    const parts = String(dateKey || getTodayKey()).split('-').map(Number);
+    const d = new Date(parts[0], (parts[1] || 1) - 1, (parts[2] || 1) + deltaDays);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function parseQtyDu(qtyStr) {
+    const m = String(qtyStr == null ? '' : qtyStr).match(/([0-9]+(?:\.[0-9]+)?)/);
+    if (!m) return 1;
+    const n = parseFloat(m[1]);
+    return isNaN(n) ? 1 : n;
+  }
+
+  function formatDu(num) {
+    const rounded = Math.round(Math.max(0, num) * 10) / 10;
+    return `${Number.isInteger(rounded) ? rounded : rounded}두`;
+  }
+
   function createDefaultSpecs() {
     const specs = {};
     FIXED_CUTS.forEach(function (cut) {
@@ -66,7 +84,7 @@
       id: 'itm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
       grade: '1++(9)',
       partName: '',
-      qty: '',
+      qty: '1두',
       note: '',
       done: false
     };
@@ -79,7 +97,11 @@
     headSpecs: createDefaultHeadSpecs(),
     orders: [],
     gradingSheets: [], // [{ id, dateKey, title, dataUrl, origSize, compSize, authorName, createdAt }]
+    gradingMemo: '',
+    gradingMemoDraft: '',
     uploadingGrade: false,
+    rolloverOrderId: null,
+    rolloverPacked: {}, // { itemId: number }
     updatedAt: null,
     updatedBy: null,
 
@@ -257,12 +279,16 @@
         hsState.specs = mergedSpecs;
         hsState.headSpecs = normalizeHeadSpecs(data.headSpecs);
         hsState.orders = Array.isArray(data.orders) ? data.orders : [];
+        hsState.gradingMemo = typeof data.gradingMemo === 'string' ? data.gradingMemo : '';
+        hsState.gradingMemoDraft = hsState.gradingMemo;
         hsState.updatedAt = data.updatedAt || null;
         hsState.updatedBy = data.updatedBy || null;
       } else {
         hsState.specs = createDefaultSpecs();
         hsState.headSpecs = createDefaultHeadSpecs();
         hsState.orders = [];
+        hsState.gradingMemo = '';
+        hsState.gradingMemoDraft = '';
         hsState.updatedAt = null;
         hsState.updatedBy = null;
       }
@@ -304,6 +330,7 @@
       specs: nextSpecs,
       headSpecs: normalizeHeadSpecs(nextHeadSpecs),
       orders: nextOrders,
+      gradingMemo: hsState.gradingMemo || '',
       updatedAt: Date.now(),
       updatedBy: user.name
     };
@@ -658,7 +685,30 @@
           `;
         }).join('');
 
-    return uploadCardHtml + `<div class="space-y-3">${listHtml}</div>`;
+    const memoCardHtml = `
+      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-xs sm:text-sm font-extrabold text-slate-900">📝 등급판정서 비고 (추가 가공 내역)</span>
+          <div class="flex items-center gap-1.5">
+            ${hsState.gradingMemo ? `<button type="button" data-hs-copy-grade-memo="1" class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-500 text-slate-900 text-[11px] font-extrabold cursor-pointer">복사</button>` : ''}
+            ${canAdmin ? `<button type="button" data-hs-save-grade-memo="1" class="px-3 py-1 rounded-lg bg-[#B30E2A] hover:bg-[#960B22] text-white text-[11px] font-extrabold cursor-pointer">비고 저장</button>` : ''}
+          </div>
+        </div>
+        ${canAdmin ? `
+          <textarea
+            id="hsGradeMemoInput"
+            rows="4"
+            placeholder="예시)&#10;금일 가공&#10;- 경매: 42,50&#10;- 금천: 38,39,40"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs sm:text-sm font-medium leading-relaxed resize-y"
+          >${esc(hsState.gradingMemoDraft)}</textarea>
+        ` : (hsState.gradingMemo
+          ? `<pre class="text-xs sm:text-sm font-semibold text-slate-800 whitespace-pre-wrap break-words font-sans leading-relaxed bg-slate-50 rounded-xl p-3 border border-slate-100">${esc(hsState.gradingMemo)}</pre>`
+          : `<p class="text-xs font-medium text-slate-400">등록된 비고가 없습니다.</p>`
+        )}
+      </section>
+    `;
+
+    return uploadCardHtml + memoCardHtml + `<div class="space-y-3">${listHtml}</div>`;
   }
 
   // =========================================================
@@ -949,7 +999,11 @@
               ${gradeOpts}
             </select>
             <input type="text" data-hs-form-idx="${idx}" data-hs-form-field="partName" value="${esc(it.partName)}" placeholder="부위/품목 (예: 정육)" class="px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-bold outline-none" />
-            <input type="text" data-hs-form-idx="${idx}" data-hs-form-field="qty" value="${esc(it.qty)}" placeholder="수량 (예: 3마리, 1두)" class="px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-bold outline-none" />
+            <div class="flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden">
+              <button type="button" data-hs-qty-step="-0.5" data-hs-form-idx="${idx}" class="px-2 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer shrink-0">−</button>
+              <input type="text" data-hs-form-idx="${idx}" data-hs-form-field="qty" value="${esc(it.qty || '1두')}" placeholder="1두" class="w-full min-w-0 px-1 py-2 text-center text-xs font-extrabold text-slate-900 outline-none" />
+              <button type="button" data-hs-qty-step="0.5" data-hs-form-idx="${idx}" class="px-2 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer shrink-0">+</button>
+            </div>
             <input type="text" data-hs-form-idx="${idx}" data-hs-form-field="note" value="${esc(it.note)}" placeholder="비고/단가 (예: 32000)" class="px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium outline-none" />
           </div>
         </div>
@@ -1011,11 +1065,44 @@
                   ${allDone ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">작업 완료</span>' : ''}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" data-hs-open-rollover="${esc(ord.id)}" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-extrabold cursor-pointer">이월</button>
                   <button type="button" data-hs-edit-order="${esc(ord.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-extrabold cursor-pointer">수정</button>
                   <button type="button" data-hs-del-order="${esc(ord.id)}" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer">삭제</button>
                 </div>
               </div>
+              ${ord.rolloverInfo ? `<div class="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-extrabold text-amber-900">↪️ ${esc(ord.rolloverInfo)}</div>` : ''}
               <div class="space-y-1.5">${itemsHtml}</div>
+              ${hsState.rolloverOrderId === ord.id ? `
+                <div class="mt-2 p-3 rounded-xl bg-amber-50/80 border border-amber-300 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-extrabold text-amber-900">↪️ 다음날(${esc(formatDateKo(shiftDateKey(hsState.selectedDate, 1)))})로 이월하기</span>
+                    <button type="button" data-hs-cancel-rollover="1" class="text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer">취소</button>
+                  </div>
+                  <p class="text-[11px] font-semibold text-amber-800">오늘 챙긴 수량(두)을 입력하면 남은 수량만 다음날로 자동 이월됩니다.</p>
+                  <div class="space-y-1.5">
+                    ${items.map(function (it) {
+                      const origNum = parseQtyDu(it.qty);
+                      const packedVal = hsState.rolloverPacked[it.id] != null ? hsState.rolloverPacked[it.id] : (it.done ? origNum : 0);
+                      const remainNum = Math.max(0, Math.round((origNum - packedVal) * 10) / 10);
+                      return `
+                        <div class="flex items-center justify-between gap-2 bg-white rounded-lg px-2.5 py-2 border border-amber-200/80 flex-wrap">
+                          <span class="text-xs font-extrabold text-slate-800">${esc(it.grade)} ${esc(it.partName)} <span class="text-blue-700">(원래 ${formatDu(origNum)})</span></span>
+                          <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-bold text-slate-500">챙김</span>
+                            <button type="button" data-hs-ro-step="-0.5" data-hs-ro-item="${esc(it.id)}" data-hs-ro-max="${origNum}" class="w-6 h-6 rounded bg-slate-100 hover:bg-slate-200 text-xs font-extrabold cursor-pointer">−</button>
+                            <span class="text-xs font-extrabold text-slate-900 min-w-[38px] text-center">${formatDu(packedVal)}</span>
+                            <button type="button" data-hs-ro-step="0.5" data-hs-ro-item="${esc(it.id)}" data-hs-ro-max="${origNum}" class="w-6 h-6 rounded bg-slate-100 hover:bg-slate-200 text-xs font-extrabold cursor-pointer">+</button>
+                            <span class="text-[11px] font-extrabold text-[#B30E2A] ml-1">→ 이월 ${formatDu(remainNum)}</span>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                  <div class="flex justify-end">
+                    <button type="button" data-hs-confirm-rollover="${esc(ord.id)}" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold cursor-pointer shadow-xs">다음날로 이월 확정</button>
+                  </div>
+                </div>
+              ` : ''}
             </article>
           `;
         }).join('');
@@ -1435,6 +1522,147 @@
       // =================================================
       // [당일 생산분 발주] 이벤트
       // =================================================
+      if (e.target.closest('[data-hs-copy-grade-memo]')) {
+        copyText(hsState.gradingMemo || '', '등급판정서 비고가 복사되었습니다.');
+        return;
+      }
+
+      if (e.target.closest('[data-hs-save-grade-memo]')) {
+        const b = getBridge();
+        if (!isAdminUser()) {
+          if (b) b.showToast('관리자만 비고를 저장할 수 있습니다.');
+          return;
+        }
+        const ta = document.getElementById('hsGradeMemoInput');
+        hsState.gradingMemo = ta ? ta.value.trim() : '';
+        hsState.gradingMemoDraft = hsState.gradingMemo;
+        saveDoc(
+          hsState.specs,
+          hsState.headSpecs,
+          hsState.orders,
+          '등급판정서 비고가 저장되었습니다.',
+          '[등급판정서] 비고 업데이트',
+          `${formatDateKo(hsState.selectedDate)} 등급판정서 비고가 추가되었습니다.`
+        );
+        return;
+      }
+
+      const qtyStepBtn = e.target.closest('[data-hs-qty-step]');
+      if (qtyStepBtn) {
+        const idx = Number(qtyStepBtn.dataset.hsFormIdx);
+        const delta = parseFloat(qtyStepBtn.dataset.hsQtyStep || '0');
+        if (hsState.formItems[idx]) {
+          const cur = parseQtyDu(hsState.formItems[idx].qty);
+          const next = Math.max(0.5, Math.round((cur + delta) * 10) / 10);
+          hsState.formItems[idx].qty = formatDu(next);
+          render();
+        }
+        return;
+      }
+
+      const openRoBtn = e.target.closest('[data-hs-open-rollover]');
+      if (openRoBtn) {
+        const id = openRoBtn.dataset.hsOpenRollover;
+        const found = hsState.orders.find(function (o) { return o.id === id; });
+        if (!found) return;
+        hsState.rolloverOrderId = id;
+        hsState.rolloverPacked = {};
+        (found.items || []).forEach(function (it) {
+          hsState.rolloverPacked[it.id] = it.done ? parseQtyDu(it.qty) : 0;
+        });
+        render();
+        return;
+      }
+
+      if (e.target.closest('[data-hs-cancel-rollover]')) {
+        hsState.rolloverOrderId = null;
+        hsState.rolloverPacked = {};
+        render();
+        return;
+      }
+
+      const roStepBtn = e.target.closest('[data-hs-ro-step]');
+      if (roStepBtn) {
+        const itemId = roStepBtn.dataset.hsRoItem;
+        const delta = parseFloat(roStepBtn.dataset.hsRoStep || '0');
+        const maxVal = parseFloat(roStepBtn.dataset.hsRoMax || '0');
+        const cur = hsState.rolloverPacked[itemId] != null ? hsState.rolloverPacked[itemId] : 0;
+        const next = Math.max(0, Math.min(maxVal, Math.round((cur + delta) * 10) / 10));
+        hsState.rolloverPacked[itemId] = next;
+        render();
+        return;
+      }
+
+      const confirmRoBtn = e.target.closest('[data-hs-confirm-rollover]');
+      if (confirmRoBtn) {
+        const b = getBridge();
+        const db = b ? b.getDb() : null;
+        const user = b ? b.getCurrentUser() : null;
+        if (!db || !user) return;
+        const ordId = confirmRoBtn.dataset.hsConfirmRollover;
+        const found = hsState.orders.find(function (o) { return o.id === ordId; });
+        if (!found) return;
+
+        const nextDateKey = shiftDateKey(hsState.selectedDate, 1);
+        const rolloverItems = [];
+        const infoParts = [];
+        (found.items || []).forEach(function (it) {
+          const origNum = parseQtyDu(it.qty);
+          const packed = hsState.rolloverPacked[it.id] != null ? hsState.rolloverPacked[it.id] : 0;
+          const remain = Math.max(0, Math.round((origNum - packed) * 10) / 10);
+          if (remain > 0) {
+            rolloverItems.push({
+              id: 'itm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              grade: it.grade || '기타',
+              partName: it.partName || '',
+              qty: formatDu(remain),
+              note: (it.note ? it.note + ' / ' : '') + `원래 ${formatDu(origNum)} · 전일 ${formatDu(packed)} 챙김 → 금일 ${formatDu(remain)}`,
+              done: false
+            });
+            infoParts.push(`${it.partName || it.grade}: 원래 ${formatDu(origNum)} / 챙김 ${formatDu(packed)} → 금일 ${formatDu(remain)}`);
+          }
+        });
+
+        if (rolloverItems.length === 0) {
+          if (b) b.showToast('남은 이월 수량이 0두입니다. 모두 챙긴 경우 완료 체크만 하시면 됩니다.');
+          return;
+        }
+
+        const newNextOrder = {
+          id: 'ord_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          vendor: found.vendor,
+          items: rolloverItems,
+          rolloverInfo: `${formatDateKo(hsState.selectedDate)} 이월 (${infoParts.join(', ')})`,
+          authorName: user.name,
+          createdAt: Date.now()
+        };
+
+        const nextDocRef = db.collection(COLLECTION).doc(nextDateKey);
+        nextDocRef.get().then(function (doc) {
+          const existing = doc.exists ? (doc.data() || {}) : {};
+          const nextOrders = Array.isArray(existing.orders) ? existing.orders.slice() : [];
+          nextOrders.push(newNextOrder);
+          return nextDocRef.set({
+            dateKey: nextDateKey,
+            specs: existing.specs || createDefaultSpecs(),
+            headSpecs: normalizeHeadSpecs(existing.headSpecs),
+            orders: nextOrders,
+            gradingMemo: existing.gradingMemo || '',
+            updatedAt: Date.now(),
+            updatedBy: user.name
+          });
+        }).then(function () {
+          hsState.rolloverOrderId = null;
+          hsState.rolloverPacked = {};
+          render();
+          if (b) b.showToast(`'${found.vendor}' 남은 수량이 ${formatDateKo(nextDateKey)}로 이월되었습니다.`);
+        }).catch(function (err) {
+          console.error('이월 저장 오류:', err);
+          if (b) b.showToast('이월 처리 중 오류가 발생했습니다.');
+        });
+        return;
+      }
+
       if (e.target.closest('[data-hs-copy-order]')) {
         copyText(buildOrderCopyText(), '당일 생산분 발주가 복사되었습니다.');
         return;
@@ -1610,6 +1838,10 @@
 
     container.addEventListener('input', function (e) {
       if (!e.target) return;
+      if (e.target.id === 'hsGradeMemoInput') {
+        hsState.gradingMemoDraft = e.target.value;
+        return;
+      }
       if (e.target.id === 'hsCutEditInput') {
         hsState.editingCutText = e.target.value;
         return;
