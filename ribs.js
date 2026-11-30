@@ -43,16 +43,21 @@
   }
 
   const ribsState = {
-    subTab: 'notice', // 'notice' | 'order'
+    subTab: 'notice', // 'notice' | 'rawMeat' | 'order'
     selectedDate: getTodayKey(),
     vendors: DEFAULT_VENDORS.slice(),
-    notices: [], // 최신순 짝갈비 배송 공지 목록
-    orders: [],  // 짝갈비 발주 목록
+    notices: [],        // 최신순 짝갈비 배송 공지 목록
+    rawMeatNotices: [], // 최신순 생고기 공지 목록
+    orders: [],         // 짝갈비 발주 목록
 
-    // 배송 공지 작성 상태
+    // 짝갈비 공지 작성 상태
     draftText: '',
     editingNoticeId: null,
     showVendorManager: false,
+
+    // 생고기 공지 작성 상태
+    rawMeatDraftText: '',
+    editingRawMeatId: null,
 
     // 짝갈비 발주 입력 폼 상태
     editingOrderId: null,
@@ -226,6 +231,13 @@
     });
   }
 
+  function getFilteredRawMeatNotices() {
+    const targetDate = ribsState.selectedDate || getTodayKey();
+    return (ribsState.rawMeatNotices || []).filter(function (item) {
+      return getItemDateKey(item) === targetDate;
+    });
+  }
+
   function getSortedOrders() {
     const targetDate = ribsState.selectedDate || getTodayKey();
     return (ribsState.orders || [])
@@ -269,6 +281,20 @@
       render();
     }, function (err) {
       console.error('ribsDelivery/notices onSnapshot 오류:', err);
+    });
+
+    // 2-1. 생고기 공지 목록 실시간 동기화
+    db.collection(COLLECTION).doc('rawMeatNotices').onSnapshot(function (doc) {
+      if (doc.exists && Array.isArray(doc.data().list)) {
+        ribsState.rawMeatNotices = doc.data().list.slice().sort(function (a, b) {
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+      } else {
+        ribsState.rawMeatNotices = [];
+      }
+      render();
+    }, function (err) {
+      console.error('ribsDelivery/rawMeatNotices onSnapshot 오류:', err);
     });
 
     // 3. 짝갈비 발주 목록 실시간 동기화
@@ -401,6 +427,73 @@
     });
   }
 
+  function submitRawMeatNotice() {
+    const b = getBridge();
+    if (!b) return;
+    if (!canEditNotice()) {
+      b.showToast('생고기 공지는 관리자만 등록·수정할 수 있습니다.');
+      return;
+    }
+    const db = b.getDb();
+    const user = b.getCurrentUser();
+    if (!db || !user) return;
+
+    const raw = (ribsState.rawMeatDraftText || '').trim();
+    if (!raw) {
+      b.showToast('생고기 공지 내용을 입력해 주세요.');
+      return;
+    }
+
+    const now = Date.now();
+    let nextList = ribsState.rawMeatNotices.slice();
+    const isEdit = !!ribsState.editingRawMeatId;
+
+    if (isEdit) {
+      nextList = nextList.map(function (item) {
+        if (item.id === ribsState.editingRawMeatId) {
+          return Object.assign({}, item, {
+            content: raw,
+            updatedAt: now,
+            updatedBy: user.name
+          });
+        }
+        return item;
+      });
+    } else {
+      nextList.unshift({
+        id: 'raw_' + now + '_' + Math.random().toString(36).slice(2, 6),
+        dateKey: ribsState.selectedDate || getTodayKey(),
+        content: raw,
+        authorName: user.name,
+        createdAt: now,
+        updatedAt: null,
+        updatedBy: null
+      });
+    }
+
+    if (nextList.length > 30) {
+      nextList = nextList.slice(0, 30);
+    }
+
+    ribsState.rawMeatDraftText = '';
+    ribsState.editingRawMeatId = null;
+
+    db.collection(COLLECTION).doc('rawMeatNotices').set({
+      list: nextList,
+      updatedAt: now
+    }).then(function () {
+      b.showToast(isEdit ? '생고기 공지가 수정되었습니다.' : '생고기 공지가 등록되었습니다.');
+      if (typeof b.sendFcmPushForRibs === 'function') {
+        const previewLine = raw.split('\n').filter(Boolean).slice(0, 2).join(' / ');
+        b.sendFcmPushForRibs(previewLine, user.name, '생고기 공지 업데이트');
+      }
+      render();
+    }).catch(function (err) {
+      console.error('생고기 공지 저장 오류:', err);
+      b.showToast('생고기 공지 저장 중 오류가 발생했습니다.');
+    });
+  }
+
   function resetOrderForm() {
     ribsState.editingOrderId = null;
     ribsState.orderVendor = '';
@@ -484,6 +577,8 @@
   // =========================================================
   function renderTopHeaderHtml() {
     const isNotice = ribsState.subTab === 'notice';
+    const isRawMeat = ribsState.subTab === 'rawMeat';
+    const isOrder = ribsState.subTab === 'order';
     const pendingOrderCount = getSortedOrders().filter(function (o) { return !o.done; }).length;
     const isTodaySelected = (ribsState.selectedDate || getTodayKey()) === getTodayKey();
 
@@ -510,22 +605,29 @@
     return `
       <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div class="p-3 flex items-center justify-between gap-2 flex-wrap">
-          <!-- 2개 서브 탭: [배송 공지] / [짝갈비 발주] -->
-          <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+          <!-- 3개 서브 탭: [짝갈비 공지] / [생고기 공지] / [짝갈비 발주] -->
+          <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1 flex-wrap">
             <button
               type="button"
               data-rib-subtab="notice"
-              class="px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isNotice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${isNotice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
-              📦 배송 공지
+              📦 짝갈비 공지
+            </button>
+            <button
+              type="button"
+              data-rib-subtab="rawMeat"
+              class="px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${isRawMeat ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+            >
+              🥩 생고기 공지
             </button>
             <button
               type="button"
               data-rib-subtab="order"
-              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${!isNotice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${isOrder ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
               <span>📝 짝갈비 발주</span>
-              ${pendingOrderCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${!isNotice ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${pendingOrderCount}</span>` : ''}
+              ${pendingOrderCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isOrder ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${pendingOrderCount}</span>` : ''}
             </button>
           </div>
 
@@ -707,7 +809,94 @@
   }
 
   // =========================================================
-  // 렌더링: 탭 2 [짝갈비 발주] (신규 추가)
+  // 렌더링: 탭 2 [생고기 공지] (관리자 등록·수정·삭제 / 전 직원 열람·복사)
+  // =========================================================
+  function renderRawMeatTabHtml() {
+    const allowEdit = canEditNotice();
+    const isEditing = allowEdit && !!ribsState.editingRawMeatId;
+
+    const composerHtml = !allowEdit
+      ? `
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-xs font-extrabold text-slate-800">🥩 금일 생고기 생산 공지</span>
+          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (등록·수정: 관리자)</span>
+        </div>
+      `
+      : `
+      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-2.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h2 class="text-sm font-extrabold text-slate-900">${isEditing ? '✏️ 생고기 공지 수정' : '🥩 생고기 공지 작성'}</h2>
+            <p class="text-[11px] font-medium text-slate-500 mt-0.5">카톡에 올리던 생고기 생산 내역을 그대로 작성하거나 붙여넣으세요.</p>
+          </div>
+          ${isEditing ? `
+            <button
+              type="button"
+              data-raw-cancel-edit="1"
+              class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-extrabold cursor-pointer transition"
+            >
+              수정 취소
+            </button>
+          ` : ''}
+        </div>
+
+        <textarea
+          id="rawMeatDraftTextarea"
+          rows="6"
+          placeholder="예시)&#10; < 금일 생고기 생산> 통10.5&#10;대성피앤비(통) 1두&#10;우돈종가(통) 0.5두 - 큰걸로&#10;성안한우(통)大 3두&#10;한우리유통(통) 6두"
+          class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-sm font-medium resize-y leading-relaxed"
+        >${esc(ribsState.rawMeatDraftText)}</textarea>
+
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-[11px] font-bold text-slate-500">등록 시 근무 중인 전 직원에게 푸시 알림 발송</span>
+          <button
+            type="button"
+            data-raw-submit="1"
+            class="px-4 py-2.5 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-md shadow-[#B30E2A]/20 transition cursor-pointer whitespace-nowrap shrink-0"
+          >
+            ${isEditing ? '수정 완료 및 푸시 발송' : '생고기 공지 등록'}
+          </button>
+        </div>
+      </section>
+    `;
+
+    const dailyRawNotices = getFilteredRawMeatNotices();
+    const listHtml = dailyRawNotices.length === 0
+      ? `
+        <div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center">
+          <p class="text-sm font-bold text-slate-400">${esc(ribsState.selectedDate)}에 등록된 생고기 공지가 없습니다.</p>
+        </div>
+      `
+      : dailyRawNotices.map(function (item) {
+          const metaText = item.updatedAt
+            ? `${formatDateTime(item.createdAt)} · 수정 ${item.updatedBy || ''} (${formatDateTime(item.updatedAt)})`
+            : formatDateTime(item.createdAt);
+          return `
+            <article class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 space-y-2.5">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="px-2 py-0.5 rounded-md bg-rose-50 text-[#B30E2A] border border-rose-200/70 text-[11px] font-extrabold">생고기 생산</span>
+                  <span class="text-xs font-extrabold text-slate-900">${esc(item.authorName)}</span>
+                  <span class="text-[11px] font-semibold text-slate-400">${esc(metaText)}</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" data-raw-copy="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold cursor-pointer transition">복사</button>
+                  ${allowEdit ? `
+                    <button type="button" data-raw-edit="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-extrabold cursor-pointer transition">수정</button>
+                    <button type="button" data-raw-delete="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition">삭제</button>
+                  ` : ''}
+                </div>
+              </div>
+              <pre class="text-sm font-semibold text-slate-800 whitespace-pre-wrap break-words font-sans leading-relaxed bg-slate-50/80 rounded-xl p-3 border border-slate-100">${esc(item.content)}</pre>
+            </article>
+          `;
+        }).join('');
+
+    return composerHtml + `<div class="space-y-3">${listHtml}</div>`;
+  }
+
+  // =========================================================
+  // 렌더링: 탭 3 [짝갈비 발주]
   // =========================================================
   function renderOrderTabHtml() {
     const allowEdit = canEditOrder();
@@ -927,7 +1116,14 @@
     if (!container) return;
 
     const topHtml = renderTopHeaderHtml();
-    const bodyHtml = ribsState.subTab === 'notice' ? renderNoticeTabHtml() : renderOrderTabHtml();
+    let bodyHtml = '';
+    if (ribsState.subTab === 'notice') {
+      bodyHtml = renderNoticeTabHtml();
+    } else if (ribsState.subTab === 'rawMeat') {
+      bodyHtml = renderRawMeatTabHtml();
+    } else {
+      bodyHtml = renderOrderTabHtml();
+    }
     container.innerHTML = topHtml + bodyHtml;
   }
 
@@ -1068,6 +1264,79 @@
           });
         } else {
           doDelete();
+        }
+        return;
+      }
+
+      // =================================================
+      // [생고기 공지] 이벤트
+      // =================================================
+      if (e.target.closest('[data-raw-submit]')) {
+        submitRawMeatNotice();
+        return;
+      }
+
+      if (e.target.closest('[data-raw-cancel-edit]')) {
+        ribsState.editingRawMeatId = null;
+        ribsState.rawMeatDraftText = '';
+        render();
+        return;
+      }
+
+      const rawCopyBtn = e.target.closest('[data-raw-copy]');
+      if (rawCopyBtn) {
+        const id = rawCopyBtn.dataset.rawCopy;
+        const target = ribsState.rawMeatNotices.find(function (x) { return x.id === id; });
+        if (target) copyToClipboard(target.content, '생고기 공지 내용이 복사되었습니다.');
+        return;
+      }
+
+      const rawEditBtn = e.target.closest('[data-raw-edit]');
+      if (rawEditBtn) {
+        const b = getBridge();
+        if (!canEditNotice()) {
+          if (b) b.showToast('생고기 공지는 관리자만 수정할 수 있습니다.');
+          return;
+        }
+        const id = rawEditBtn.dataset.rawEdit;
+        const target = ribsState.rawMeatNotices.find(function (x) { return x.id === id; });
+        if (!target) return;
+        ribsState.editingRawMeatId = target.id;
+        ribsState.rawMeatDraftText = target.content;
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      const rawDelBtn = e.target.closest('[data-raw-delete]');
+      if (rawDelBtn) {
+        const b = getBridge();
+        if (!canEditNotice()) {
+          if (b) b.showToast('생고기 공지는 관리자만 삭제할 수 있습니다.');
+          return;
+        }
+        const id = rawDelBtn.dataset.rawDelete;
+        const db = b ? b.getDb() : null;
+        if (!db) return;
+        const doDeleteRaw = function () {
+          const nextList = ribsState.rawMeatNotices.filter(function (x) { return x.id !== id; });
+          db.collection(COLLECTION).doc('rawMeatNotices').set({
+            list: nextList,
+            updatedAt: Date.now()
+          }).then(function () {
+            if (b) b.showToast('생고기 공지가 삭제되었습니다.');
+          });
+        };
+        if (b && typeof b.openConfirmModal === 'function') {
+          b.openConfirmModal({
+            title: '생고기 공지 삭제',
+            message: '이 생고기 공지를 삭제하시겠습니까?',
+            okText: '삭제',
+            cancelText: '취소',
+            onConfirm: doDeleteRaw
+          });
+        } else {
+          doDeleteRaw();
         }
         return;
       }
@@ -1256,6 +1525,11 @@
         } else if (previewBox) {
           previewBox.remove();
         }
+        return;
+      }
+
+      if (target.id === 'rawMeatDraftTextarea') {
+        ribsState.rawMeatDraftText = target.value;
         return;
       }
 

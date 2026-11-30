@@ -779,7 +779,7 @@
           class="flex items-center justify-center gap-1 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer bg-slate-100 hover:bg-slate-200/70 text-slate-600"
         >
           <span>🥩</span>
-          <span class="truncate">짝갈비배송</span>
+          <span class="truncate">짝갈비 / 생고기</span>
         </button>
       </div>
     </nav>
@@ -1934,7 +1934,7 @@
               if (u.name === senderName) return;
               if (targetPart !== '전체' && normalizePartName(u.part) !== targetPart) return;
               const sc = normalizeBroadcastScope(notice.targetScope);
-              if (sc === 'field' && !(normalizeWorkplace(u.workplace) === 'field' && u.isAdmin === true)) return;
+              if (sc === 'field' && normalizeWorkplace(u.workplace) !== 'field') return;
               if (sc === 'office' && normalizeWorkplace(u.workplace) !== 'office') return;
               collectUserTokens(u, tokenSet);
             });
@@ -1986,8 +1986,8 @@
         } catch (e) {}
       }
 
-      // [짝갈비 배송] 공지/수정 시 푸시 발송 (근무 중인 전 직원 대상, 다중 기기 지원)
-      function sendFcmPushForRibs(bodyText, senderName) {
+      // [짝갈비 / 생고기] 공지/수정 시 푸시 발송 (근무 중인 전 직원 대상, 다중 기기 지원)
+      function sendFcmPushForRibs(bodyText, senderName, customTitle) {
         try {
           if (!IS_PROD_HOST) return;
           if (!db) return;
@@ -2004,8 +2004,8 @@
             const tokens = Array.from(tokenSet);
             if (tokens.length === 0) return;
 
-            const title = '짝갈비 배송 업데이트';
-            const body = (bodyText || '짝갈비 배송 내역이 업데이트되었습니다.').slice(0, 120);
+            const title = customTitle || '짝갈비 / 생고기 업데이트';
+            const body = (bodyText || '짝갈비 / 생고기 내역이 업데이트되었습니다.').slice(0, 120);
 
             fetch('/api/send-push', {
               method: 'POST',
@@ -2791,9 +2791,9 @@
         const sc = normalizeBroadcastScope(notice && notice.targetScope);
         const allUsers = Array.isArray(state.users) ? state.users : [];
         if (sc === 'field') {
-          // 현장 선택 시: 현장 소속이면서 관리자인 인원만 확인 대상
+          // 현장 선택 시: 현장 소속 인원 전체(현장 관리자 + 현장 인원) 확인 대상
           return allUsers.filter(function (u) {
-            return normalizeWorkplace(u.workplace) === 'field' && u.isAdmin === true;
+            return normalizeWorkplace(u.workplace) === 'field';
           });
         }
         if (sc === 'office') {
@@ -2915,7 +2915,7 @@
           sendBtnEl.textContent = `${getBroadcastScopeLabel(curScope)} 전파하기`;
         }
         const scopeDesc = curScope === 'field'
-          ? '현장 관리자 확인 대상'
+          ? '현장 인원(현장 관리자+현장) 확인 대상'
           : (curScope === 'office' ? '사무실 인원 확인 대상' : '전원 확인 대상');
         document.getElementById('noticeTargetHint').textContent = state.composeTargetPart === '전체'
           ? `[${scopeDesc}] 전체 파트에게 전파됩니다.`
@@ -3053,7 +3053,7 @@
           const unconfirmedUsers = unconfirmedTargetUsers;
           const canRemind = isViewingToday && unconfirmedUsers.length > 0 && (isMeAuthor || user.isAdmin);
           const scopeBadgeLabel = itemScope === 'field'
-            ? '현장 관리자 확인'
+            ? '현장 확인'
             : (itemScope === 'office' ? '사무실 확인' : '전원 확인');
 
           const expandedHtml = isExpanded
