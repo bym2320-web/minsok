@@ -588,7 +588,7 @@
           </div>
           <div class="flex items-center gap-1.5">
             ${!canAdmin ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자)</span>' : ''}
-            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 15일 후 자동 삭제</span>
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 2달(60일) 후 자동 삭제</span>
           </div>
         </div>
 
@@ -1659,8 +1659,8 @@
       });
     }).catch(function () {});
 
-    // 2. 등급판정서 이미지: 15일 지난 문서 자동 삭제
-    const gradeCutoff = getCutoffDateKey(15);
+    // 2. 등급판정서 이미지: 2달(60일) 지난 문서 자동 삭제
+    const gradeCutoff = getCutoffDateKey(60);
     db.collection(GRADING_COLLECTION).get().then(function (snapshot) {
       snapshot.forEach(function (doc) {
         const d = doc.data() || {};

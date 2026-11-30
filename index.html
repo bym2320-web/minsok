@@ -565,77 +565,51 @@
           <div id="calendarGrid" class="grid grid-cols-7 border-l border-t border-slate-100 rounded-b-xl overflow-hidden"></div>
         </section>
 
-        <!-- 오른쪽 영역 (PC 460px 고정): 위쪽 [사무실] + 아래쪽 [현장] -->
+        <!-- 오른쪽 영역 (PC 460px 고정): 위쪽 [일정] + 아래쪽 [배송대기] -->
         <div id="officeRightColumn" class="min-w-0 flex flex-col gap-3.5">
 
-          <!-- 사무실 전달 사항 -->
+          <!-- 선택한 날짜 일정 목록 (기존 사무실 전달 사항 위치) -->
           <section class="pc-side-panel bg-white rounded-2xl shadow-sm border border-slate-200/80 border-t-[3px] border-t-blue-500 overflow-hidden">
             <div class="shrink-0 px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
-                <span class="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-xs font-extrabold shrink-0 whitespace-nowrap">사무실</span>
+                <span class="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-xs font-extrabold shrink-0 whitespace-nowrap">일정</span>
                 <h3 id="officeDateTitle" class="text-sm font-extrabold text-slate-900 truncate"></h3>
               </div>
               <span id="officeSummaryText" class="text-xs font-semibold text-slate-500 shrink-0 whitespace-nowrap">0건</span>
             </div>
 
-            <div id="officeAllConfirmedBar" class="hidden shrink-0 px-4 py-1.5 bg-emerald-50/80 border-b border-emerald-100 text-xs font-bold text-emerald-700 flex items-center gap-1.5">
-              <span>✅</span>
-              <span>현장 확인 완료</span>
-            </div>
-
             <div id="officePostList" class="pc-side-panel-list divide-y divide-slate-100 px-4 py-1 min-h-[76px]"></div>
 
-            <!-- 사무실 글 입력 영역 (오늘/미래) -->
-            <div id="officeInputArea" class="shrink-0 p-3 bg-slate-50/70 border-t border-slate-100 space-y-2">
-              <textarea
-                id="officePostInput"
-                rows="2"
-                placeholder="사무실 전달 사항을 입력하세요 (Ctrl+Enter로 등록)"
-                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 outline-none text-xs font-medium resize-none"
-              ></textarea>
-              <div class="flex items-center justify-between gap-2">
-                <span id="officeAuthorLabel" class="text-[11px] font-bold text-slate-500 truncate"></span>
-                <button
-                  id="officePostSubmitBtn"
-                  type="button"
-                  class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  사무실 글 등록
-                </button>
-              </div>
-            </div>
-
-            <!-- 지난 날짜 글쓰기 제한 안내 -->
-            <div id="officePastLockedArea" class="hidden shrink-0 p-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-slate-500">지난 날짜에는 글을 쓸 수 없습니다.</span>
+            <div class="shrink-0 px-3 py-2.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold text-slate-400">일정을 누르면 상세·수정·삭제 가능</span>
               <button
+                id="sideAddScheduleBtn"
                 type="button"
-                data-go-today="1"
-                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition"
+                class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap shrink-0"
               >
-                오늘로 이동
+                + 일정추가
               </button>
             </div>
           </section>
 
-          <!-- 현장 보고 사항 -->
+          <!-- 배송대기 상품 (날짜 무관 고정 · 완료 건 하단 이동 및 15일 후 자동 삭제) -->
           <section class="pc-side-panel bg-white rounded-2xl shadow-sm border border-slate-200/80 border-t-[3px] border-t-amber-500 overflow-hidden">
             <div class="shrink-0 px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
-                <span class="px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-700 text-xs font-extrabold shrink-0 whitespace-nowrap">현장</span>
-                <h3 id="fieldReportDateTitle" class="text-sm font-extrabold text-slate-900 truncate"></h3>
+                <span class="px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-700 text-xs font-extrabold shrink-0 whitespace-nowrap">배송대기</span>
+                <span class="text-[11px] font-bold text-slate-400 truncate">완료 후 15일 뒤 자동 삭제</span>
               </div>
               <span id="fieldReportSummaryText" class="text-xs font-semibold text-slate-500 shrink-0 whitespace-nowrap">0건</span>
             </div>
 
             <div id="fieldReportList" class="pc-side-panel-list divide-y divide-slate-100 px-4 py-1 min-h-[76px]"></div>
 
-            <!-- 현장 보고 입력 영역 (오늘/미래) -->
+            <!-- 배송대기 입력 영역 (날짜와 무관하게 항상 작성 가능) -->
             <div id="fieldReportInputArea" class="shrink-0 p-3 bg-slate-50/70 border-t border-slate-100 space-y-2">
               <textarea
                 id="fieldReportInput"
                 rows="2"
-                placeholder="현장 보고 사항을 입력하세요 (Ctrl+Enter로 등록)"
+                placeholder="배송대기 상품을 입력하세요 (예: 소로리-4각머리 40개 12/24일 전으로 · Ctrl+Enter)"
                 class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 outline-none text-xs font-medium resize-none"
               ></textarea>
               <div class="flex items-center justify-between gap-2">
@@ -645,21 +619,9 @@
                   type="button"
                   class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white text-xs font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap shrink-0"
                 >
-                  현장 글 등록
+                  배송대기 등록
                 </button>
               </div>
-            </div>
-
-            <!-- 지난 날짜 글쓰기 제한 안내 -->
-            <div id="fieldReportPastLockedArea" class="hidden shrink-0 p-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-slate-500">지난 날짜에는 글을 쓸 수 없습니다.</span>
-              <button
-                type="button"
-                data-go-today="1"
-                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition"
-              >
-                오늘로 이동
-              </button>
             </div>
           </section>
 
@@ -1272,6 +1234,7 @@
         calendarEvents: 'calendarEvents',
         officePosts: 'officePosts',
         fieldPosts: 'fieldPosts',
+        pendingDeliveries: 'pendingDeliveries',
         adminAlerts: 'adminAlerts',
         annualLeaves: 'annualLeaves'
       };
@@ -1456,6 +1419,7 @@
         calendarSchedules: {},
         officePostsByDate: {},
         fieldReportsByDate: {},
+        pendingDeliveries: [],
         pendingPartOffAlerts: [],
         annualLeaves: [],
         leaveFilter: 'upcoming', // 'upcoming' | 'month' | 'mine'
@@ -1677,7 +1641,7 @@
           });
           state.calendarSchedules = grouped;
           const me = getCurrentUser();
-          if (me) renderCalendar();
+          if (me) renderOfficeFieldTab(me);
         }, function (err) {
           console.error('calendarEvents onSnapshot 오류:', err);
         });
@@ -1712,6 +1676,33 @@
           if (me) renderOfficeFieldTab(me);
         }, function (err) {
           console.error('fieldPosts onSnapshot 오류:', err);
+        });
+
+        // 6-1. [사무실&현장] 배송대기 고정 목록 실시간 동기화 (배송완료 후 15일 뒤 자동 삭제)
+        const DELIVERY_EXPIRE_MS = 15 * 24 * 60 * 60 * 1000;
+        db.collection(COLLECTIONS.pendingDeliveries).onSnapshot(function (snapshot) {
+          const list = [];
+          const nowTs = Date.now();
+          const expiredIds = [];
+          snapshot.forEach(function (doc) {
+            const data = doc.data();
+            if (!data || !data.id) return;
+            if (data.done && data.doneAt && (nowTs - data.doneAt >= DELIVERY_EXPIRE_MS)) {
+              expiredIds.push(doc.id);
+              return;
+            }
+            list.push(data);
+          });
+          if (expiredIds.length > 0) {
+            expiredIds.forEach(function (docId) {
+              db.collection(COLLECTIONS.pendingDeliveries).doc(docId).delete().catch(function () {});
+            });
+          }
+          state.pendingDeliveries = list;
+          const me = getCurrentUser();
+          if (me) renderOfficeFieldTab(me);
+        }, function (err) {
+          console.error('pendingDeliveries onSnapshot 오류:', err);
         });
 
         // 7. 파트 담당자 휴무 전환 관리자 알림 실시간 동기화
@@ -2629,14 +2620,7 @@
             `;
           }).join('');
 
-          const badgesHtml = (officeCount > 0 || fieldCount > 0)
-            ? `
-              <div class="mt-1 flex flex-wrap gap-0.5">
-                ${officeCount > 0 ? `<span class="cal-count-badge px-1 py-0.5 rounded bg-blue-50 text-blue-700 text-[9px] font-extrabold leading-none">사무실 ${officeCount}</span>` : ''}
-                ${fieldCount > 0 ? `<span class="cal-count-badge px-1 py-0.5 rounded bg-amber-50 text-amber-700 text-[9px] font-extrabold leading-none">현장 ${fieldCount}</span>` : ''}
-              </div>
-            `
-            : '';
+          const badgesHtml = '';
 
           const selectedRing = isSelected
             ? 'ring-2 ring-inset ring-blue-600 bg-blue-50/35 z-10'
@@ -2661,177 +2645,130 @@
 
       function renderOfficeAndFieldPosts(user) {
         const selectedKey = state.selectedCalDate;
-        const todayKey = getDateKey();
-        const isToday = selectedKey === todayKey;
-        const isPast = selectedKey < todayKey;
         const fullDateLabel = formatFullDateKo(selectedKey);
 
-        // --- 사무실 전달 사항 ---
-        document.getElementById('officeDateTitle').textContent = fullDateLabel;
-        const rawOfficePosts = (state.officePostsByDate[selectedKey] || []).slice();
-        // 미확인 상단 고정(최신순), 확인 완료 하단(최신순)
-        rawOfficePosts.sort(function (a, b) {
-          const aDone = a.confirmedBy ? 1 : 0;
-          const bDone = b.confirmedBy ? 1 : 0;
+        // --- 상단 패널: 선택한 날짜의 캘린더 일정 ---
+        const dateTitleEl = document.getElementById('officeDateTitle');
+        if (dateTitleEl) dateTitleEl.textContent = fullDateLabel;
+
+        const daySchedules = (state.calendarSchedules[selectedKey] || []).slice().sort(function (a, b) {
+          const at = a.time || '99:99';
+          const bt = b.time || '99:99';
+          if (at !== bt) return at < bt ? -1 : 1;
+          return (a.createdAt || 0) - (b.createdAt || 0);
+        });
+
+        const officeSummaryEl = document.getElementById('officeSummaryText');
+        if (officeSummaryEl) officeSummaryEl.textContent = `${daySchedules.length}건`;
+
+        const scheduleListEl = document.getElementById('officePostList');
+        if (scheduleListEl) {
+          if (daySchedules.length === 0) {
+            scheduleListEl.innerHTML = '<p class="py-6 text-center text-xs font-medium text-slate-400">이 날짜에 등록된 일정이 없습니다.</p>';
+          } else {
+            scheduleListEl.innerHTML = daySchedules.map(function (sch) {
+              const timeLabel = sch.time ? sch.time : '종일';
+              return `
+                <div
+                  data-schedule-click="${escapeHtml(sch.id)}"
+                  data-schedule-date="${escapeHtml(selectedKey)}"
+                  class="py-3 cursor-pointer hover:bg-blue-50/40 -mx-4 px-4 transition"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span class="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200/70 text-blue-700 text-[10.5px] font-extrabold shrink-0 whitespace-nowrap">${escapeHtml(timeLabel)}</span>
+                      <span class="text-xs sm:text-[13px] font-extrabold text-slate-900 break-words">${escapeHtml(sch.title || '')}</span>
+                    </div>
+                    <span class="text-[11px] font-semibold text-slate-400 shrink-0 whitespace-nowrap">${escapeHtml(sch.createdBy || '')}</span>
+                  </div>
+                  ${sch.memo && sch.memo.trim() ? `<p class="text-xs text-slate-600 font-medium mt-1.5 whitespace-pre-wrap break-words leading-relaxed bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100">${escapeHtml(sch.memo)}</p>` : ''}
+                </div>
+              `;
+            }).join('');
+          }
+        }
+
+        // --- 하단 패널: 배송대기 (날짜 무관 고정 · 미완료 최신순 상단, 완료 하단 · 15일 후 자동 삭제) ---
+        const DELIVERY_EXPIRE_MS = 15 * 24 * 60 * 60 * 1000;
+        const nowTs = Date.now();
+        const deliveries = (state.pendingDeliveries || []).filter(function (item) {
+          if (item.done && item.doneAt && (nowTs - item.doneAt >= DELIVERY_EXPIRE_MS)) return false;
+          return true;
+        });
+
+        deliveries.sort(function (a, b) {
+          const aDone = a.done ? 1 : 0;
+          const bDone = b.done ? 1 : 0;
           if (aDone !== bDone) return aDone - bDone;
           return (b.createdAt || 0) - (a.createdAt || 0);
         });
 
-        const officeTotal = rawOfficePosts.length;
-        const officeConfirmedCount = rawOfficePosts.filter((p) => !!p.confirmedBy).length;
-        const allOfficeConfirmed = officeTotal > 0 && officeConfirmedCount === officeTotal;
-
-        document.getElementById('officeSummaryText').textContent = allOfficeConfirmed
-          ? `${officeTotal}건 · 모두 확인됨`
-          : `${officeTotal}건`;
-        document.getElementById('officeAllConfirmedBar').classList.toggle('hidden', !allOfficeConfirmed);
-
-        const officeListEl = document.getElementById('officePostList');
-        if (officeTotal === 0) {
-          officeListEl.innerHTML = '<p class="py-6 text-center text-xs font-medium text-slate-400">이 날짜에 등록된 사무실 전달 사항이 없습니다.</p>';
-        } else {
-          officeListEl.innerHTML = rawOfficePosts.map(function (post) {
-            const authorUser = getUserByName(post.authorName);
-            const authorPart = authorUser ? authorUser.part : '';
-            const confirmedUser = post.confirmedBy ? getUserByName(post.confirmedBy) : null;
-            const confirmedPart = confirmedUser ? confirmedUser.part : '';
-            const canDeletePost = post.authorName === user.name || user.isAdmin === true;
-
-            let confirmHtml = '';
-            if (post.confirmedBy) {
-              confirmHtml = `
-                <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
-                  <span>✅ 현장 확인</span>
-                  <span class="font-extrabold text-emerald-900">${escapeHtml(post.confirmedBy)}</span>
-                  ${renderPartBadgeHtml(confirmedPart)}
-                  <span class="text-emerald-600/80 font-medium">${escapeHtml(post.confirmedAtText || '')}</span>
-                </div>
-              `;
-            } else if (isToday) {
-              confirmHtml = `
-                <div class="mt-2">
-                  <button
-                    type="button"
-                    data-confirm-office-post="${escapeHtml(post.id)}"
-                    class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-[11px] font-extrabold shadow-xs cursor-pointer transition"
-                  >
-                    현장 확인 체크
-                  </button>
-                </div>
-              `;
-            } else {
-              confirmHtml = `
-                <div class="mt-2">
-                  <button
-                    type="button"
-                    disabled
-                    class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-400 text-[11px] font-bold cursor-not-allowed"
-                  >
-                    현장 확인 체크 (오늘만 가능)
-                  </button>
-                </div>
-              `;
-            }
-
-            return `
-              <div class="py-3">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-1.5 flex-wrap min-w-0">
-                    <span class="text-xs font-extrabold text-slate-900">${escapeHtml(post.authorName)}</span>
-                    ${renderPartBadgeHtml(authorPart)}
-                    <span class="text-[11px] font-medium text-slate-400">${formatShortTime(post.createdAt)}</span>
-                  </div>
-                  ${canDeletePost ? `
-                    <button
-                      type="button"
-                      data-delete-office-post="${escapeHtml(post.id)}"
-                      class="px-2 py-0.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600 text-[10.5px] font-extrabold cursor-pointer shrink-0 transition"
-                    >삭제</button>
-                  ` : ''}
-                </div>
-                <p class="text-xs sm:text-[13px] text-slate-800 font-medium mt-1 whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(post.content)}</p>
-                ${confirmHtml}
-              </div>
-            `;
-          }).join('');
+        const pendingCount = deliveries.filter(function (d) { return !d.done; }).length;
+        const doneCount = deliveries.length - pendingCount;
+        const summaryEl = document.getElementById('fieldReportSummaryText');
+        if (summaryEl) {
+          summaryEl.textContent = doneCount > 0 ? `대기 ${pendingCount} · 완료 ${doneCount}` : `${pendingCount}건`;
         }
 
-        document.getElementById('officeAuthorLabel').textContent = `작성자: ${user.name}`;
-        document.getElementById('officeInputArea').classList.toggle('hidden', isPast);
-        document.getElementById('officePastLockedArea').classList.toggle('hidden', !isPast);
+        const deliveryListEl = document.getElementById('fieldReportList');
+        if (deliveryListEl) {
+          if (deliveries.length === 0) {
+            deliveryListEl.innerHTML = '<p class="py-6 text-center text-xs font-medium text-slate-400">등록된 배송대기 상품이 없습니다.</p>';
+          } else {
+            deliveryListEl.innerHTML = deliveries.map(function (item) {
+              const authorUser = getUserByName(item.authorName);
+              const authorPart = authorUser ? authorUser.part : '';
+              const doneUser = item.doneBy ? getUserByName(item.doneBy) : null;
+              const donePart = doneUser ? doneUser.part : '';
+              const canDelete = item.authorName === user.name || user.isAdmin === true;
 
-        // --- 현장 보고 사항 ---
-        document.getElementById('fieldReportDateTitle').textContent = fullDateLabel;
-        const rawFieldPosts = (state.fieldReportsByDate[selectedKey] || []).slice();
-        rawFieldPosts.sort(function (a, b) {
-          const aDone = a.confirmedBy ? 1 : 0;
-          const bDone = b.confirmedBy ? 1 : 0;
-          if (aDone !== bDone) return aDone - bDone;
-          return (b.createdAt || 0) - (a.createdAt || 0);
-        });
-
-        document.getElementById('fieldReportSummaryText').textContent = `${rawFieldPosts.length}건`;
-        const fieldListEl = document.getElementById('fieldReportList');
-        if (rawFieldPosts.length === 0) {
-          fieldListEl.innerHTML = '<p class="py-6 text-center text-xs font-medium text-slate-400">이 날짜에 등록된 현장 보고 사항이 없습니다.</p>';
-        } else {
-          fieldListEl.innerHTML = rawFieldPosts.map(function (post) {
-            const authorUser = getUserByName(post.authorName);
-            const authorPart = authorUser ? authorUser.part : '';
-            const confirmedUser = post.confirmedBy ? getUserByName(post.confirmedBy) : null;
-            const confirmedPart = confirmedUser ? confirmedUser.part : '';
-            const canDeletePost = post.authorName === user.name || user.isAdmin === true;
-
-            let confirmHtml = '';
-            if (post.confirmedBy) {
-              confirmHtml = `
-                <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
-                  <span>✅ 확인 완료</span>
-                  <span class="font-extrabold text-emerald-900">${escapeHtml(post.confirmedBy)}</span>
-                  ${renderPartBadgeHtml(confirmedPart)}
-                  <span class="text-emerald-600/80 font-medium">${escapeHtml(post.confirmedAtText || '')}</span>
-                </div>
-              `;
-            } else if (isToday) {
-              confirmHtml = `
-                <div class="mt-2">
-                  <button
-                    type="button"
-                    data-confirm-field-report="${escapeHtml(post.id)}"
-                    class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-[11px] font-extrabold shadow-xs cursor-pointer transition"
-                  >
-                    확인 체크
-                  </button>
-                </div>
-              `;
-            }
-
-            return `
-              <div class="py-3">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-1.5 flex-wrap min-w-0">
-                    <span class="text-xs font-extrabold text-slate-900">${escapeHtml(post.authorName)}</span>
-                    ${renderPartBadgeHtml(authorPart)}
-                    <span class="text-[11px] font-medium text-slate-400">${formatShortTime(post.createdAt)}</span>
+              const actionHtml = item.done
+                ? `
+                  <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold flex-wrap">
+                    <span>✅ 배송완료</span>
+                    <span class="font-extrabold text-emerald-900">${escapeHtml(item.doneBy || '')}</span>
+                    ${renderPartBadgeHtml(donePart)}
+                    <span class="text-emerald-600/80 font-medium">${escapeHtml(item.doneAtText || '')}</span>
                   </div>
-                  ${canDeletePost ? `
+                `
+                : `
+                  <div class="mt-2">
                     <button
                       type="button"
-                      data-delete-field-report="${escapeHtml(post.id)}"
-                      class="px-2 py-0.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600 text-[10.5px] font-extrabold cursor-pointer shrink-0 transition"
-                    >삭제</button>
-                  ` : ''}
+                      data-complete-delivery="${escapeHtml(item.id)}"
+                      class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-[11px] font-extrabold shadow-xs cursor-pointer transition"
+                    >
+                      배송완료
+                    </button>
+                  </div>
+                `;
+
+              return `
+                <div class="py-3 ${item.done ? 'opacity-65' : ''}">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                      <span class="text-xs font-extrabold text-slate-900">작성: ${escapeHtml(item.authorName || '')}</span>
+                      ${renderPartBadgeHtml(authorPart)}
+                      <span class="text-[11px] font-medium text-slate-400">${formatMonthDayTime(item.createdAt)}</span>
+                    </div>
+                    ${canDelete ? `
+                      <button
+                        type="button"
+                        data-delete-delivery="${escapeHtml(item.id)}"
+                        class="px-2 py-0.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600 text-[10.5px] font-extrabold cursor-pointer shrink-0 transition"
+                      >삭제</button>
+                    ` : ''}
+                  </div>
+                  <p class="text-xs sm:text-[13px] font-semibold mt-1 whitespace-pre-wrap break-words leading-relaxed ${item.done ? 'line-through text-slate-400' : 'text-slate-800'}">${escapeHtml(item.content)}</p>
+                  ${actionHtml}
                 </div>
-                <p class="text-xs sm:text-[13px] text-slate-800 font-medium mt-1 whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(post.content)}</p>
-                ${confirmHtml}
-              </div>
-            `;
-          }).join('');
+              `;
+            }).join('');
+          }
         }
 
-        document.getElementById('fieldReportAuthorLabel').textContent = `작성자: ${user.name}`;
-        document.getElementById('fieldReportInputArea').classList.toggle('hidden', isPast);
-        document.getElementById('fieldReportPastLockedArea').classList.toggle('hidden', !isPast);
+        const authorLbl = document.getElementById('fieldReportAuthorLabel');
+        if (authorLbl) authorLbl.textContent = `작성자: ${user.name}`;
       }
 
       // ---------------------------------------------------------
@@ -3708,34 +3645,31 @@
       function submitFieldReport() {
         const user = getCurrentUser();
         if (!user || !db) return;
-        const selectedKey = state.selectedCalDate;
-        if (selectedKey < getDateKey()) {
-          showToast('지난 날짜에는 글을 쓸 수 없습니다.');
-          return;
-        }
         const input = document.getElementById('fieldReportInput');
+        if (!input) return;
         const content = input.value.trim();
         if (!content) {
-          showToast('현장 보고 사항을 입력해 주세요.');
+          showToast('배송대기 상품 내용을 입력해 주세요.');
           return;
         }
-        const newPost = {
-          id: 'fld_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          dateKey: selectedKey,
+        const newDelivery = {
+          id: 'dlv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
           authorName: user.name,
           content: content,
           createdAt: Date.now(),
-          confirmedBy: null,
-          confirmedAtText: null
+          done: false,
+          doneBy: null,
+          doneAt: null,
+          doneAtText: null
         };
         input.value = '';
-        db.collection(COLLECTIONS.fieldPosts).doc(newPost.id).set(newPost)
+        db.collection(COLLECTIONS.pendingDeliveries).doc(newDelivery.id).set(newDelivery)
           .then(function () {
-            showToast('현장 보고 사항이 등록되었습니다.');
-            sendFcmPushForOfficePost(newPost, '현장', user.name);
+            showToast('배송대기 상품이 등록되었습니다.');
+            sendFcmPushForOfficePost(newDelivery, '배송대기', user.name);
           })
           .catch(function (err) {
-            console.error('현장 보고 저장 오류:', err);
+            console.error('배송대기 저장 오류:', err);
             showToast('저장 중 오류가 발생했습니다.');
           });
       }
@@ -4634,129 +4568,93 @@
           });
         });
 
-        // --- 사무실 / 현장 보고 등록 및 확인 체크 ---
-        document.getElementById('officePostSubmitBtn').addEventListener('click', submitOfficePost);
-        document.getElementById('officePostInput').addEventListener('keydown', function (e) {
-          if (e.ctrlKey && e.key === 'Enter') {
-            e.preventDefault();
-            submitOfficePost();
-          }
-        });
+        // --- 우측 [일정] 추가 버튼 및 [배송대기] 등록/완료/삭제 ---
+        const sideAddSchBtn = document.getElementById('sideAddScheduleBtn');
+        if (sideAddSchBtn) {
+          sideAddSchBtn.addEventListener('click', function () {
+            openScheduleFormModal(null);
+          });
+        }
 
-        document.getElementById('fieldReportSubmitBtn').addEventListener('click', submitFieldReport);
-        document.getElementById('fieldReportInput').addEventListener('keydown', function (e) {
-          if (e.ctrlKey && e.key === 'Enter') {
-            e.preventDefault();
-            submitFieldReport();
-          }
-        });
+        const fieldReportSubmitBtn = document.getElementById('fieldReportSubmitBtn');
+        if (fieldReportSubmitBtn) {
+          fieldReportSubmitBtn.addEventListener('click', submitFieldReport);
+        }
+        const fieldReportInput = document.getElementById('fieldReportInput');
+        if (fieldReportInput) {
+          fieldReportInput.addEventListener('keydown', function (e) {
+            if (e.ctrlKey && e.key === 'Enter') {
+              e.preventDefault();
+              submitFieldReport();
+            }
+          });
+        }
 
         document.getElementById('officeFieldTabPanel').addEventListener('click', function (e) {
           if (e.target.closest('[data-go-today]')) {
             goCalendarToday();
             return;
           }
-          const confirmOfficeBtn = e.target.closest('[data-confirm-office-post]');
-          if (confirmOfficeBtn) {
-            if (state.selectedCalDate !== getDateKey() || !db) return;
-            const postId = confirmOfficeBtn.dataset.confirmOfficePost;
-            const user = getCurrentUser();
-            if (!user) return;
-            const list = state.officePostsByDate[state.selectedCalDate] || [];
-            const target = list.find((p) => p.id === postId);
-            if (target && !target.confirmedBy) {
-              db.collection(COLLECTIONS.officePosts).doc(postId).update({
-                confirmedBy: user.name,
-                confirmedAtText: formatMonthDayTime(Date.now())
-              }).then(function () {
-                showToast('현장 확인이 완료되었습니다.');
-              }).catch(function (err) {
-                console.error('사무실 글 확인 오류:', err);
-                showToast('확인 처리 중 오류가 발생했습니다.');
-              });
-            }
+
+          // 우측 [일정] 목록 항목 클릭 -> 일정 상세 모달 열기
+          const sideSchEl = e.target.closest('#officePostList [data-schedule-click]');
+          if (sideSchEl) {
+            const schId = sideSchEl.dataset.scheduleClick;
+            const schDate = sideSchEl.dataset.scheduleDate;
+            openScheduleDetailModal(schDate, schId);
             return;
           }
 
-          const confirmFieldBtn = e.target.closest('[data-confirm-field-report]');
-          if (confirmFieldBtn) {
-            if (state.selectedCalDate !== getDateKey() || !db) return;
-            const postId = confirmFieldBtn.dataset.confirmFieldReport;
-            const user = getCurrentUser();
-            if (!user) return;
-            const list = state.fieldReportsByDate[state.selectedCalDate] || [];
-            const target = list.find((p) => p.id === postId);
-            if (target && !target.confirmedBy) {
-              db.collection(COLLECTIONS.fieldPosts).doc(postId).update({
-                confirmedBy: user.name,
-                confirmedAtText: formatMonthDayTime(Date.now())
-              }).then(function () {
-                showToast('확인이 완료되었습니다.');
-              }).catch(function (err) {
-                console.error('현장 글 확인 오류:', err);
-                showToast('확인 처리 중 오류가 발생했습니다.');
-              });
-            }
-            return;
-          }
-
-          const delOfficeBtn = e.target.closest('[data-delete-office-post]');
-          if (delOfficeBtn) {
+          // [배송대기] 배송완료 버튼 클릭
+          const completeDeliveryBtn = e.target.closest('[data-complete-delivery]');
+          if (completeDeliveryBtn) {
             if (!db) return;
-            const postId = delOfficeBtn.dataset.deleteOfficePost;
+            const id = completeDeliveryBtn.dataset.completeDelivery;
             const user = getCurrentUser();
             if (!user) return;
-            const list = state.officePostsByDate[state.selectedCalDate] || [];
-            const target = list.find((p) => p.id === postId);
+            const target = (state.pendingDeliveries || []).find(function (d) { return d.id === id; });
+            if (target && !target.done) {
+              const nowTs = Date.now();
+              db.collection(COLLECTIONS.pendingDeliveries).doc(id).update({
+                done: true,
+                doneBy: user.name,
+                doneAt: nowTs,
+                doneAtText: formatMonthDayTime(nowTs)
+              }).then(function () {
+                showToast(`배송완료 처리되었습니다. (${user.name})`);
+              }).catch(function (err) {
+                console.error('배송완료 처리 오류:', err);
+                showToast('처리 중 오류가 발생했습니다.');
+              });
+            }
+            return;
+          }
+
+          // [배송대기] 삭제 버튼 클릭 (작성자 본인 또는 관리자)
+          const delDeliveryBtn = e.target.closest('[data-delete-delivery]');
+          if (delDeliveryBtn) {
+            if (!db) return;
+            const id = delDeliveryBtn.dataset.deleteDelivery;
+            const user = getCurrentUser();
+            if (!user) return;
+            const target = (state.pendingDeliveries || []).find(function (d) { return d.id === id; });
             if (!target) return;
             if (target.authorName !== user.name && user.isAdmin !== true) {
               showToast('본인이 작성한 글 또는 관리자만 삭제할 수 있습니다.');
               return;
             }
             openConfirmModal({
-              title: '사무실 글 삭제',
-              message: '이 사무실 전달 사항을 삭제하시겠습니까?',
+              title: '배송대기 글 삭제',
+              message: '이 배송대기 항목을 삭제하시겠습니까?',
               okText: '삭제',
               cancelText: '취소',
               onConfirm: function () {
-                db.collection(COLLECTIONS.officePosts).doc(postId).delete()
+                db.collection(COLLECTIONS.pendingDeliveries).doc(id).delete()
                   .then(function () {
-                    showToast('사무실 글이 삭제되었습니다.');
+                    showToast('배송대기 항목이 삭제되었습니다.');
                   })
                   .catch(function (err) {
-                    console.error('사무실 글 삭제 오류:', err);
-                    showToast('삭제 중 오류가 발생했습니다.');
-                  });
-              }
-            });
-            return;
-          }
-
-          const delFieldBtn = e.target.closest('[data-delete-field-report]');
-          if (delFieldBtn) {
-            if (!db) return;
-            const postId = delFieldBtn.dataset.deleteFieldReport;
-            const user = getCurrentUser();
-            if (!user) return;
-            const list = state.fieldReportsByDate[state.selectedCalDate] || [];
-            const target = list.find((p) => p.id === postId);
-            if (!target) return;
-            if (target.authorName !== user.name && user.isAdmin !== true) {
-              showToast('본인이 작성한 글 또는 관리자만 삭제할 수 있습니다.');
-              return;
-            }
-            openConfirmModal({
-              title: '현장 글 삭제',
-              message: '이 현장 보고 사항을 삭제하시겠습니까?',
-              okText: '삭제',
-              cancelText: '취소',
-              onConfirm: function () {
-                db.collection(COLLECTIONS.fieldPosts).doc(postId).delete()
-                  .then(function () {
-                    showToast('현장 글이 삭제되었습니다.');
-                  })
-                  .catch(function (err) {
-                    console.error('현장 글 삭제 오류:', err);
+                    console.error('배송대기 삭제 오류:', err);
                     showToast('삭제 중 오류가 발생했습니다.');
                   });
               }
