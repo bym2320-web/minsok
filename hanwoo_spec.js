@@ -1222,18 +1222,31 @@
             </button>
           </div>
 
-          <!-- 날짜 선택기 -->
-          <div class="flex items-center gap-1.5">
+          <!-- 날짜 선택기 (모바일·폴드8 날짜 잘림 방지) -->
+          <div class="flex items-center gap-1.5 w-full sm:w-auto">
+            <button
+              type="button"
+              data-hs-date-prev="1"
+              aria-label="이전 날짜"
+              class="w-8 h-8 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-extrabold flex items-center justify-center cursor-pointer shrink-0"
+            >‹</button>
             <input
               id="hsDateInput"
               type="date"
               value="${esc(hsState.selectedDate)}"
-              class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-800 outline-none focus:border-[#B30E2A]"
+              style="min-width: 138px;"
+              class="flex-1 sm:flex-initial px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-800 outline-none focus:border-[#B30E2A]"
             />
             <button
               type="button"
+              data-hs-date-next="1"
+              aria-label="다음 날짜"
+              class="w-8 h-8 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-extrabold flex items-center justify-center cursor-pointer shrink-0"
+            >›</button>
+            <button
+              type="button"
               data-hs-today="1"
-              class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-600 cursor-pointer"
+              class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-600 cursor-pointer shrink-0 whitespace-nowrap"
             >
               오늘
             </button>
@@ -1261,6 +1274,22 @@
       if (subBtn) {
         hsState.subTab = subBtn.dataset.hsSubtab;
         render();
+        return;
+      }
+
+      if (e.target.closest('[data-hs-date-prev]')) {
+        hsState.selectedDate = shiftDateKey(hsState.selectedDate, -1);
+        hsState.editingCut = null;
+        hsState.editingOrderId = null;
+        subscribeDateDoc(hsState.selectedDate);
+        return;
+      }
+
+      if (e.target.closest('[data-hs-date-next]')) {
+        hsState.selectedDate = shiftDateKey(hsState.selectedDate, 1);
+        hsState.editingCut = null;
+        hsState.editingOrderId = null;
+        subscribeDateDoc(hsState.selectedDate);
         return;
       }
 

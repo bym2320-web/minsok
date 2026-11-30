@@ -200,28 +200,45 @@
       }
     }
 
-    /* 일반 스마트폰(폭 639px 이하) 전용: 하단 탭 글씨·여백 및 캘린더 셀 일정 가독성 최적화 */
-    @media (max-width: 639px) {
+    /* 모바일·폴드8(폭 1023px 이하) 전용 최적화 (PC 1024px 이상은 기존 레이아웃 100% 유지) */
+    @media (max-width: 1023px) {
+      #mainContentContainer {
+        padding-bottom: 112px !important;
+      }
       #bottomTabInner {
-        gap: 4px !important;
-        padding-left: 6px !important;
-        padding-right: 6px !important;
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 5px !important;
+        padding-left: 8px !important;
+        padding-right: 8px !important;
       }
       #bottomTabInner button {
-        padding: 8px 3px !important;
-        font-size: 9.5px !important;
-        gap: 2px !important;
+        padding: 7px 4px !important;
+        font-size: 11px !important;
+        gap: 3px !important;
         border-radius: 10px !important;
         min-width: 0 !important;
+        justify-content: center !important;
       }
       #bottomTabInner button span.truncate {
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
         white-space: nowrap !important;
         letter-spacing: -0.03em !important;
       }
+      /* 캘린더 상단 컨트롤 바: 좁은 아이폰 화면에서도 삐져나가지 않고 깔끔하게 줄바꿈 */
+      #calHeaderBar {
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+      }
+      #calActionGroup {
+        margin-left: auto !important;
+      }
+    }
+
+    @media (max-width: 639px) {
       .cal-day-cell {
-        min-height: 76px !important;
+        min-height: 74px !important;
         padding: 3px 2px !important;
       }
       .cal-day-num {
@@ -513,7 +530,7 @@
         <!-- 왼쪽 영역 (PC 1fr 1화면 맞춤): 월간 업무 달력 -->
         <section id="officeCalendarCard" class="min-w-0 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-2.5 sm:p-3.5">
           <!-- 달력 상단 컨트롤 바 -->
-          <div class="shrink-0 flex items-center justify-between gap-2 mb-2.5 flex-nowrap">
+          <div id="calHeaderBar" class="shrink-0 flex items-center justify-between gap-2 mb-2.5 flex-nowrap">
             <div class="flex items-center gap-1.5 flex-nowrap shrink-0">
               <button
                 id="calPrevMonthBtn"
@@ -541,7 +558,7 @@
               </button>
             </div>
 
-            <div class="flex items-center gap-1.5 shrink-0">
+            <div id="calActionGroup" class="flex items-center gap-1.5 shrink-0">
               <button
                 id="openMinsokClosingBtn"
                 type="button"
@@ -757,15 +774,20 @@
       <div id="ribsTabPanel" class="hidden tab-section-hidden space-y-4"></div>
 
       <!-- ===================================================== -->
-      <!-- 탭 5: [한우 스펙&발주] 관리자·한우정리 전용             -->
+      <!-- 탭 5: [한우 스펙&발주]                                -->
       <!-- ===================================================== -->
       <div id="hanwooSpecTabPanel" class="hidden tab-section-hidden space-y-4"></div>
+
+      <!-- ===================================================== -->
+      <!-- 탭 6: [반품관리] 사무실 반품접수 · 현장 저울 무게/처리 -->
+      <!-- ===================================================== -->
+      <div id="returnsTabPanel" class="hidden tab-section-hidden space-y-4"></div>
 
     </main>
 
     <!-- 하단 고정 카테고리 탭 바 (사무실&현장 / 현장 / 한우스펙&발주 / 냉동재고 / 짝갈비배송) -->
     <nav class="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 py-2 shadow-[0_-4px_12px_rgba(15,23,42,0.05)]">
-      <div id="bottomTabInner" class="w-full pc-wide-container mx-auto px-2 md:px-4 grid grid-cols-5 gap-1.5 sm:gap-2 transition-all">
+      <div id="bottomTabInner" class="w-full pc-wide-container mx-auto px-2 md:px-4 grid grid-cols-6 gap-1.5 sm:gap-2 transition-all">
         <button
           id="tabOfficeFieldBtn"
           type="button"
@@ -805,7 +827,15 @@
           class="flex items-center justify-center gap-1 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer bg-slate-100 hover:bg-slate-200/70 text-slate-600"
         >
           <span>🥩</span>
-          <span class="truncate">짝갈비 / 생고기</span>
+          <span class="truncate">짝갈비/생고기</span>
+        </button>
+        <button
+          id="tabReturnsBtn"
+          type="button"
+          class="flex items-center justify-center gap-1 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer bg-slate-100 hover:bg-slate-200/70 text-slate-600"
+        >
+          <span>↩️</span>
+          <span class="truncate">반품관리</span>
         </button>
       </div>
     </nav>
@@ -2554,12 +2584,14 @@
         const isFrozen = state.activeTab === 'frozen';
         const isRibs = state.activeTab === 'ribs';
         const isHanwooSpec = state.activeTab === 'hanwooSpec' && allowHanwooSpec;
+        const isReturns = state.activeTab === 'returns';
 
         const officePanel = document.getElementById('officeFieldTabPanel');
         const fieldPanel = document.getElementById('fieldTabPanel');
         const frozenPanel = document.getElementById('frozenTabPanel');
         const ribsPanel = document.getElementById('ribsTabPanel');
         const hanwooSpecPanel = document.getElementById('hanwooSpecTabPanel');
+        const returnsPanel = document.getElementById('returnsTabPanel');
         const dateHistoryWrapper = document.getElementById('dateHistoryWrapper');
 
         const headerInner = document.getElementById('headerInner');
@@ -2571,11 +2603,10 @@
         const tabFrozenBtn = document.getElementById('tabFrozenBtn');
         const tabRibsBtn = document.getElementById('tabRibsBtn');
         const tabHanwooSpecBtn = document.getElementById('tabHanwooSpecBtn');
+        const tabReturnsBtn = document.getElementById('tabReturnsBtn');
 
-        // 권한에 따라 하단 탭 4열 / 5열 자동 전환
         if (bottomTabInner) {
-          bottomTabInner.classList.toggle('grid-cols-5', allowHanwooSpec);
-          bottomTabInner.classList.toggle('grid-cols-4', !allowHanwooSpec);
+          bottomTabInner.classList.add('grid-cols-6');
         }
 
         const activeBtnCls = 'relative flex items-center justify-center gap-1 py-2.5 px-1 sm:px-2.5 rounded-xl text-[10.5px] sm:text-xs font-extrabold transition cursor-pointer bg-[#B30E2A] text-white shadow-sm';
@@ -2596,6 +2627,10 @@
         if (hanwooSpecPanel) {
           hanwooSpecPanel.classList.toggle('hidden', !isHanwooSpec);
           hanwooSpecPanel.classList.toggle('tab-section-hidden', !isHanwooSpec);
+        }
+        if (returnsPanel) {
+          returnsPanel.classList.toggle('hidden', !isReturns);
+          returnsPanel.classList.toggle('tab-section-hidden', !isReturns);
         }
         dateHistoryWrapper.classList.toggle('hidden', !isField);
 
@@ -2622,6 +2657,9 @@
         if (tabHanwooSpecBtn) {
           tabHanwooSpecBtn.className = (allowHanwooSpec ? '' : 'hidden ') + (isHanwooSpec ? activeBtnCls : inactiveBtnCls);
         }
+        if (tabReturnsBtn) {
+          tabReturnsBtn.className = isReturns ? activeBtnCls : inactiveBtnCls;
+        }
 
         if (isFrozen && window.MinsokInventory && typeof window.MinsokInventory.render === 'function') {
           window.MinsokInventory.render();
@@ -2631,6 +2669,9 @@
         }
         if (isHanwooSpec && window.MinsokHanwooSpec && typeof window.MinsokHanwooSpec.render === 'function') {
           window.MinsokHanwooSpec.render();
+        }
+        if (isReturns && window.MinsokReturns && typeof window.MinsokReturns.render === 'function') {
+          window.MinsokReturns.render();
         }
       }
 
@@ -4510,6 +4551,14 @@
           });
         }
 
+        const tabReturnsBtnEl = document.getElementById('tabReturnsBtn');
+        if (tabReturnsBtnEl) {
+          tabReturnsBtnEl.addEventListener('click', function () {
+            state.activeTab = 'returns';
+            renderTabUI();
+          });
+        }
+
         // --- 월간 캘린더 컨트롤 및 클릭 ---
         document.getElementById('calPrevMonthBtn').addEventListener('click', function () {
           state.calViewMonth -= 1;
@@ -5339,6 +5388,9 @@
         if (window.MinsokHanwooSpec && typeof window.MinsokHanwooSpec.init === 'function') {
           window.MinsokHanwooSpec.init();
         }
+        if (window.MinsokReturns && typeof window.MinsokReturns.init === 'function') {
+          window.MinsokReturns.init();
+        }
 
         updateHeaderClockAndMidnightCheck();
         setInterval(updateHeaderClockAndMidnightCheck, 1000);
@@ -5351,5 +5403,7 @@
   <script src="/ribs.js"></script>
   <!-- 한우 스펙&발주 분리 모듈 -->
   <script src="/hanwoo_spec.js"></script>
+  <!-- 반품관리 분리 모듈 -->
+  <script src="/returns.js"></script>
 </body>
 </html>

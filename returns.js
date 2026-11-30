@@ -1,0 +1,852 @@
+(function () {
+  'use strict';
+
+  const COLLECTION = 'hanwooReturns';
+  const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+  function getTodayKey() {
+    const b = window.MinsokBridge;
+    if (b && typeof b.getDateKey === 'function') return b.getDateKey();
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function shiftDateKey(dateKey, deltaDays) {
+    const parts = String(dateKey || getTodayKey()).split('-').map(Number);
+    const d = new Date(parts[0], (parts[1] || 1) - 1, (parts[2] || 1) + deltaDays);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function formatDateKo(dateKey) {
+    const parts = String(dateKey || getTodayKey()).split('-').map(Number);
+    const d = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
+    const wk = ['일', '월', '화', '수', '목', '금', '토'][d.getDay()];
+    return `${parts[1]}/${parts[2]}(${wk})`;
+  }
+
+  function formatShortDateDot(dateKey) {
+    const parts = String(dateKey || getTodayKey()).split('-');
+    if (parts.length !== 3) return dateKey;
+    return `${parts[0].slice(2)}.${parts[1]}.${parts[2]}`;
+  }
+
+  function formatDateTime(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${m}/${day} ${hh}:${mm}`;
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes <= 0) return '0 KB';
+    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    return Math.round(bytes / 1024) + ' KB';
+  }
+
+  // 이미지 자동 압축 (여러 장 올려도 Firestore 1MB 한도 안에 안전하게 들어가도록 1장당 ~90~140KB 압축)
+  function compressReturnImage(file) {
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onerror = function () { reject(new Error('파일 읽기 실패')); };
+      reader.onload = function (ev) {
+        const img = new Image();
+        img.onerror = function () { reject(new Error('이미지 로드 실패')); };
+        img.onload = function () {
+          const maxDim = 960;
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) {
+              h = Math.round(h * (maxDim / w));
+              w = maxDim;
+            } else {
+              w = Math.round(w * (maxDim / h));
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+
+          let quality = 0.65;
+          let dataUrl = canvas.toDataURL('image/jpeg', quality);
+          if (dataUrl.length > 220000) {
+            quality = 0.50;
+            dataUrl = canvas.toDataURL('image/jpeg', quality);
+          }
+          const compSize = Math.round((dataUrl.length * 3) / 4);
+          resolve({
+            dataUrl: dataUrl,
+            origSize: file.size || compSize,
+            compSize: compSize
+          });
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  const retState = {
+    selectedDate: getTodayKey(),
+    subTab: 'office', // 'office' (사무실 반품접수) | 'field' (현장 저울/무게)
+    officeItems: [],
+    fieldItems: [],
+
+    // 사무실 반품접수 폼
+    channel: '카카오채널', // '카카오채널' | '전화'
+    vendor: '',
+    product: '',
+    reason: '',
+    pickupDate: '',
+    handling: '',
+    officePhotos: [], // [{ dataUrl, origSize, compSize }]
+    officeCompressing: false,
+
+    // 현장 저울/무게 등록 폼
+    fieldVendor: '',
+    fieldWeight: '',
+    fieldMemo: '',
+    fieldPhotos: [], // [{ dataUrl, origSize, compSize }]
+    fieldCompressing: false,
+
+    // 현장 건별 사무실 코멘트 입력 상태 { [id]: text }
+    officeCommentDrafts: {},
+
+    unsubscribe: null,
+    initialized: false,
+    listenersBound: false
+  };
+
+  function getBridge() {
+    return window.MinsokBridge || null;
+  }
+
+  function esc(val) {
+    const b = getBridge();
+    if (b && typeof b.escapeHtml === 'function') return b.escapeHtml(val);
+    return String(val == null ? '' : val)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
+  function isAdminUser() {
+    const b = getBridge();
+    if (!b || typeof b.getCurrentUser !== 'function') return false;
+    const u = b.getCurrentUser();
+    return !!(u && u.isAdmin === true);
+  }
+
+  function openPhotoViewer(title, src) {
+    let modal = document.getElementById('retPhotoZoomModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'retPhotoZoomModal';
+      modal.className = 'hidden fixed inset-0 z-[85] bg-slate-950/95 flex flex-col';
+      modal.innerHTML = `
+        <div class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <p id="retZoomTitle" class="text-xs sm:text-sm font-extrabold text-white truncate">반품 사진</p>
+          <button type="button" id="retZoomCloseBtn" class="px-3 py-1.5 rounded-lg bg-[#B30E2A] text-white text-xs font-extrabold cursor-pointer">닫기 ✕</button>
+        </div>
+        <div class="flex-1 overflow-auto flex items-center justify-center p-3">
+          <img id="retZoomImg" src="" alt="반품 사진 확대" class="max-w-full max-h-full object-contain rounded-xl" />
+        </div>
+      `;
+      document.body.appendChild(modal);
+      modal.querySelector('#retZoomCloseBtn').addEventListener('click', function () {
+        modal.classList.add('hidden');
+      });
+      modal.addEventListener('click', function (e) {
+        if (e.target === modal) modal.classList.add('hidden');
+      });
+    }
+    modal.querySelector('#retZoomTitle').textContent = title || '반품 사진';
+    modal.querySelector('#retZoomImg').src = src;
+    modal.classList.remove('hidden');
+  }
+
+  function copyText(text, msg) {
+    const b = getBridge();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        if (b) b.showToast(msg || '복사되었습니다.');
+      }).catch(function () {
+        if (b) b.showToast('복사에 실패했습니다.');
+      });
+    }
+  }
+
+  function formatOfficeItemCopy(it) {
+    const lines = [
+      `<${it.channel || '카카오채널'}>`,
+      `날짜:${formatShortDateDot(it.dateKey)}`,
+      `업체:${it.vendor || ''}`,
+      `제품:${it.product || ''}`,
+      `사유:${it.reason || ''}`
+    ];
+    if (it.pickupDate) lines.push(`회수일자:${it.pickupDate}`);
+    if (it.handling) lines.push(`처리방법:${it.handling}`);
+    return lines.join('\n');
+  }
+
+  function subscribeDate(dateKey) {
+    if (typeof retState.unsubscribe === 'function') {
+      retState.unsubscribe();
+      retState.unsubscribe = null;
+    }
+    const b = getBridge();
+    if (!b) return;
+    const db = b.getDb();
+    if (!db) return;
+
+    retState.unsubscribe = db.collection(COLLECTION)
+      .where('dateKey', '==', dateKey)
+      .onSnapshot(function (snapshot) {
+        const nowTs = Date.now();
+        const off = [];
+        const fld = [];
+        const expiredIds = [];
+
+        snapshot.forEach(function (doc) {
+          const d = doc.data();
+          if (!d || !d.id) return;
+          if (d.createdAt && (nowTs - d.createdAt >= THIRTY_DAYS_MS)) {
+            expiredIds.push(doc.id);
+            return;
+          }
+          if (d.kind === 'field') fld.push(d);
+          else off.push(d);
+        });
+
+        if (expiredIds.length > 0) {
+          expiredIds.forEach(function (docId) {
+            db.collection(COLLECTION).doc(docId).delete().catch(function () {});
+          });
+        }
+
+        off.sort(function (a, b) {
+          const ad = a.done ? 1 : 0;
+          const bd = b.done ? 1 : 0;
+          if (ad !== bd) return ad - bd;
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+
+        fld.sort(function (a, b) {
+          const ad = a.done ? 1 : 0;
+          const bd = b.done ? 1 : 0;
+          if (ad !== bd) return ad - bd;
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+
+        retState.officeItems = off;
+        retState.fieldItems = fld;
+        render();
+      }, function (err) {
+        console.error('hanwooReturns onSnapshot 오류:', err);
+      });
+  }
+
+  function pruneOldReturns() {
+    const b = getBridge();
+    if (!b) return;
+    const db = b.getDb();
+    if (!db) return;
+    const cutoffTs = Date.now() - THIRTY_DAYS_MS;
+    db.collection(COLLECTION).where('createdAt', '<', cutoffTs).get()
+      .then(function (snap) {
+        snap.forEach(function (doc) {
+          db.collection(COLLECTION).doc(doc.id).delete().catch(function () {});
+        });
+      })
+      .catch(function () {});
+  }
+
+  function handlePhotoFiles(files, targetKind) {
+    const b = getBridge();
+    if (!files || files.length === 0) return;
+    const arr = Array.from(files).slice(0, 6);
+
+    if (targetKind === 'office') retState.officeCompressing = true;
+    else retState.fieldCompressing = true;
+    render();
+
+    Promise.all(arr.map(compressReturnImage))
+      .then(function (results) {
+        if (targetKind === 'office') {
+          retState.officePhotos = retState.officePhotos.concat(results).slice(0, 6);
+          retState.officeCompressing = false;
+        } else {
+          retState.fieldPhotos = retState.fieldPhotos.concat(results).slice(0, 6);
+          retState.fieldCompressing = false;
+        }
+        render();
+        if (b && results[0]) {
+          b.showToast(`사진 ${results.length}장 압축 첨부 완료 (${formatBytes(results[0].origSize)} → ${formatBytes(results[0].compSize)})`);
+        }
+      })
+      .catch(function (err) {
+        console.error('반품 사진 압축 오류:', err);
+        retState.officeCompressing = false;
+        retState.fieldCompressing = false;
+        render();
+        if (b) b.showToast('사진 압축 중 오류가 발생했습니다.');
+      });
+  }
+
+  function submitOfficeReturn() {
+    const b = getBridge();
+    if (!b) return;
+    const db = b.getDb();
+    const user = b.getCurrentUser();
+    if (!db || !user) return;
+
+    const vendor = (retState.vendor || '').trim();
+    const product = (retState.product || '').trim();
+    if (!vendor || !product) {
+      b.showToast('업체명과 제품명을 입력해 주세요.');
+      return;
+    }
+
+    const now = Date.now();
+    const id = 'retoff_' + now + '_' + Math.random().toString(36).slice(2, 6);
+    const photos = (retState.officePhotos || []).map(function (p) { return p.dataUrl; });
+
+    const payload = {
+      id: id,
+      kind: 'office',
+      dateKey: retState.selectedDate || getTodayKey(),
+      channel: retState.channel || '카카오채널',
+      vendor: vendor,
+      product: product,
+      reason: (retState.reason || '').trim(),
+      pickupDate: (retState.pickupDate || '').trim(),
+      handling: (retState.handling || '').trim(),
+      photos: photos,
+      authorName: user.name,
+      createdAt: now,
+      done: false,
+      doneBy: null,
+      doneAt: null
+    };
+
+    db.collection(COLLECTION).doc(id).set(payload)
+      .then(function () {
+        retState.vendor = '';
+        retState.product = '';
+        retState.reason = '';
+        retState.pickupDate = '';
+        retState.handling = '';
+        retState.officePhotos = [];
+        render();
+        b.showToast('반품 접수 내역이 등록되었습니다.');
+        if (typeof b.sendFcmPushForRibs === 'function') {
+          b.sendFcmPushForRibs(`[반품접수] ${vendor} · ${product} (${payload.reason || '사유 확인'})`, user.name, '반품관리 업데이트');
+        }
+      })
+      .catch(function (err) {
+        console.error('사무실 반품 저장 오류:', err);
+        b.showToast('저장 중 오류가 발생했습니다. 사진 용량을 줄여 다시 시도해 주세요.');
+      });
+  }
+
+  function submitFieldReturn() {
+    const b = getBridge();
+    if (!b) return;
+    const db = b.getDb();
+    const user = b.getCurrentUser();
+    if (!db || !user) return;
+
+    const vendor = (retState.fieldVendor || '').trim();
+    if (!vendor) {
+      b.showToast('업체명을 입력해 주세요.');
+      return;
+    }
+
+    const now = Date.now();
+    const id = 'retfld_' + now + '_' + Math.random().toString(36).slice(2, 6);
+    const photos = (retState.fieldPhotos || []).map(function (p) { return p.dataUrl; });
+
+    const payload = {
+      id: id,
+      kind: 'field',
+      dateKey: retState.selectedDate || getTodayKey(),
+      vendor: vendor,
+      weight: (retState.fieldWeight || '').trim(),
+      memo: (retState.fieldMemo || '').trim(),
+      photos: photos,
+      authorName: user.name,
+      createdAt: now,
+      officeComment: '',
+      done: false,
+      doneBy: null,
+      doneAt: null
+    };
+
+    db.collection(COLLECTION).doc(id).set(payload)
+      .then(function () {
+        retState.fieldVendor = '';
+        retState.fieldWeight = '';
+        retState.fieldMemo = '';
+        retState.fieldPhotos = [];
+        render();
+        b.showToast('현장 반품 무게/사진이 등록되었습니다.');
+        if (typeof b.sendFcmPushForRibs === 'function') {
+          b.sendFcmPushForRibs(`[현장 반품] ${vendor}${payload.weight ? ' (' + payload.weight + ')' : ''} 사진 등록`, user.name, '반품관리 업데이트');
+        }
+      })
+      .catch(function (err) {
+        console.error('현장 반품 저장 오류:', err);
+        b.showToast('저장 중 오류가 발생했습니다.');
+      });
+  }
+
+  function renderPhotoThumbs(photos, removeAttrName) {
+    if (!photos || photos.length === 0) return '';
+    return `
+      <div class="grid grid-cols-3 sm:grid-cols-4 gap-2 pt-1">
+        ${photos.map(function (p, idx) {
+          const src = typeof p === 'string' ? p : p.dataUrl;
+          return `
+            <div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-100 aspect-square">
+              <img src="${src}" data-ret-zoom-src="${src}" alt="첨부 사진" class="w-full h-full object-cover cursor-zoom-in" />
+              ${removeAttrName ? `
+                <button type="button" ${removeAttrName}="${idx}" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-slate-900/80 text-white text-xs font-extrabold cursor-pointer">✕</button>
+              ` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function renderOfficeTabHtml() {
+    const b = getBridge();
+    const curUser = b && typeof b.getCurrentUser === 'function' ? b.getCurrentUser() : null;
+    const isToday = retState.selectedDate === getTodayKey();
+
+    const formHtml = `
+      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <h3 class="text-sm font-extrabold text-slate-900">📞 반품 접수 등록 (업체 사진 · 양식)</h3>
+          <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+            <button type="button" data-ret-channel="카카오채널" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${retState.channel === '카카오채널' ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600'}">&lt;카카오채널&gt;</button>
+            <button type="button" data-ret-channel="전화" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${retState.channel === '전화' ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600'}">&lt;전화&gt;</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">업체</label>
+            <input id="retVendorInput" type="text" value="${esc(retState.vendor)}" placeholder="예: 착한정육점(강태식)서울양천구" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs sm:text-sm font-bold" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">제품</label>
+            <input id="retProductInput" type="text" value="${esc(retState.product)}" placeholder="예: 돈목살 2.5kg, 미후지" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs sm:text-sm font-bold" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">사유</label>
+            <input id="retReasonInput" type="text" value="${esc(retState.reason)}" placeholder="예: 이자, 근출, 파손" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">회수일자</label>
+            <input id="retPickupInput" type="text" value="${esc(retState.pickupDate)}" placeholder="예: 26.12.02 또는 화요일" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">처리방법</label>
+            <input id="retHandlingInput" type="text" value="${esc(retState.handling)}" placeholder="예: 쿠폰 224g 발행완료, 반품회수" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
+          </div>
+        </div>
+
+        <div>
+          <label class="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-extrabold cursor-pointer transition">
+            <span>${retState.officeCompressing ? '⏳ 사진 자동 압축 중...' : '📷 업체 반품 사진 첨부 (여러 장 가능 · 자동 압축)'}</span>
+            <input id="retOfficePhotoInput" type="file" accept="image/*" multiple ${retState.officeCompressing ? 'disabled' : ''} class="hidden" />
+          </label>
+          ${renderPhotoThumbs(retState.officePhotos, 'data-ret-rm-off-photo')}
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-1 flex-wrap">
+          <span class="text-[11px] font-bold text-slate-400">작성자: ${esc(curUser ? curUser.name : '')}</span>
+          <button type="button" data-ret-submit-office="1" class="px-4 py-2.5 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] text-white text-xs font-extrabold shadow-sm cursor-pointer transition">
+            반품 접수 등록
+          </button>
+        </div>
+      </section>
+    `;
+
+    const listHtml = retState.officeItems.length === 0
+      ? `<div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center text-xs font-bold text-slate-400">${esc(formatDateKo(retState.selectedDate))}에 등록된 반품 접수 내역이 없습니다.</div>`
+      : retState.officeItems.map(function (it) {
+          const canDel = (curUser && it.authorName === curUser.name) || isAdminUser();
+          return `
+            <article class="bg-white rounded-2xl border ${it.done ? 'border-emerald-300 bg-emerald-50/20 opacity-75' : 'border-slate-200/90'} shadow-sm p-3.5 sm:p-4 space-y-2.5">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                  <span class="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-extrabold">&lt;${esc(it.channel || '카카오채널')}&gt;</span>
+                  <span class="text-xs font-extrabold text-slate-900">등록: ${esc(it.authorName || '-')}</span>
+                  <span class="text-[11px] font-semibold text-slate-400">${esc(formatDateTime(it.createdAt))}</span>
+                  ${it.done ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">✓ 처리완료 (${esc(it.doneBy || '')})</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" data-ret-copy-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-500 text-slate-900 text-[11px] font-extrabold cursor-pointer">복사</button>
+                  ${!it.done ? `<button type="button" data-ret-done-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold cursor-pointer">처리완료</button>` : ''}
+                  ${canDel ? `<button type="button" data-ret-del="${esc(it.id)}" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer">삭제</button>` : ''}
+                </div>
+              </div>
+
+              <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3 text-xs sm:text-sm font-semibold text-slate-800 space-y-1 leading-relaxed">
+                <p><span class="text-slate-500 font-bold">날짜:</span> ${esc(formatShortDateDot(it.dateKey))}</p>
+                <p><span class="text-slate-500 font-bold">업체:</span> <strong class="text-slate-900">${esc(it.vendor)}</strong></p>
+                <p><span class="text-slate-500 font-bold">제품:</span> ${esc(it.product)}</p>
+                ${it.reason ? `<p><span class="text-slate-500 font-bold">사유:</span> ${esc(it.reason)}</p>` : ''}
+                ${it.pickupDate ? `<p><span class="text-slate-500 font-bold">회수일자:</span> ${esc(it.pickupDate)}</p>` : ''}
+                ${it.handling ? `<p><span class="text-slate-500 font-bold">처리방법:</span> <span class="text-[#B30E2A] font-extrabold">${esc(it.handling)}</span></p>` : ''}
+              </div>
+
+              ${renderPhotoThumbs(it.photos, null)}
+            </article>
+          `;
+        }).join('');
+
+    return (isToday ? formHtml : '') + `<div class="space-y-3">${listHtml}</div>`;
+  }
+
+  function renderFieldTabHtml() {
+    const b = getBridge();
+    const curUser = b && typeof b.getCurrentUser === 'function' ? b.getCurrentUser() : null;
+    const isToday = retState.selectedDate === getTodayKey();
+
+    const formHtml = `
+      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-extrabold text-slate-900">⚖️ 현장 저울 무게 측정 및 반품 사진 등록</h3>
+          <span class="text-[11px] font-bold text-slate-400">저울 kg 숫자가 보이게 촬영</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">업체명</label>
+            <input id="retFieldVendorInput" type="text" value="${esc(retState.fieldVendor)}" placeholder="예: 부남, 영양 숯불로, 썰다 옥계" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs sm:text-sm font-bold" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">저울 무게 (kg/g)</label>
+            <input id="retFieldWeightInput" type="text" value="${esc(retState.fieldWeight)}" placeholder="예: 1.28kg, 224g" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs sm:text-sm font-bold" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">현장 메모 (선택)</label>
+            <input id="retFieldMemoInput" type="text" value="${esc(retState.fieldMemo)}" placeholder="예: 부남 반품입니다" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-medium" />
+          </div>
+        </div>
+
+        <div>
+          <label class="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-amber-400/70 bg-amber-50/50 hover:bg-amber-50 text-amber-900 text-xs font-extrabold cursor-pointer transition">
+            <span>${retState.fieldCompressing ? '⏳ 사진 자동 압축 중...' : '📷 저울 무게 · 라벨 사진 촬영/선택 (여러 장 가능 · 자동 압축)'}</span>
+            <input id="retFieldPhotoInput" type="file" accept="image/*" multiple ${retState.fieldCompressing ? 'disabled' : ''} class="hidden" />
+          </label>
+          ${renderPhotoThumbs(retState.fieldPhotos, 'data-ret-rm-fld-photo')}
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-1 flex-wrap">
+          <span class="text-[11px] font-bold text-slate-400">등록자: ${esc(curUser ? curUser.name : '')}</span>
+          <button type="button" data-ret-submit-field="1" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shadow-sm cursor-pointer transition">
+            현장 무게/사진 등록
+          </button>
+        </div>
+      </section>
+    `;
+
+    const listHtml = retState.fieldItems.length === 0
+      ? `<div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center text-xs font-bold text-slate-400">${esc(formatDateKo(retState.selectedDate))}에 등록된 현장 반품 무게 내역이 없습니다.</div>`
+      : retState.fieldItems.map(function (it) {
+          const canDel = (curUser && it.authorName === curUser.name) || isAdminUser();
+          const draftComment = retState.officeCommentDrafts[it.id] != null ? retState.officeCommentDrafts[it.id] : (it.officeComment || '');
+
+          return `
+            <article class="bg-white rounded-2xl border ${it.done ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200/90'} shadow-sm p-3.5 sm:p-4 space-y-2.5">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-2 flex-wrap min-w-0">
+                  <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-extrabold">현장 측정</span>
+                  <h4 class="text-sm sm:text-base font-extrabold text-slate-900">${esc(it.vendor)}</h4>
+                  ${it.weight ? `<span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white text-xs font-extrabold">${esc(it.weight)}</span>` : ''}
+                  ${it.done ? '<span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">✓ 처리완료</span>' : '<span class="px-2 py-0.5 rounded-full bg-red-100 text-[#B30E2A] text-[10px] font-extrabold">처리 대기</span>'}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="text-[11px] font-bold text-slate-500">등록: ${esc(it.authorName || '-')} (${esc(formatDateTime(it.createdAt))})</span>
+                  ${canDel ? `<button type="button" data-ret-del="${esc(it.id)}" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer">삭제</button>` : ''}
+                </div>
+              </div>
+
+              ${it.memo ? `<p class="text-xs font-bold text-slate-700 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">${esc(it.memo)}</p>` : ''}
+
+              ${renderPhotoThumbs(it.photos, null)}
+
+              <!-- 사무실 처리 코멘트 & 처리완료 영역 -->
+              <div class="pt-2.5 border-t border-slate-100 space-y-2">
+                ${it.done ? `
+                  <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 space-y-1">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                      <span class="text-xs font-extrabold text-emerald-800">✅ 사무실 처리완료 · ${esc(it.doneBy || '')} (${esc(formatDateTime(it.doneAt))})</span>
+                    </div>
+                    ${it.officeComment ? `<p class="text-xs sm:text-sm font-extrabold text-slate-900">처리 지시: ${esc(it.officeComment)}</p>` : ''}
+                  </div>
+                ` : `
+                  <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                    <input
+                      type="text"
+                      data-ret-comment-input="${esc(it.id)}"
+                      value="${esc(draftComment)}"
+                      placeholder="사무실 처리 지시 입력 (예: 폐기 처리, 재포장 후 출고, 쿠폰 발행)"
+                      class="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-600 outline-none text-xs font-bold"
+                    />
+                    <button
+                      type="button"
+                      data-ret-complete-field="${esc(it.id)}"
+                      class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0"
+                    >
+                      코멘트 저장 · 처리완료
+                    </button>
+                  </div>
+                `}
+              </div>
+            </article>
+          `;
+        }).join('');
+
+    return (isToday ? formHtml : '') + `<div class="space-y-3">${listHtml}</div>`;
+  }
+
+  function render() {
+    const container = document.getElementById('returnsTabPanel');
+    if (!container) return;
+
+    const isOffice = retState.subTab === 'office';
+    const isToday = retState.selectedDate === getTodayKey();
+    const pendingFieldCount = (retState.fieldItems || []).filter(function (x) { return !x.done; }).length;
+
+    const headerHtml = `
+      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-extrabold text-slate-900">↩️ 반품관리</h2>
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 등록 후 1개월(30일) 자동 삭제</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-ret-date-prev="1" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-bold cursor-pointer">‹</button>
+            <input id="retDateInput" type="date" value="${esc(retState.selectedDate)}" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-800 outline-none focus:border-[#B30E2A]" />
+            <button type="button" data-ret-date-next="1" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-bold cursor-pointer">›</button>
+            <button type="button" data-ret-date-today="1" class="px-2.5 py-1 rounded-lg border text-xs font-extrabold cursor-pointer ${isToday ? 'bg-[#B30E2A] text-white border-[#B30E2A]' : 'bg-white text-slate-700 border-slate-200'}">오늘</button>
+          </div>
+        </div>
+
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+          <button type="button" data-ret-subtab="office" class="px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isOffice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+            📞 반품 접수 (${retState.officeItems.length})
+          </button>
+          <button type="button" data-ret-subtab="field" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${!isOffice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+            <span>⚖️ 현장 무게/처리</span>
+            ${pendingFieldCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${!isOffice ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${pendingFieldCount}</span>` : ''}
+          </button>
+        </div>
+      </section>
+    `;
+
+    container.innerHTML = headerHtml + (isOffice ? renderOfficeTabHtml() : renderFieldTabHtml());
+  }
+
+  function bindEvents() {
+    const container = document.getElementById('returnsTabPanel');
+    if (!container || retState.listenersBound) return;
+    retState.listenersBound = true;
+
+    container.addEventListener('click', function (e) {
+      if (e.target.closest('[data-ret-date-prev]')) {
+        retState.selectedDate = shiftDateKey(retState.selectedDate, -1);
+        subscribeDate(retState.selectedDate);
+        return;
+      }
+      if (e.target.closest('[data-ret-date-next]')) {
+        retState.selectedDate = shiftDateKey(retState.selectedDate, 1);
+        subscribeDate(retState.selectedDate);
+        return;
+      }
+      if (e.target.closest('[data-ret-date-today]')) {
+        retState.selectedDate = getTodayKey();
+        subscribeDate(retState.selectedDate);
+        return;
+      }
+
+      const subBtn = e.target.closest('[data-ret-subtab]');
+      if (subBtn) {
+        retState.subTab = subBtn.dataset.retSubtab;
+        render();
+        return;
+      }
+
+      const chBtn = e.target.closest('[data-ret-channel]');
+      if (chBtn) {
+        retState.channel = chBtn.dataset.retChannel;
+        render();
+        return;
+      }
+
+      const zoomImg = e.target.closest('[data-ret-zoom-src]');
+      if (zoomImg) {
+        openPhotoViewer('반품 사진 확대', zoomImg.dataset.retZoomSrc);
+        return;
+      }
+
+      const rmOffPhoto = e.target.closest('[data-ret-rm-off-photo]');
+      if (rmOffPhoto) {
+        const idx = Number(rmOffPhoto.dataset.retRmOffPhoto);
+        retState.officePhotos.splice(idx, 1);
+        render();
+        return;
+      }
+
+      const rmFldPhoto = e.target.closest('[data-ret-rm-fld-photo]');
+      if (rmFldPhoto) {
+        const idx = Number(rmFldPhoto.dataset.retRmFldPhoto);
+        retState.fieldPhotos.splice(idx, 1);
+        render();
+        return;
+      }
+
+      if (e.target.closest('[data-ret-submit-office]')) {
+        submitOfficeReturn();
+        return;
+      }
+
+      if (e.target.closest('[data-ret-submit-field]')) {
+        submitFieldReturn();
+        return;
+      }
+
+      const copyBtn = e.target.closest('[data-ret-copy-off]');
+      if (copyBtn) {
+        const found = retState.officeItems.find(function (x) { return x.id === copyBtn.dataset.retCopyOff; });
+        if (found) copyText(formatOfficeItemCopy(found), '반품 양식이 복사되었습니다.');
+        return;
+      }
+
+      const doneOffBtn = e.target.closest('[data-ret-done-off]');
+      if (doneOffBtn) {
+        const b = getBridge();
+        const db = b ? b.getDb() : null;
+        const user = b ? b.getCurrentUser() : null;
+        if (!db || !user) return;
+        const id = doneOffBtn.dataset.retDoneOff;
+        db.collection(COLLECTION).doc(id).update({
+          done: true,
+          doneBy: user.name,
+          doneAt: Date.now()
+        }).then(function () {
+          b.showToast(`반품 처리완료 (${user.name})`);
+        });
+        return;
+      }
+
+      const completeFldBtn = e.target.closest('[data-ret-complete-field]');
+      if (completeFldBtn) {
+        const b = getBridge();
+        const db = b ? b.getDb() : null;
+        const user = b ? b.getCurrentUser() : null;
+        if (!db || !user) return;
+        const id = completeFldBtn.dataset.retCompleteField;
+        const comment = (retState.officeCommentDrafts[id] || '').trim();
+        db.collection(COLLECTION).doc(id).update({
+          officeComment: comment,
+          done: true,
+          doneBy: user.name,
+          doneAt: Date.now()
+        }).then(function () {
+          b.showToast(`반품 처리완료 (${user.name})`);
+        });
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-ret-del]');
+      if (delBtn) {
+        const b = getBridge();
+        const db = b ? b.getDb() : null;
+        if (!db) return;
+        const id = delBtn.dataset.retDel;
+        const doDel = function () {
+          db.collection(COLLECTION).doc(id).delete().then(function () {
+            if (b) b.showToast('삭제되었습니다.');
+          });
+        };
+        if (b && typeof b.openConfirmModal === 'function') {
+          b.openConfirmModal({
+            title: '반품 내역 삭제',
+            message: '이 반품 기록을 삭제하시겠습니까?',
+            okText: '삭제',
+            cancelText: '취소',
+            onConfirm: doDel
+          });
+        } else {
+          doDel();
+        }
+      }
+    });
+
+    container.addEventListener('change', function (e) {
+      if (!e.target) return;
+      if (e.target.id === 'retDateInput' && e.target.value) {
+        retState.selectedDate = e.target.value;
+        subscribeDate(retState.selectedDate);
+        return;
+      }
+      if (e.target.id === 'retOfficePhotoInput') {
+        handlePhotoFiles(e.target.files, 'office');
+        e.target.value = '';
+        return;
+      }
+      if (e.target.id === 'retFieldPhotoInput') {
+        handlePhotoFiles(e.target.files, 'field');
+        e.target.value = '';
+      }
+    });
+
+    container.addEventListener('input', function (e) {
+      if (!e.target) return;
+      if (e.target.id === 'retVendorInput') retState.vendor = e.target.value;
+      else if (e.target.id === 'retProductInput') retState.product = e.target.value;
+      else if (e.target.id === 'retReasonInput') retState.reason = e.target.value;
+      else if (e.target.id === 'retPickupInput') retState.pickupDate = e.target.value;
+      else if (e.target.id === 'retHandlingInput') retState.handling = e.target.value;
+      else if (e.target.id === 'retFieldVendorInput') retState.fieldVendor = e.target.value;
+      else if (e.target.id === 'retFieldWeightInput') retState.fieldWeight = e.target.value;
+      else if (e.target.id === 'retFieldMemoInput') retState.fieldMemo = e.target.value;
+      else if (e.target.dataset.retCommentInput) {
+        retState.officeCommentDrafts[e.target.dataset.retCommentInput] = e.target.value;
+      }
+    });
+  }
+
+  function init() {
+    if (retState.initialized) return;
+    retState.initialized = true;
+    bindEvents();
+    subscribeDate(retState.selectedDate);
+    setTimeout(pruneOldReturns, 3000);
+    render();
+  }
+
+  window.MinsokReturns = {
+    init: init,
+    render: render
+  };
+})();
