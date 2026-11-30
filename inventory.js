@@ -84,6 +84,9 @@
     handon: createDefaultHandonData(),
     hanwooDirty: false,
     handonDirty: false,
+    handonReorderMode: false,
+    handonMoveSourceId: null,
+    dragSourceId: null,
     initialized: false,
     listenersBound: false
   };
@@ -263,6 +266,8 @@
     db.collection(COLLECTION).doc('handon').set(payload)
       .then(function () {
         invState.handonDirty = false;
+        invState.handonReorderMode = false;
+        invState.handonMoveSourceId = null;
         invState.handon.updatedAt = payload.updatedAt;
         invState.handon.updatedBy = payload.updatedBy;
         render();
@@ -419,11 +424,74 @@
     `;
   }
 
+  function moveHandonItemToIndex(sourceId, targetIndex) {
+    const items = invState.handon.items || [];
+    const fromIdx = items.findIndex(function (x) { return x.id === sourceId; });
+    if (fromIdx === -1) return false;
+    const clampedTarget = Math.max(0, Math.min(items.length - 1, targetIndex));
+    if (fromIdx === clampedTarget) return false;
+    const moved = items.splice(fromIdx, 1)[0];
+    items.splice(clampedTarget, 0, moved);
+    invState.handonDirty = true;
+    return true;
+  }
+
   function renderHandonHtml(editable) {
     const data = invState.handon;
     const items = data.items || [];
+    const isReorder = editable && invState.handonReorderMode;
+    const moveSourceItem = isReorder && invState.handonMoveSourceId
+      ? items.find(function (x) { return x.id === invState.handonMoveSourceId; })
+      : null;
 
-    const cardsHtml = items.map(function (it) {
+    const cardsHtml = items.map(function (it, idx) {
+      if (isReorder) {
+        const isSelectedSource = invState.handonMoveSourceId === it.id;
+        const isWaitingTarget = !!moveSourceItem && !isSelectedSource;
+        const cardCls = isSelectedSource
+          ? 'bg-red-50 border-2 border-[#B30E2A] shadow-sm'
+          : (isWaitingTarget
+              ? 'bg-amber-50/50 hover:bg-amber-50 border border-dashed border-amber-400 cursor-pointer'
+              : 'bg-slate-50/80 hover:bg-white border border-slate-200/90 cursor-grab active:cursor-grabbing');
+
+        return `
+          <div
+            draggable="true"
+            data-hd-row="${esc(it.id)}"
+            data-hd-index="${idx}"
+            class="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-xl transition select-none ${cardCls}"
+          >
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+              <span class="text-slate-400 text-sm font-extrabold leading-none shrink-0" title="드래그하여 이동">⋮⋮</span>
+              <span class="inline-flex items-center justify-center w-5 h-5 rounded-md ${isSelectedSource ? 'bg-[#B30E2A] text-white' : 'bg-slate-200 text-slate-700'} text-[10px] font-extrabold shrink-0">${idx + 1}</span>
+              <span class="text-xs sm:text-sm font-extrabold text-slate-800 break-keep leading-snug truncate">${esc(it.name)}</span>
+              ${it.qty ? `<span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10.5px] font-extrabold text-slate-500 shrink-0">${esc(it.qty)}</span>` : ''}
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              ${isWaitingTarget
+                ? `<button type="button" data-hd-place-here="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap">여기로</button>`
+                : `<button type="button" data-hd-pick-move="${esc(it.id)}" class="px-2 py-1 rounded-lg border text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap ${isSelectedSource ? 'bg-[#B30E2A] text-white border-[#B30E2A]' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'}">${isSelectedSource ? '취소' : '이동'}</button>`}
+              <button
+                type="button"
+                data-hd-step="-1"
+                data-hd-id="${esc(it.id)}"
+                ${idx === 0 ? 'disabled' : ''}
+                class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed text-slate-700 text-xs font-extrabold cursor-pointer transition"
+                title="위로 한 칸"
+              >▲</button>
+              <button
+                type="button"
+                data-hd-step="1"
+                data-hd-id="${esc(it.id)}"
+                ${idx === items.length - 1 ? 'disabled' : ''}
+                class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed text-slate-700 text-xs font-extrabold cursor-pointer transition"
+                title="아래로 한 칸"
+              >▼</button>
+            </div>
+          </div>
+        `;
+      }
+
       return `
         <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
           <span class="text-xs sm:text-sm font-extrabold text-slate-800 break-keep leading-snug flex-1 min-w-0">${esc(it.name)}</span>
@@ -439,6 +507,21 @@
       `;
     }).join('');
 
+    const reorderGuideHtml = isReorder
+      ? (moveSourceItem
+          ? `
+            <div class="rounded-xl bg-red-50 border border-[#B30E2A]/30 px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+              <p class="text-xs font-extrabold text-[#B30E2A]">📌 [${esc(moveSourceItem.name)}] 이동할 위치의 <span class="underline">여기로</span> 버튼을 누르세요.</p>
+              <button type="button" data-hd-cancel-pick="1" class="px-2.5 py-1 rounded-lg bg-white border border-red-200 text-red-600 text-[11px] font-extrabold cursor-pointer">선택 취소</button>
+            </div>
+          `
+          : `
+            <div class="rounded-xl bg-amber-50/80 border border-amber-200 px-3.5 py-2.5 text-[11.5px] font-bold text-amber-900 leading-relaxed">
+              💡 <strong>PC:</strong> 품목을 마우스로 끌어다 놓기 · <strong>모바일/PC 공통:</strong> <span class="px-1.5 py-0.5 rounded bg-white border border-amber-300 text-slate-800">이동</span> 누른 뒤 원하는 위치의 <span class="px-1.5 py-0.5 rounded bg-amber-500 text-white">여기로</span> 터치 · 미세 조정은 <strong>▲▼</strong>
+            </div>
+          `)
+      : '';
+
     return `
       <!-- 상단 상태/저장 바 -->
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
@@ -447,13 +530,22 @@
           ${invState.handonDirty ? '<p class="text-[11px] font-extrabold text-[#B30E2A] mt-0.5">● 변경된 내용이 있습니다. 저장 버튼을 눌러주세요.</p>' : ''}
         </div>
         ${editable ? `
-          <button
-            type="button"
-            data-inv-save="handon"
-            class="px-4 py-2 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-sm cursor-pointer transition whitespace-nowrap"
-          >
-            한돈 재고 저장
-          </button>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              data-hd-toggle-reorder="1"
+              class="px-3.5 py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${isReorder ? 'bg-slate-900 text-white border-slate-900 shadow-sm' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'}"
+            >
+              ${isReorder ? '✓ 순서 편집 닫기' : '↕️ 순서 변경'}
+            </button>
+            <button
+              type="button"
+              data-inv-save="handon"
+              class="px-4 py-2 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-sm cursor-pointer transition whitespace-nowrap"
+            >
+              한돈 재고 저장
+            </button>
+          </div>
         ` : ''}
       </div>
 
@@ -461,14 +553,16 @@
       <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <h3 class="text-sm font-extrabold text-slate-900">한돈 냉동 품목 (${items.length}개)</h3>
-          <span class="text-[11px] font-semibold text-slate-400">실시간 동기화</span>
+          <span class="text-[11px] font-semibold text-slate-400">${isReorder ? '순서 편집 중' : '실시간 동기화'}</span>
         </div>
+
+        ${reorderGuideHtml}
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           ${cardsHtml || '<p class="col-span-full py-8 text-center text-xs font-bold text-slate-400">등록된 품목이 없습니다.</p>'}
         </div>
 
-        ${editable ? `
+        ${editable && !isReorder ? `
           <div class="pt-3 border-t border-slate-100 flex items-center gap-2">
             <input
               id="handonNewItemInput"
@@ -533,8 +627,78 @@
       const subBtn = e.target.closest('[data-inv-subtab]');
       if (subBtn) {
         invState.subTab = subBtn.dataset.invSubtab;
+        invState.handonReorderMode = false;
+        invState.handonMoveSourceId = null;
         render();
         return;
+      }
+
+      if (e.target.closest('[data-hd-toggle-reorder]')) {
+        if (!canEditFrozenInventory()) return;
+        invState.handonReorderMode = !invState.handonReorderMode;
+        invState.handonMoveSourceId = null;
+        invState.dragSourceId = null;
+        render();
+        return;
+      }
+
+      if (e.target.closest('[data-hd-cancel-pick]')) {
+        invState.handonMoveSourceId = null;
+        render();
+        return;
+      }
+
+      const pickMoveBtn = e.target.closest('[data-hd-pick-move]');
+      if (pickMoveBtn) {
+        const id = pickMoveBtn.dataset.hdPickMove;
+        invState.handonMoveSourceId = invState.handonMoveSourceId === id ? null : id;
+        render();
+        return;
+      }
+
+      const placeHereBtn = e.target.closest('[data-hd-place-here]');
+      if (placeHereBtn && invState.handonMoveSourceId) {
+        const targetId = placeHereBtn.dataset.hdPlaceHere;
+        const targetIdx = invState.handon.items.findIndex(function (x) { return x.id === targetId; });
+        if (targetIdx !== -1) {
+          const moved = moveHandonItemToIndex(invState.handonMoveSourceId, targetIdx);
+          invState.handonMoveSourceId = null;
+          render();
+          const b = getBridge();
+          if (moved && b) b.showToast('품목 위치가 변경되었습니다. 완료 후 [한돈 재고 저장]을 눌러주세요.');
+        }
+        return;
+      }
+
+      const stepBtn = e.target.closest('[data-hd-step]');
+      if (stepBtn && !stepBtn.disabled) {
+        const id = stepBtn.dataset.hdId;
+        const delta = Number(stepBtn.dataset.hdStep || 0);
+        const curIdx = invState.handon.items.findIndex(function (x) { return x.id === id; });
+        if (curIdx !== -1 && delta !== 0) {
+          moveHandonItemToIndex(id, curIdx + delta);
+          render();
+        }
+        return;
+      }
+
+      // 순서 편집 모드에서 '이동할 품목' 선택 후 카드 본체를 눌러도 즉시 이동
+      if (invState.handonReorderMode && invState.handonMoveSourceId) {
+        const rowEl = e.target.closest('[data-hd-row]');
+        if (rowEl && !e.target.closest('button')) {
+          const targetId = rowEl.dataset.hdRow;
+          if (targetId && targetId !== invState.handonMoveSourceId) {
+            const targetIdx = invState.handon.items.findIndex(function (x) { return x.id === targetId; });
+            if (targetIdx !== -1) {
+              const moved = moveHandonItemToIndex(invState.handonMoveSourceId, targetIdx);
+              invState.handonMoveSourceId = null;
+              render();
+              const b = getBridge();
+              if (moved && b) b.showToast('품목 위치가 변경되었습니다. 완료 후 [한돈 재고 저장]을 눌러주세요.');
+            }
+          }
+          return;
+        }
       }
 
       const saveBtn = e.target.closest('[data-inv-save]');
@@ -640,6 +804,59 @@
         const addBtn = container.querySelector('[data-hd-add]');
         if (addBtn) addBtn.click();
       }
+    });
+
+    // PC 드래그 앤 드롭 순서 변경
+    container.addEventListener('dragstart', function (e) {
+      if (!invState.handonReorderMode) return;
+      const row = e.target.closest('[data-hd-row]');
+      if (!row) return;
+      invState.dragSourceId = row.dataset.hdRow;
+      row.classList.add('opacity-45');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', invState.dragSourceId);
+      }
+    });
+
+    container.addEventListener('dragover', function (e) {
+      if (!invState.handonReorderMode || !invState.dragSourceId) return;
+      const row = e.target.closest('[data-hd-row]');
+      if (!row) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      container.querySelectorAll('[data-hd-row]').forEach(function (el) {
+        el.classList.remove('ring-2', 'ring-[#B30E2A]');
+      });
+      if (row.dataset.hdRow !== invState.dragSourceId) {
+        row.classList.add('ring-2', 'ring-[#B30E2A]');
+      }
+    });
+
+    container.addEventListener('drop', function (e) {
+      if (!invState.handonReorderMode || !invState.dragSourceId) return;
+      const row = e.target.closest('[data-hd-row]');
+      if (!row) return;
+      e.preventDefault();
+      const targetId = row.dataset.hdRow;
+      const sourceId = invState.dragSourceId;
+      invState.dragSourceId = null;
+      if (sourceId && targetId && sourceId !== targetId) {
+        const targetIdx = invState.handon.items.findIndex(function (x) { return x.id === targetId; });
+        if (targetIdx !== -1) {
+          const moved = moveHandonItemToIndex(sourceId, targetIdx);
+          render();
+          const b = getBridge();
+          if (moved && b) b.showToast('순서가 변경되었습니다. 완료 후 [한돈 재고 저장]을 눌러주세요.');
+        }
+      }
+    });
+
+    container.addEventListener('dragend', function () {
+      invState.dragSourceId = null;
+      container.querySelectorAll('[data-hd-row]').forEach(function (el) {
+        el.classList.remove('opacity-45', 'ring-2', 'ring-[#B30E2A]');
+      });
     });
   }
 
