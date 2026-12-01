@@ -1256,7 +1256,7 @@
       <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
         <div>
           <h3 class="text-base font-extrabold text-slate-900">📋 민속마감 인수인계</h3>
-          <p class="text-[11px] font-semibold text-slate-500 mt-0.5">다음날 새벽 출고 품목 및 현장 인수인계 사항을 기록·공유합니다.</p>
+          <p class="text-[11px] font-semibold text-slate-500 mt-0.5">다음날 새벽 출고 품목 및 현장 인수인계 사항을 기록·공유합니다. (2달 후 자동 삭제)</p>
         </div>
         <button id="closeMinsokClosingBtn" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer">✕</button>
       </div>
@@ -1742,8 +1742,11 @@
             if (!data || !data.id) return;
             data.targetPart = data.targetPart ? normalizePartName(data.targetPart) : '전체';
             const dKey = data.dateKey || getDateKey(new Date(data.createdAt || Date.now()));
+            const isHandled = !!data.handledBy;
+            const handledKeyValid = data.handledDateKey && validDates.has(data.handledDateKey);
 
-            if (!validDates.has(dKey)) {
+            // 업무수행이 미완료된 알림은 자동 이월을 위해 7일이 지나도 삭제하지 않음
+            if (!validDates.has(dKey) && isHandled && !handledKeyValid) {
               expiredDocIds.push(doc.id);
               return;
             }
@@ -1865,7 +1868,7 @@
           console.error('fieldPosts onSnapshot 오류:', err);
         });
 
-        // 6-1. [사무실&현장] 배송대기 고정 목록 실시간 동기화 (배송완료 후 15일 뒤 자동 삭제)
+        // 6-1. [사무실&현장] 배송대기 고정 목록 실시간 동기화 (배차완료 후 15일 뒤 자동 삭제)
         const DELIVERY_EXPIRE_MS = 15 * 24 * 60 * 60 * 1000;
         db.collection(COLLECTIONS.pendingDeliveries).onSnapshot(function (snapshot) {
           const list = [];
@@ -1892,13 +1895,27 @@
           console.error('pendingDeliveries onSnapshot 오류:', err);
         });
 
-        // 6-2. [배송스케쥴] 민속마감 인수인계 실시간 동기화
+        // 6-2. [배송스케쥴] 민속마감 인수인계 실시간 동기화 (2달(60일) 지난 데이터 자동 삭제)
         db.collection(COLLECTIONS.minsokClosing).onSnapshot(function (snapshot) {
           const map = {};
+          const cutoffDate = new Date();
+          cutoffDate.setDate(cutoffDate.getDate() - 60);
+          const closingCutoffKey = getDateKey(cutoffDate);
+          const expiredClosingIds = [];
           snapshot.forEach(function (doc) {
             const d = doc.data();
+            const key = (d && d.dateKey) || doc.id || '';
+            if (/^\d{4}-\d{2}-\d{2}$/.test(key) && key < closingCutoffKey) {
+              expiredClosingIds.push(doc.id);
+              return;
+            }
             if (d && d.dateKey) map[d.dateKey] = d;
           });
+          if (expiredClosingIds.length > 0) {
+            expiredClosingIds.forEach(function (docId) {
+              db.collection(COLLECTIONS.minsokClosing).doc(docId).delete().catch(function () {});
+            });
+          }
           state.minsokClosingByDate = map;
           const modal = document.getElementById('minsokClosingModal');
           if (modal && !modal.classList.contains('hidden')) {
@@ -2006,17 +2023,73 @@
         const validSet = new Set(getRecent7DateKeys());
         Object.keys(state.noticesByDate).forEach(function (k) {
           if (!validSet.has(k)) {
-            const expiredList = state.noticesByDate[k] || [];
-            if (db) {
-              expiredList.forEach(function (item) {
-                if (item && item.id) {
+            const list = state.noticesByDate[k] || [];
+            const keepList = [];
+            list.forEach(function (item) {
+              const isHandled = !!(item && item.handledBy);
+              const handledKeyValid = item && item.handledDateKey && validSet.has(item.handledDateKey);
+              if (isHandled && !handledKeyValid) {
+                if (db && item && item.id) {
                   db.collection(COLLECTIONS.broadcasts).doc(item.id).delete().catch(function () {});
                 }
-              });
+              } else {
+                keepList.push(item);
+              }
+            });
+            if (keepList.length > 0) {
+              state.noticesByDate[k] = keepList;
+            } else {
+              delete state.noticesByDate[k];
             }
-            delete state.noticesByDate[k];
           }
         });
+      }
+
+      function findNoticeById(noticeId) {
+        if (!noticeId) return null;
+        const dates = Object.keys(state.noticesByDate || {});
+        for (let i = 0; i < dates.length; i++) {
+          const list = state.noticesByDate[dates[i]] || [];
+          const found = list.find(function (n) { return n.id === noticeId; });
+          if (found) return found;
+        }
+        return null;
+      }
+
+      function getNoticesForDateView(viewDateKey, todayKey) {
+        const curToday = todayKey || getDateKey();
+        const baseList = (state.noticesByDate[viewDateKey] || []).slice();
+        if (viewDateKey !== curToday) return baseList;
+
+        // 오늘 화면에서는 이전 날짜 중 업무수행 미완료 알림(또는 오늘 이월 완료 처리된 알림)을 자동 이월하여 함께 표시
+        const seenIds = new Set(baseList.map(function (n) { return n.id; }));
+        Object.keys(state.noticesByDate || {}).forEach(function (dKey) {
+          if (dKey >= curToday) return;
+          (state.noticesByDate[dKey] || []).forEach(function (n) {
+            if (!n || !n.id || seenIds.has(n.id)) return;
+            if (!n.handledBy || n.handledDateKey === curToday) {
+              seenIds.add(n.id);
+              baseList.push(n);
+            }
+          });
+        });
+        return baseList;
+      }
+
+      function canUserPerformNoticeTask(user, notice) {
+        if (!user || !notice) return false;
+        const targetPart = normalizePartName(notice.targetPart) || '전체';
+        return targetPart === '전체' || normalizePartName(user.part) === targetPart || user.isAdmin === true;
+      }
+
+      function isNoticePendingForUser(user, notice) {
+        if (!user || !notice) return false;
+        const confirmed = Array.isArray(notice.confirmedBy) ? notice.confirmedBy : [];
+        const needsConfirm = isUserRequiredToConfirm(user, notice);
+        if (needsConfirm && !confirmed.includes(user.name)) return true;
+        // 확인했습니다를 눌렀더라도 업무수행이 미완료이면 상단 고정 및 미확인 분류에 계속 표시
+        if (!notice.handledBy && (needsConfirm || canUserPerformNoticeTask(user, notice))) return true;
+        return false;
       }
 
       // =========================================================
@@ -3040,7 +3113,7 @@
               const actionHtml = item.done
                 ? `
                   <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold flex-wrap">
-                    <span>✅ 배송완료</span>
+                    <span>✅ 배차완료</span>
                     <span class="font-extrabold text-emerald-900">${escapeHtml(item.doneBy || '')}</span>
                     ${renderPartBadgeHtml(donePart)}
                     <span class="text-emerald-600/80 font-medium">${escapeHtml(item.doneAtText || '')}</span>
@@ -3053,7 +3126,7 @@
                       data-complete-delivery="${escapeHtml(item.id)}"
                       class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-[11px] font-extrabold shadow-xs cursor-pointer transition"
                     >
-                      배송완료
+                      배차완료
                     </button>
                   </div>
                 `;
@@ -3136,7 +3209,7 @@
         const historyBar = document.getElementById('dateHistoryBar');
         historyBar.innerHTML = recentKeys.map(function (dKey) {
           const d = parseDateKey(dKey);
-          const count = (state.noticesByDate[dKey] || []).length;
+          const count = getNoticesForDateView(dKey, todayKey).length;
           const isSelected = dKey === state.selectedNoticeDate;
           const mdLabel = `${d.getMonth() + 1}/${d.getDate()}(${WEEKDAYS_KO[d.getDay()]})`;
           const label = dKey === todayKey ? `오늘 ${d.getMonth() + 1}/${d.getDate()}` : mdLabel;
@@ -3154,12 +3227,16 @@
           `;
         }).join('');
 
-        // 2. 오늘 기준 미확인 개수 계산 (배지 + 상단 고정 배너)
-        const todayNotices = (state.noticesByDate[todayKey] || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        // 2. 오늘 기준 미확인/업무미완료 개수 계산 (이월 포함 · 배지 + 상단 고정 배너)
+        const todayNotices = getNoticesForDateView(todayKey, todayKey);
         const unreadToday = todayNotices.filter(function (n) {
-          if (!isUserRequiredToConfirm(user, n)) return false;
-          const confirmed = Array.isArray(n.confirmedBy) ? n.confirmedBy : [];
-          return !confirmed.includes(user.name);
+          return isNoticePendingForUser(user, n);
+        });
+        unreadToday.sort(function (a, b) {
+          const aUnconf = isUserRequiredToConfirm(user, a) && !(Array.isArray(a.confirmedBy) && a.confirmedBy.includes(user.name)) ? 0 : 1;
+          const bUnconf = isUserRequiredToConfirm(user, b) && !(Array.isArray(b.confirmedBy) && b.confirmedBy.includes(user.name)) ? 0 : 1;
+          if (aUnconf !== bUnconf) return aUnconf - bUnconf;
+          return (b.createdAt || 0) - (a.createdAt || 0);
         });
 
         const unreadBadge = document.getElementById('fieldTabUnreadBadge');
@@ -3172,13 +3249,37 @@
         updateAppBadge(unreadToday.length);
 
         const stickyBanner = document.getElementById('unreadStickyBanner');
+        const bannerActionBtn = document.getElementById('unreadBannerConfirmBtn');
         if (unreadToday.length > 0 && isViewingToday) {
           const firstUnread = unreadToday[0];
+          const firstConfirmed = Array.isArray(firstUnread.confirmedBy) && firstUnread.confirmedBy.includes(user.name);
+          const firstNeedsConfirm = isUserRequiredToConfirm(user, firstUnread) && !firstConfirmed;
+          const firstCanPerform = canUserPerformNoticeTask(user, firstUnread);
+
           stickyBanner.classList.remove('hidden');
           stickyBanner.dataset.noticeId = firstUnread.id;
-          document.getElementById('unreadBannerCount').textContent = `미확인 ${unreadToday.length}건`;
+          document.getElementById('unreadBannerCount').textContent = firstNeedsConfirm
+            ? `미확인 ${unreadToday.length}건`
+            : `업무 미완료 ${unreadToday.length}건`;
           document.getElementById('unreadBannerSender').textContent = firstUnread.authorName;
           document.getElementById('unreadBannerText').textContent = firstUnread.content;
+
+          if (bannerActionBtn) {
+            if (firstNeedsConfirm) {
+              bannerActionBtn.classList.remove('hidden');
+              bannerActionBtn.dataset.action = 'confirm';
+              bannerActionBtn.textContent = '확인했습니다';
+              bannerActionBtn.className = 'px-3 py-2 rounded-xl bg-white text-[#B30E2A] hover:bg-red-50 text-xs font-extrabold shadow-sm shrink-0 whitespace-nowrap cursor-pointer transition';
+            } else if (!firstUnread.handledBy && firstCanPerform) {
+              bannerActionBtn.classList.remove('hidden');
+              bannerActionBtn.dataset.action = 'handle';
+              bannerActionBtn.textContent = '업무 수행';
+              bannerActionBtn.className = 'px-3 py-2 rounded-xl bg-amber-400 text-slate-900 hover:bg-amber-300 text-xs font-extrabold shadow-sm shrink-0 whitespace-nowrap cursor-pointer transition';
+            } else {
+              bannerActionBtn.classList.add('hidden');
+              bannerActionBtn.dataset.action = '';
+            }
+          }
         } else {
           stickyBanner.classList.add('hidden');
         }
@@ -3235,11 +3336,10 @@
           ? `[${scopeDesc}] 전체 파트에게 전파됩니다.`
           : `[${scopeDesc}] [${state.composeTargetPart}] 파트 대상으로 전파됩니다.`;
 
-        // 5. 필터링 및 정렬 (미확인 상단 고정 최신순 -> 확인 완료 하단 최신순)
-        const allForDate = (state.noticesByDate[state.selectedNoticeDate] || []).slice();
+        // 5. 필터링 및 정렬 (미확인/업무미완료 상단 고정 최신순 -> 확인+업무완료 하단 최신순)
+        const allForDate = getNoticesForDateView(state.selectedNoticeDate, todayKey);
         const filtered = allForDate.filter(function (n) {
-          const confirmed = Array.isArray(n.confirmedBy) ? n.confirmedBy : [];
-          if (state.noticeFilter === 'unread') return isUserRequiredToConfirm(user, n) && !confirmed.includes(user.name);
+          if (state.noticeFilter === 'unread') return isNoticePendingForUser(user, n);
           if (state.noticeFilter === 'urgent') return !!n.isUrgent;
           if (PARTS.includes(state.noticeFilter)) {
             return normalizePartName(n.targetPart) === state.noticeFilter;
@@ -3247,10 +3347,18 @@
           return true;
         });
 
+        function getNoticeSortRank(n) {
+          const confirmed = Array.isArray(n.confirmedBy) ? n.confirmedBy : [];
+          const needsConfirm = isUserRequiredToConfirm(user, n);
+          if (needsConfirm && !confirmed.includes(user.name)) return 0; // 미확인 최상단 고정
+          if (!n.handledBy) return 1; // 확인했더라도 업무수행 미완료 시 상단 고정
+          return 2; // 확인 + 업무수행 완료 하단 정렬
+        }
+
         filtered.sort(function (a, b) {
-          const aConfirmed = Array.isArray(a.confirmedBy) && a.confirmedBy.includes(user.name) ? 1 : 0;
-          const bConfirmed = Array.isArray(b.confirmedBy) && b.confirmedBy.includes(user.name) ? 1 : 0;
-          if (aConfirmed !== bConfirmed) return aConfirmed - bConfirmed;
+          const aRank = getNoticeSortRank(a);
+          const bRank = getNoticeSortRank(b);
+          if (aRank !== bRank) return aRank - bRank;
           return (b.createdAt || 0) - (a.createdAt || 0);
         });
 
@@ -3402,6 +3510,14 @@
             `
             : '';
 
+          const isCarryover = isViewingToday && item.dateKey && item.dateKey < todayKey;
+          const carryoverBadgeHtml = isCarryover
+            ? (function () {
+                const od = parseDateKey(item.dateKey);
+                return `<span class="px-1.5 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-800 text-[10px] font-extrabold">📌 ${od.getMonth() + 1}/${od.getDate()} 이월</span>`;
+              })()
+            : '';
+
           return `
             <article
               data-notice-card-id="${escapeHtml(item.id)}"
@@ -3421,6 +3537,7 @@
                     ${isMeAuthor ? '<span class="px-1.5 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-extrabold">나</span>' : ''}
                     ${renderPartBadgeHtml(authorPart)}
                     ${targetPart !== '전체' ? `<span class="px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-extrabold">대상: ${escapeHtml(targetPart)}</span>` : ''}
+                    ${carryoverBadgeHtml}
                     <span class="text-[11px] font-semibold text-slate-500">${formatShortTime(item.createdAt)}</span>
                   </div>
                 </div>
@@ -4093,8 +4210,7 @@
       function confirmNoticeByCurrentUser(noticeId) {
         const user = getCurrentUser();
         if (!user || !db) return;
-        const list = state.noticesByDate[state.selectedNoticeDate] || [];
-        const target = list.find((n) => n.id === noticeId);
+        const target = findNoticeById(noticeId);
         if (!target) return;
 
         if (!isUserRequiredToConfirm(user, target)) {
@@ -4117,8 +4233,7 @@
       function handleNoticeByCurrentUser(noticeId) {
         const user = getCurrentUser();
         if (!user || !db) return;
-        const list = state.noticesByDate[state.selectedNoticeDate] || [];
-        const target = list.find((n) => n.id === noticeId);
+        const target = findNoticeById(noticeId);
         if (!target) return;
 
         if (target.handledBy) {
@@ -4131,16 +4246,26 @@
           return;
         }
 
-        const docRef = db.collection(COLLECTIONS.broadcasts).doc(noticeId);
-        docRef.update({
-          handledBy: user.name,
-          confirmedBy: firebase.firestore.FieldValue.arrayUnion(user.name)
-        }).then(function () {
-          closeOsNotification(noticeId);
-          showToast(`업무 수행 등록 완료: ${user.name}`);
-        }).catch(function (err) {
-          console.error('업무 수행 처리 오류:', err);
-          showToast('업무 수행 처리 중 오류가 발생했습니다.');
+        openConfirmModal({
+          title: '업무 수행 완료',
+          message: '완료 처리하시겠습니까?',
+          okText: '확인',
+          cancelText: '취소',
+          onConfirm: function () {
+            const docRef = db.collection(COLLECTIONS.broadcasts).doc(noticeId);
+            docRef.update({
+              handledBy: user.name,
+              handledAt: Date.now(),
+              handledDateKey: getDateKey(),
+              confirmedBy: firebase.firestore.FieldValue.arrayUnion(user.name)
+            }).then(function () {
+              closeOsNotification(noticeId);
+              showToast(`업무 수행 등록 완료: ${user.name}`);
+            }).catch(function (err) {
+              console.error('업무 수행 처리 오류:', err);
+              showToast('업무 수행 처리 중 오류가 발생했습니다.');
+            });
+          }
         });
       }
 
@@ -5126,7 +5251,7 @@
             return;
           }
 
-          // [배송대기] 배송완료 버튼 클릭
+          // [배송대기] 배차완료 버튼 클릭
           const completeDeliveryBtn = e.target.closest('[data-complete-delivery]');
           if (completeDeliveryBtn) {
             if (!db) return;
@@ -5142,9 +5267,9 @@
                 doneAt: nowTs,
                 doneAtText: formatMonthDayTime(nowTs)
               }).then(function () {
-                showToast(`배송완료 처리되었습니다. (${user.name})`);
+                showToast(`배차완료 처리되었습니다. (${user.name})`);
               }).catch(function (err) {
-                console.error('배송완료 처리 오류:', err);
+                console.error('배차완료 처리 오류:', err);
                 showToast('처리 중 오류가 발생했습니다.');
               });
             }
@@ -5207,7 +5332,10 @@
 
         document.getElementById('unreadBannerConfirmBtn').addEventListener('click', function () {
           const banner = document.getElementById('unreadStickyBanner');
-          if (banner && banner.dataset.noticeId) {
+          if (!banner || !banner.dataset.noticeId) return;
+          if (this.dataset.action === 'handle') {
+            handleNoticeByCurrentUser(banner.dataset.noticeId);
+          } else {
             confirmNoticeByCurrentUser(banner.dataset.noticeId);
           }
         });
@@ -5295,8 +5423,7 @@
           if (remindBtn) {
             const id = remindBtn.dataset.remindNotice;
             const user = getCurrentUser();
-            const list = state.noticesByDate[state.selectedNoticeDate] || [];
-            const target = list.find((n) => n.id === id);
+            const target = findNoticeById(id);
             if (target && db) {
               const remindTs = Date.now();
               knownRemindMap[id] = remindTs;
@@ -5325,8 +5452,7 @@
             const id = delNoticeBtn.dataset.deleteNotice;
             const user = getCurrentUser();
             if (!user) return;
-            const list = state.noticesByDate[state.selectedNoticeDate] || [];
-            const target = list.find((n) => n.id === id);
+            const target = findNoticeById(id);
             if (!target) return;
             if (target.authorName !== user.name && user.isAdmin !== true) {
               showToast('본인이 작성한 알림 또는 관리자만 삭제할 수 있습니다.');

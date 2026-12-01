@@ -812,6 +812,7 @@
           <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${specialCount > 0 ? 'bg-red-100 text-[#B30E2A]' : 'bg-slate-100 text-slate-500'}">
             특이사항 ${specialCount}건
           </span>
+          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 2달(60일) 후 자동 삭제</span>
           ${!canAdmin ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자)</span>' : ''}
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
@@ -856,6 +857,7 @@
           <span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[11px] font-extrabold">총 ${formatNumberClean(grandTotal)}두</span>
           <span class="px-2 py-0.5 rounded-full bg-red-50 text-[#B30E2A] text-[11px] font-extrabold">친한우 ${formatNumberClean(chinTotal)}두</span>
           <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-extrabold">매입 ${formatNumberClean(purTotal)}두</span>
+          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 2달(60일) 후 자동 삭제</span>
           ${!canAdmin ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자)</span>' : ''}
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
@@ -1109,7 +1111,10 @@
 
     return `
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
-        <span class="text-xs font-extrabold text-slate-700">거래처 발주 ${hsState.orders.length}건</span>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs font-extrabold text-slate-700">거래처 발주 ${hsState.orders.length}건</span>
+          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 2달(60일) 후 자동 삭제</span>
+        </div>
         <button
           type="button"
           data-hs-copy-order="1"
@@ -1909,8 +1914,8 @@
     const db = b.getDb();
     if (!db) return;
 
-    // 1. 한우 스펙/소머리/발주: 30일 지난 문서 자동 삭제
-    const specCutoff = getCutoffDateKey(30);
+    // 1. 한우 당일 가공스펙/소머리 스펙/당일 생산분 발주: 2달(60일) 지난 문서 자동 삭제
+    const specCutoff = getCutoffDateKey(60);
     db.collection(COLLECTION).get().then(function (snapshot) {
       snapshot.forEach(function (doc) {
         const key = doc.id || (doc.data() && doc.data().dateKey) || '';
