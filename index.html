@@ -1632,6 +1632,7 @@
         expandedNoticeIds: new Set(),
 
         // 확인 모달 콜백 및 2중 잠금 텍스트
+        editingDeliveryId: null,
         adminModalTab: 'members', // 'members' | 'perms'
         confirmCallback: null,
         confirmRequiredText: null
@@ -3109,14 +3110,24 @@
               const doneUser = item.doneBy ? getUserByName(item.doneBy) : null;
               const donePart = doneUser ? doneUser.part : '';
               const canDelete = item.authorName === user.name || user.isAdmin === true;
+              const isEditingDelivery = state.editingDeliveryId === item.id;
 
               const actionHtml = item.done
                 ? `
-                  <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold flex-wrap">
-                    <span>✅ 배차완료</span>
-                    <span class="font-extrabold text-emerald-900">${escapeHtml(item.doneBy || '')}</span>
-                    ${renderPartBadgeHtml(donePart)}
-                    <span class="text-emerald-600/80 font-medium">${escapeHtml(item.doneAtText || '')}</span>
+                  <div class="mt-2 flex items-center gap-1.5 flex-wrap">
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold flex-wrap">
+                      <span>✅ 배차완료</span>
+                      <span class="font-extrabold text-emerald-900">${escapeHtml(item.doneBy || '')}</span>
+                      ${renderPartBadgeHtml(donePart)}
+                      <span class="text-emerald-600/80 font-medium">${escapeHtml(item.doneAtText || '')}</span>
+                    </div>
+                    <button
+                      type="button"
+                      data-undo-delivery="${escapeHtml(item.id)}"
+                      class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-extrabold cursor-pointer transition"
+                    >
+                      배차 취소
+                    </button>
                   </div>
                 `
                 : `
@@ -3131,24 +3142,58 @@
                   </div>
                 `;
 
+              const bodyHtml = isEditingDelivery
+                ? `
+                  <div class="mt-2 space-y-2">
+                    <textarea
+                      data-delivery-edit-input="${escapeHtml(item.id)}"
+                      rows="2"
+                      class="w-full px-3 py-2 rounded-xl border border-blue-400 bg-white focus:ring-2 focus:ring-blue-500/20 outline-none text-xs sm:text-[13px] font-semibold text-slate-800 resize-none"
+                    >${escapeHtml(item.content)}</textarea>
+                    <div class="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        data-cancel-delivery-edit="1"
+                        class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-extrabold cursor-pointer transition"
+                      >취소</button>
+                      <button
+                        type="button"
+                        data-save-delivery="${escapeHtml(item.id)}"
+                        class="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-extrabold shadow-xs cursor-pointer transition"
+                      >수정 저장</button>
+                    </div>
+                  </div>
+                `
+                : `<p class="text-xs sm:text-[13px] font-semibold mt-1 whitespace-pre-wrap break-words leading-relaxed ${item.done ? 'line-through text-slate-400' : 'text-slate-800'}">${escapeHtml(item.content)}</p>`;
+
               return `
-                <div class="py-3 ${item.done ? 'opacity-65' : ''}">
+                <div class="py-3 ${item.done && !isEditingDelivery ? 'opacity-80' : ''}">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-1.5 flex-wrap min-w-0">
                       <span class="text-xs font-extrabold text-slate-900">작성: ${escapeHtml(item.authorName || '')}</span>
                       ${renderPartBadgeHtml(authorPart)}
                       <span class="text-[11px] font-medium text-slate-400">${formatMonthDayTime(item.createdAt)}</span>
+                      ${item.updatedBy ? `<span class="text-[10px] font-semibold text-blue-600">(수정: ${escapeHtml(item.updatedBy)})</span>` : ''}
                     </div>
-                    ${canDelete ? `
-                      <button
-                        type="button"
-                        data-delete-delivery="${escapeHtml(item.id)}"
-                        class="px-2 py-0.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600 text-[10.5px] font-extrabold cursor-pointer shrink-0 transition"
-                      >삭제</button>
-                    ` : ''}
+                    <div class="flex items-center gap-1 shrink-0">
+                      ${!isEditingDelivery ? `
+                        <button
+                          type="button"
+                          data-edit-delivery="${escapeHtml(item.id)}"
+                          class="px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10.5px] font-extrabold cursor-pointer transition"
+                        >수정</button>
+                      ` : ''}
+                      ${canDelete ? `
+                        <button
+                          type="button"
+                          data-delete-delivery="${escapeHtml(item.id)}"
+                          class="px-2 py-0.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600 text-[10.5px] font-extrabold cursor-pointer transition"
+                        >삭제</button>
+                      ` : ''}
+                    </div>
                   </div>
-                  <p class="text-xs sm:text-[13px] font-semibold mt-1 whitespace-pre-wrap break-words leading-relaxed ${item.done ? 'line-through text-slate-400' : 'text-slate-800'}">${escapeHtml(item.content)}</p>
-                  ${actionHtml}
+                  ${bodyHtml}
+                  ${isEditingDelivery ? '' : actionHtml}
                 </div>
               `;
             }).join('');
@@ -5251,7 +5296,7 @@
             return;
           }
 
-          // [배송대기] 배차완료 버튼 클릭
+          // [배송대기] 배차완료 버튼 클릭 (실수 방지 확인 팝업)
           const completeDeliveryBtn = e.target.closest('[data-complete-delivery]');
           if (completeDeliveryBtn) {
             if (!db) return;
@@ -5260,19 +5305,113 @@
             if (!user) return;
             const target = (state.pendingDeliveries || []).find(function (d) { return d.id === id; });
             if (target && !target.done) {
-              const nowTs = Date.now();
-              db.collection(COLLECTIONS.pendingDeliveries).doc(id).update({
-                done: true,
-                doneBy: user.name,
-                doneAt: nowTs,
-                doneAtText: formatMonthDayTime(nowTs)
-              }).then(function () {
-                showToast(`배차완료 처리되었습니다. (${user.name})`);
-              }).catch(function (err) {
-                console.error('배차완료 처리 오류:', err);
-                showToast('처리 중 오류가 발생했습니다.');
+              openConfirmModal({
+                title: '배차완료 처리',
+                message: '배차완료 처리하시겠습니까?',
+                okText: '확인',
+                cancelText: '취소',
+                onConfirm: function () {
+                  const nowTs = Date.now();
+                  db.collection(COLLECTIONS.pendingDeliveries).doc(id).update({
+                    done: true,
+                    doneBy: user.name,
+                    doneAt: nowTs,
+                    doneAtText: formatMonthDayTime(nowTs)
+                  }).then(function () {
+                    showToast(`배차완료 처리되었습니다. (${user.name})`);
+                  }).catch(function (err) {
+                    console.error('배차완료 처리 오류:', err);
+                    showToast('처리 중 오류가 발생했습니다.');
+                  });
+                }
               });
             }
+            return;
+          }
+
+          // [배송대기] 배차 취소 (배송대기 상태로 되돌리기)
+          const undoDeliveryBtn = e.target.closest('[data-undo-delivery]');
+          if (undoDeliveryBtn) {
+            if (!db) return;
+            const id = undoDeliveryBtn.dataset.undoDelivery;
+            const user = getCurrentUser();
+            if (!user) return;
+            const target = (state.pendingDeliveries || []).find(function (d) { return d.id === id; });
+            if (target && target.done) {
+              openConfirmModal({
+                title: '배차완료 취소',
+                message: '배차완료를 취소하고 배송대기로 되돌리시겠습니까?',
+                okText: '되돌리기',
+                cancelText: '취소',
+                onConfirm: function () {
+                  db.collection(COLLECTIONS.pendingDeliveries).doc(id).update({
+                    done: false,
+                    doneBy: null,
+                    doneAt: null,
+                    doneAtText: ''
+                  }).then(function () {
+                    showToast('배송대기 상태로 되돌렸습니다.');
+                  }).catch(function (err) {
+                    console.error('배차 취소 오류:', err);
+                    showToast('처리 중 오류가 발생했습니다.');
+                  });
+                }
+              });
+            }
+            return;
+          }
+
+          // [배송대기] 수정 버튼 클릭
+          const editDeliveryBtn = e.target.closest('[data-edit-delivery]');
+          if (editDeliveryBtn) {
+            const id = editDeliveryBtn.dataset.editDelivery;
+            const user = getCurrentUser();
+            if (!user) return;
+            state.editingDeliveryId = id;
+            renderOfficeFieldTab(user);
+            setTimeout(function () {
+              const ta = document.querySelector(`[data-delivery-edit-input="${id}"]`);
+              if (ta) {
+                ta.focus();
+                ta.setSelectionRange(ta.value.length, ta.value.length);
+              }
+            }, 30);
+            return;
+          }
+
+          // [배송대기] 수정 취소
+          if (e.target.closest('[data-cancel-delivery-edit]')) {
+            const user = getCurrentUser();
+            state.editingDeliveryId = null;
+            if (user) renderOfficeFieldTab(user);
+            return;
+          }
+
+          // [배송대기] 수정 저장
+          const saveDeliveryBtn = e.target.closest('[data-save-delivery]');
+          if (saveDeliveryBtn) {
+            if (!db) return;
+            const id = saveDeliveryBtn.dataset.saveDelivery;
+            const user = getCurrentUser();
+            if (!user) return;
+            const ta = document.querySelector(`[data-delivery-edit-input="${id}"]`);
+            const nextContent = ta ? ta.value.trim() : '';
+            if (!nextContent) {
+              showToast('배송대기 내용을 입력해 주세요.');
+              return;
+            }
+            db.collection(COLLECTIONS.pendingDeliveries).doc(id).update({
+              content: nextContent,
+              updatedBy: user.name,
+              updatedAt: Date.now()
+            }).then(function () {
+              state.editingDeliveryId = null;
+              renderOfficeFieldTab(user);
+              showToast('배송대기 내용이 수정되었습니다.');
+            }).catch(function (err) {
+              console.error('배송대기 수정 오류:', err);
+              showToast('수정 중 오류가 발생했습니다.');
+            });
             return;
           }
 
