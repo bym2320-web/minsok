@@ -3196,31 +3196,20 @@
           return isNoticePendingForUser(user, n);
         }).length;
 
-        // 2. 미배송 건수 (메모리 계산 -> 읽기 0건)
-        const pendingDeliveryCount = (state.pendingDeliveries || []).filter(function (d) {
-          return !d.done;
-        }).length;
-
-        // 3. 오늘 미완료 반품 건수 (returns.js에서 오늘 날짜 이미 구독 중 -> 읽기 0건)
+        // 2. 오늘 미완료 반품 건수 (returns.js에서 오늘 날짜 이미 구독 중 -> 읽기 0건)
         const allowReturns = getUserPermission(user, 'returns') !== 'none';
         let pendingReturnCount = 0;
         if (allowReturns && window.MinsokReturns && typeof window.MinsokReturns.getTodayPendingCount === 'function') {
           pendingReturnCount = window.MinsokReturns.getTodayPendingCount();
         }
 
-        // 4. 오늘 휴무 인원 수 (연차 또는 휴무 토글 기준, 메모리 계산 -> 읽기 0건)
-        const offNames = new Set();
-        (state.annualLeaves || []).forEach(function (lv) {
-          if (lv.userName && lv.startDate && lv.startDate <= todayKey && todayKey <= (lv.endDate || lv.startDate)) {
-            offNames.add(lv.userName);
-          }
-        });
-        (state.users || []).forEach(function (u) {
-          if (u && u.name && u.workStatus === 'off') offNames.add(u.name);
-        });
-        const todayOffCount = offNames.size;
+        // 3. 오늘 연차/휴무 인원 수 (연차 관리 모달과 100% 동일한 기준으로 집계 -> 읽기 0건)
+        const todayOffCount = (state.annualLeaves || []).filter(function (lv) {
+          const s = lv.startDate || '';
+          const e = lv.endDate || s;
+          return s && s <= todayKey && todayKey <= e;
+        }).length;
 
-        const allowSchedule = getUserPermission(user, 'schedule') !== 'none';
         const chips = [];
 
         chips.push(`
@@ -3234,20 +3223,6 @@
             <span class="px-1.5 py-0.2 rounded-full text-[10px] ${unreadNoticeCount > 0 ? 'bg-[#B30E2A] text-white' : 'bg-slate-100 text-slate-500'}">${unreadNoticeCount}</span>
           </button>
         `);
-
-        if (allowSchedule) {
-          chips.push(`
-            <button
-              type="button"
-              data-summary-jump="pendingDelivery"
-              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition border ${pendingDeliveryCount > 0 ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100'}"
-            >
-              <span>🚚</span>
-              <span>미배송</span>
-              <span class="px-1.5 py-0.2 rounded-full text-[10px] ${pendingDeliveryCount > 0 ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-500'}">${pendingDeliveryCount}</span>
-            </button>
-          `);
-        }
 
         if (allowReturns) {
           chips.push(`
