@@ -6,7 +6,7 @@
 
   const FIXED_CUTS = [
     '안심', '등심', '채끝', '양지', '설도', '앞다리', '사태',
-    '우둔', '목심', '스지/도가니', '차돌', '반골꼬리', '잡뼈', '갈비'
+    '우둔', '목심', '스지/도가니', '차돌', '반골꼬리', '잡뼈', '갈비', '기타스팩'
   ];
 
   const GRADES = ['1++(9)', '1++(8)', '1++(7)', '1+', '1등급', '2등급', '기타'];
@@ -712,7 +712,7 @@
   }
 
   // =========================================================
-  // 탭 2: [당일 가공 스펙] (14개 고정 부위)
+  // 탭 2: [당일 가공 스펙] (15개 고정 부위)
   // =========================================================
   function renderSpecTabHtml() {
     const canAdmin = isAdminUser();
@@ -808,7 +808,7 @@
     return `
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-xs font-extrabold text-slate-700">14개 고정 부위</span>
+          <span class="text-xs font-extrabold text-slate-700">${FIXED_CUTS.length}개 고정 부위</span>
           <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${specialCount > 0 ? 'bg-red-100 text-[#B30E2A]' : 'bg-slate-100 text-slate-500'}">
             특이사항 ${specialCount}건
           </span>
@@ -1418,13 +1418,13 @@
             hsState.orders,
             '모든 부위가 정상으로 초기화되었습니다.',
             '[한우 스펙] 전체 정상 초기화',
-            `${formatDateKo(hsState.selectedDate)} 14개 부위 전체 정상 초기화`
+            `${formatDateKo(hsState.selectedDate)} ${FIXED_CUTS.length}개 부위 전체 정상 초기화`
           );
         };
         if (b && typeof b.openConfirmModal === 'function') {
           b.openConfirmModal({
             title: '전체 정상 초기화',
-            message: `${formatDateKo(hsState.selectedDate)} 14개 부위 스펙을 모두 '정상'으로 초기화하시겠습니까?`,
+            message: `${formatDateKo(hsState.selectedDate)} ${FIXED_CUTS.length}개 부위 스펙을 모두 '정상'으로 초기화하시겠습니까?`,
             okText: '초기화',
             cancelText: '취소',
             onConfirm: doReset
