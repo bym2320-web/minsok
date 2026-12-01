@@ -2,6 +2,7 @@
   'use strict';
 
   const COLLECTION = 'hanwooReturns';
+  const PHOTO_COLLECTION = 'hanwooReturnPhotos';
   const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
   function getTodayKey() {
@@ -131,6 +132,12 @@
     searchResults: [],
     highlightItemId: null,
 
+    // 분리 저장된 반품 사진 로컬 캐시 { [id]: { photos, photoMeta, version } } & 로딩 상태
+    photoCache: {},
+    photoLoading: {},
+    openCommentIds: new Set(),
+    todayPendingCount: 0,
+
     unsubscribe: null,
     initialized: false,
     listenersBound: false
@@ -210,6 +217,93 @@
     return lines.join('\n');
   }
 
+  function getItemPhotoCount(it) {
+    if (!it) return 0;
+    if (Array.isArray(it.photos) && it.photos.length > 0) return it.photos.length;
+    if (typeof it.photoCount === 'number' && it.photoCount > 0) return it.photoCount;
+    return 0;
+  }
+
+  function getItemVersion(it) {
+    if (!it) return 0;
+    return Number(it.updatedAt || it.createdAt || 0);
+  }
+
+  function getItemLoadedPhotos(it) {
+    if (!it) return null;
+    if (Array.isArray(it.photos) && it.photos.length > 0) {
+      return { photos: it.photos, photoMeta: Array.isArray(it.photoMeta) ? it.photoMeta : [] };
+    }
+    const cached = retState.photoCache[it.id];
+    if (cached && Array.isArray(cached.photos)) {
+      return cached;
+    }
+    return null;
+  }
+
+  function loadItemPhotos(itemId, expectedVersion) {
+    const b = getBridge();
+    const db = b ? b.getDb() : null;
+    if (!db || !itemId) return Promise.reject(new Error('DB 연결 불가'));
+
+    const existing = retState.photoCache[itemId];
+    if (existing && Array.isArray(existing.photos)) {
+      return Promise.resolve(existing);
+    }
+
+    retState.photoLoading[itemId] = true;
+    render();
+
+    return db.collection(PHOTO_COLLECTION).doc(itemId).get()
+      .then(function (doc) {
+        const d = doc.exists ? (doc.data() || {}) : {};
+        const entry = {
+          photos: Array.isArray(d.photos) ? d.photos : [],
+          photoMeta: Array.isArray(d.photoMeta) ? d.photoMeta : [],
+          version: Number(expectedVersion || d.updatedAt || d.createdAt || 0)
+        };
+        retState.photoCache[itemId] = entry;
+        delete retState.photoLoading[itemId];
+        render();
+        return entry;
+      })
+      .catch(function (err) {
+        delete retState.photoLoading[itemId];
+        render();
+        throw err;
+      });
+  }
+
+  // 사진 분리 저장 (hanwooReturnPhotos 저장 실패 시 기존 본문 저장으로 자동 폴백 -> 사진 유실 0%)
+  function saveSeparatedPhotosWithFallback(db, id, dateKey, createdAt, versionTs, photos, photoMeta) {
+    if (!photos || photos.length === 0) {
+      delete retState.photoCache[id];
+      db.collection(PHOTO_COLLECTION).doc(id).delete().catch(function () {});
+      return Promise.resolve({ separated: false });
+    }
+
+    return db.collection(PHOTO_COLLECTION).doc(id).set({
+      id: id,
+      dateKey: dateKey,
+      createdAt: createdAt,
+      updatedAt: versionTs,
+      photos: photos,
+      photoMeta: photoMeta
+    })
+      .then(function () {
+        retState.photoCache[id] = {
+          photos: photos,
+          photoMeta: photoMeta,
+          version: Number(versionTs || createdAt || 0)
+        };
+        return { separated: true };
+      })
+      .catch(function (err) {
+        console.warn('hanwooReturnPhotos 분리 저장 폴백:', err);
+        return { separated: false };
+      });
+  }
+
   function subscribeDate(dateKey) {
     if (typeof retState.unsubscribe === 'function') {
       retState.unsubscribe();
@@ -235,6 +329,12 @@
             expiredIds.push(doc.id);
             return;
           }
+          // 다른 기기에서 수정된 항목이면 로컬 사진 캐시 무효화
+          const cached = retState.photoCache[d.id];
+          const docVer = getItemVersion(d);
+          if (cached && cached.version && docVer && cached.version !== docVer) {
+            delete retState.photoCache[d.id];
+          }
           if (d.kind === 'field') fld.push(d);
           else off.push(d);
         });
@@ -242,6 +342,8 @@
         if (expiredIds.length > 0) {
           expiredIds.forEach(function (docId) {
             db.collection(COLLECTION).doc(docId).delete().catch(function () {});
+            db.collection(PHOTO_COLLECTION).doc(docId).delete().catch(function () {});
+            delete retState.photoCache[docId];
           });
         }
 
@@ -261,6 +363,12 @@
 
         retState.officeItems = off;
         retState.fieldItems = fld;
+        if (dateKey === getTodayKey()) {
+          retState.todayPendingCount =
+            off.filter(function (x) { return !x.done; }).length +
+            fld.filter(function (x) { return !x.done; }).length;
+          if (b && typeof b.refreshSummaryBar === 'function') b.refreshSummaryBar();
+        }
         render();
         if (retState.highlightItemId) {
           const targetId = retState.highlightItemId;
@@ -282,6 +390,15 @@
       .then(function (snap) {
         snap.forEach(function (doc) {
           db.collection(COLLECTION).doc(doc.id).delete().catch(function () {});
+          db.collection(PHOTO_COLLECTION).doc(doc.id).delete().catch(function () {});
+        });
+      })
+      .catch(function () {});
+
+    db.collection(PHOTO_COLLECTION).where('createdAt', '<', cutoffTs).get()
+      .then(function (snap) {
+        snap.forEach(function (doc) {
+          db.collection(PHOTO_COLLECTION).doc(doc.id).delete().catch(function () {});
         });
       })
       .catch(function () {});
@@ -308,7 +425,8 @@
     render();
 
     const nowTs = Date.now();
-    db.collection(COLLECTION).get()
+    const cutoffTs = nowTs - THIRTY_DAYS_MS;
+    db.collection(COLLECTION).where('createdAt', '>=', cutoffTs).get()
       .then(function (snapshot) {
         const matched = [];
         snapshot.forEach(function (doc) {
@@ -434,18 +552,27 @@
 
     if (retState.editingOfficeId) {
       const editId = retState.editingOfficeId;
-      db.collection(COLLECTION).doc(editId).update({
-        channel: retState.channel || '카카오채널',
-        vendor: vendor,
-        product: product,
-        reason: (retState.reason || '').trim(),
-        pickupDate: (retState.pickupDate || '').trim(),
-        handling: (retState.handling || '').trim(),
-        photos: photos,
-        photoMeta: photoMeta,
-        updatedBy: user.name,
-        updatedAt: now
-      })
+      const existingOff = retState.officeItems.find(function (x) { return x.id === editId; });
+      const origCreatedAt = (existingOff && existingOff.createdAt) || now;
+      const origDateKey = (existingOff && existingOff.dateKey) || retState.selectedDate || getTodayKey();
+
+      saveSeparatedPhotosWithFallback(db, editId, origDateKey, origCreatedAt, now, photos, photoMeta)
+        .then(function (photoRes) {
+          return db.collection(COLLECTION).doc(editId).update({
+            channel: retState.channel || '카카오채널',
+            vendor: vendor,
+            product: product,
+            reason: (retState.reason || '').trim(),
+            pickupDate: (retState.pickupDate || '').trim(),
+            handling: (retState.handling || '').trim(),
+            photos: photoRes.separated ? [] : photos,
+            photoCount: photos.length,
+            photoMeta: photoMeta,
+            photosSeparated: !!photoRes.separated,
+            updatedBy: user.name,
+            updatedAt: now
+          });
+        })
         .then(function () {
           resetOfficeForm();
           render();
@@ -459,27 +586,33 @@
     }
 
     const id = 'retoff_' + now + '_' + Math.random().toString(36).slice(2, 6);
-    const payload = {
-      id: id,
-      kind: 'office',
-      dateKey: retState.selectedDate || getTodayKey(),
-      channel: retState.channel || '카카오채널',
-      vendor: vendor,
-      product: product,
-      reason: (retState.reason || '').trim(),
-      pickupDate: (retState.pickupDate || '').trim(),
-      handling: (retState.handling || '').trim(),
-      photos: photos,
-      photoMeta: photoMeta,
-      authorName: user.name,
-      createdAt: now,
-      done: false,
-      doneBy: null,
-      doneAt: null
-    };
+    const targetDateKey = retState.selectedDate || getTodayKey();
 
-    db.collection(COLLECTION).doc(id).set(payload)
-      .then(function () {
+    saveSeparatedPhotosWithFallback(db, id, targetDateKey, now, now, photos, photoMeta)
+      .then(function (photoRes) {
+        const payload = {
+          id: id,
+          kind: 'office',
+          dateKey: targetDateKey,
+          channel: retState.channel || '카카오채널',
+          vendor: vendor,
+          product: product,
+          reason: (retState.reason || '').trim(),
+          pickupDate: (retState.pickupDate || '').trim(),
+          handling: (retState.handling || '').trim(),
+          photos: photoRes.separated ? [] : photos,
+          photoCount: photos.length,
+          photoMeta: photoMeta,
+          photosSeparated: !!photoRes.separated,
+          authorName: user.name,
+          createdAt: now,
+          done: false,
+          doneBy: null,
+          doneAt: null
+        };
+        return db.collection(COLLECTION).doc(id).set(payload).then(function () { return payload; });
+      })
+      .then(function (payload) {
         resetOfficeForm();
         render();
         b.showToast('반품 접수 내역이 등록되었습니다.');
@@ -514,16 +647,25 @@
 
     if (retState.editingFieldId) {
       const editId = retState.editingFieldId;
-      db.collection(COLLECTION).doc(editId).update({
-        vendor: vendor,
-        weight: (retState.fieldWeight || '').trim(),
-        reason: (retState.fieldReason || '').trim(),
-        memo: (retState.fieldMemo || '').trim(),
-        photos: photos,
-        photoMeta: photoMeta,
-        updatedBy: user.name,
-        updatedAt: now
-      })
+      const existingFld = retState.fieldItems.find(function (x) { return x.id === editId; });
+      const origCreatedAt = (existingFld && existingFld.createdAt) || now;
+      const origDateKey = (existingFld && existingFld.dateKey) || retState.selectedDate || getTodayKey();
+
+      saveSeparatedPhotosWithFallback(db, editId, origDateKey, origCreatedAt, now, photos, photoMeta)
+        .then(function (photoRes) {
+          return db.collection(COLLECTION).doc(editId).update({
+            vendor: vendor,
+            weight: (retState.fieldWeight || '').trim(),
+            reason: (retState.fieldReason || '').trim(),
+            memo: (retState.fieldMemo || '').trim(),
+            photos: photoRes.separated ? [] : photos,
+            photoCount: photos.length,
+            photoMeta: photoMeta,
+            photosSeparated: !!photoRes.separated,
+            updatedBy: user.name,
+            updatedAt: now
+          });
+        })
         .then(function () {
           resetFieldForm();
           render();
@@ -537,26 +679,32 @@
     }
 
     const id = 'retfld_' + now + '_' + Math.random().toString(36).slice(2, 6);
-    const payload = {
-      id: id,
-      kind: 'field',
-      dateKey: retState.selectedDate || getTodayKey(),
-      vendor: vendor,
-      weight: (retState.fieldWeight || '').trim(),
-      reason: (retState.fieldReason || '').trim(),
-      memo: (retState.fieldMemo || '').trim(),
-      photos: photos,
-      photoMeta: photoMeta,
-      authorName: user.name,
-      createdAt: now,
-      officeComment: '',
-      done: false,
-      doneBy: null,
-      doneAt: null
-    };
+    const targetDateKey = retState.selectedDate || getTodayKey();
 
-    db.collection(COLLECTION).doc(id).set(payload)
-      .then(function () {
+    saveSeparatedPhotosWithFallback(db, id, targetDateKey, now, now, photos, photoMeta)
+      .then(function (photoRes) {
+        const payload = {
+          id: id,
+          kind: 'field',
+          dateKey: targetDateKey,
+          vendor: vendor,
+          weight: (retState.fieldWeight || '').trim(),
+          reason: (retState.fieldReason || '').trim(),
+          memo: (retState.fieldMemo || '').trim(),
+          photos: photoRes.separated ? [] : photos,
+          photoCount: photos.length,
+          photoMeta: photoMeta,
+          photosSeparated: !!photoRes.separated,
+          authorName: user.name,
+          createdAt: now,
+          officeComment: '',
+          done: false,
+          doneBy: null,
+          doneAt: null
+        };
+        return db.collection(COLLECTION).doc(id).set(payload).then(function () { return payload; });
+      })
+      .then(function (payload) {
         resetFieldForm();
         render();
         b.showToast('현장 반품 중량/사진이 등록되었습니다.');
@@ -567,6 +715,114 @@
       .catch(function (err) {
         console.error('현장 반품 저장 오류:', err);
         b.showToast('저장 중 오류가 발생했습니다.');
+      });
+  }
+
+  function renderItemPhotosBlock(it) {
+    if (!it) return '';
+    const loaded = getItemLoadedPhotos(it);
+    if (loaded && loaded.photos.length > 0) {
+      return renderPhotoThumbs(loaded.photos, null, loaded.photoMeta);
+    }
+    const count = getItemPhotoCount(it);
+    if (count <= 0) return '';
+    if (retState.photoLoading[it.id]) {
+      return `
+        <div class="pt-1">
+          <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 text-slate-500 text-xs font-extrabold">
+            ⏳ 첨부 사진 ${count}장 불러오는 중...
+          </span>
+        </div>
+      `;
+    }
+    return `
+      <div class="pt-1">
+        <button
+          type="button"
+          data-ret-load-photos="${esc(it.id)}"
+          data-ret-load-ver="${esc(String(getItemVersion(it)))}"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 border border-slate-200 text-slate-800 text-xs font-extrabold cursor-pointer transition"
+        >
+          <span>📷 첨부 사진 ${count}장 보기</span>
+        </button>
+      </div>
+    `;
+  }
+
+  function renderReturnComments(it) {
+    const b = getBridge();
+    if (!b || typeof b.renderCommentsHtml !== 'function' || !it) return '';
+    return b.renderCommentsHtml(it.comments, {
+      scope: 'return',
+      itemId: it.id,
+      isOpen: retState.openCommentIds.has(it.id)
+    });
+  }
+
+  function findReturnItemById(id) {
+    return (retState.officeItems || []).find(function (x) { return x.id === id; })
+      || (retState.fieldItems || []).find(function (x) { return x.id === id; })
+      || null;
+  }
+
+  function submitReturnComment(itemId) {
+    const b = getBridge();
+    const db = b ? b.getDb() : null;
+    const user = b ? b.getCurrentUser() : null;
+    if (!db || !user || !itemId) return;
+    const target = findReturnItemById(itemId);
+    if (!target) return;
+    const inp = document.querySelector(`[data-cmt-input="1"][data-cmt-scope="return"][data-cmt-id="${itemId}"]`);
+    const text = inp ? inp.value.trim() : '';
+    if (!text) {
+      b.showToast('댓글 내용을 입력해 주세요.');
+      return;
+    }
+    const cmt = {
+      id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      authorName: user.name,
+      text: text,
+      createdAt: Date.now()
+    };
+    if (inp) inp.value = '';
+    const fv = (typeof firebase !== 'undefined' && firebase.firestore && firebase.firestore.FieldValue)
+      ? firebase.firestore.FieldValue.arrayUnion(cmt)
+      : (Array.isArray(target.comments) ? target.comments.concat([cmt]) : [cmt]);
+
+    db.collection(COLLECTION).doc(itemId).update({ comments: fv })
+      .then(function () {
+        b.showToast('댓글이 등록되었습니다.');
+        if (typeof b.sendFcmPushToAuthor === 'function') {
+          const label = target.vendor ? ` · ${target.vendor}` : '';
+          b.sendFcmPushToAuthor(target.authorName, `[반품 댓글] ${user.name}${label}`, text, user.name);
+        }
+      })
+      .catch(function (err) {
+        console.error('반품 댓글 저장 오류:', err);
+        b.showToast('댓글 등록 중 오류가 발생했습니다.');
+      });
+  }
+
+  function deleteReturnComment(itemId, cid) {
+    const b = getBridge();
+    const db = b ? b.getDb() : null;
+    const user = b ? b.getCurrentUser() : null;
+    if (!db || !user || !itemId || !cid) return;
+    const target = findReturnItemById(itemId);
+    if (!target) return;
+    const list = Array.isArray(target.comments) ? target.comments : [];
+    const found = list.find(function (c) { return c.id === cid; });
+    if (!found) return;
+    if (found.authorName !== user.name && !isAdminUser()) {
+      b.showToast('본인이 작성한 댓글 또는 관리자만 삭제할 수 있습니다.');
+      return;
+    }
+    const next = list.filter(function (c) { return c.id !== cid; });
+    db.collection(COLLECTION).doc(itemId).update({ comments: next })
+      .then(function () { b.showToast('댓글이 삭제되었습니다.'); })
+      .catch(function (err) {
+        console.error('반품 댓글 삭제 오류:', err);
+        b.showToast('댓글 삭제 중 오류가 발생했습니다.');
       });
   }
 
@@ -692,7 +948,8 @@
                 ${it.handling ? `<p><span class="text-slate-500 font-bold">처리방법:</span> <span class="text-[#B30E2A] font-extrabold">${esc(it.handling)}</span></p>` : ''}
               </div>
 
-              ${renderPhotoThumbs(it.photos, null, it.photoMeta)}
+              ${renderItemPhotosBlock(it)}
+              ${renderReturnComments(it)}
             </article>
           `;
         }).join('');
@@ -779,7 +1036,7 @@
               ${it.reason ? `<p class="text-xs font-bold text-slate-800 bg-amber-50/70 rounded-xl px-3 py-2 border border-amber-200/70"><span class="text-amber-800 font-extrabold">사유:</span> ${esc(it.reason)}</p>` : ''}
               ${it.memo ? `<p class="text-xs font-bold text-slate-700 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">${esc(it.memo)}</p>` : ''}
 
-              ${renderPhotoThumbs(it.photos, null, it.photoMeta)}
+              ${renderItemPhotosBlock(it)}
 
               <!-- 사무실 처리 코멘트 & 처리완료 영역 -->
               <div class="pt-2.5 border-t border-slate-100 space-y-2">
@@ -845,6 +1102,7 @@
                   </div>
                 `}
               </div>
+              ${renderReturnComments(it)}
             </article>
           `;
         }).join('');
@@ -937,6 +1195,10 @@
                       const statusBadge = it.done
                         ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold shrink-0">✓ 처리완료${it.doneBy ? ' (' + esc(it.doneBy) + ')' : ''}</span>`
                         : '<span class="px-1.5 py-0.5 rounded-full bg-red-100 text-[#B30E2A] text-[10px] font-extrabold shrink-0">처리 대기</span>';
+                      const pCount = getItemPhotoCount(it);
+                      const photoBadge = pCount > 0
+                        ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-extrabold shrink-0">📷 ${pCount}장</span>`
+                        : '';
                       const summaryDetail = isFieldKind
                         ? [it.weight, it.reason, it.memo, it.officeComment ? '지시: ' + it.officeComment : ''].filter(Boolean).join(' · ')
                         : [it.product, it.reason, it.handling].filter(Boolean).join(' · ');
@@ -955,6 +1217,7 @@
                               ${kindBadge}
                               <span class="text-xs sm:text-sm font-extrabold text-slate-900">${esc(it.vendor || '')}</span>
                               ${statusBadge}
+                              ${photoBadge}
                             </div>
                             ${summaryDetail ? `<p class="text-[11px] font-semibold text-slate-500 truncate">${esc(summaryDetail)}</p>` : ''}
                           </div>
@@ -1042,6 +1305,45 @@
         return;
       }
 
+      const cmtToggle = e.target.closest('[data-cmt-toggle="1"][data-cmt-scope="return"]');
+      if (cmtToggle) {
+        const id = cmtToggle.dataset.cmtId;
+        if (retState.openCommentIds.has(id)) retState.openCommentIds.delete(id);
+        else retState.openCommentIds.add(id);
+        render();
+        if (retState.openCommentIds.has(id)) {
+          setTimeout(function () {
+            const inp = document.querySelector(`[data-cmt-input="1"][data-cmt-scope="return"][data-cmt-id="${id}"]`);
+            if (inp) inp.focus();
+          }, 30);
+        }
+        return;
+      }
+
+      const cmtSubmit = e.target.closest('[data-cmt-submit="1"][data-cmt-scope="return"]');
+      if (cmtSubmit) {
+        submitReturnComment(cmtSubmit.dataset.cmtId);
+        return;
+      }
+
+      const cmtDel = e.target.closest('[data-cmt-del="1"][data-cmt-scope="return"]');
+      if (cmtDel) {
+        deleteReturnComment(cmtDel.dataset.cmtId, cmtDel.dataset.cmtCid);
+        return;
+      }
+
+      const loadPhotosBtn = e.target.closest('[data-ret-load-photos]');
+      if (loadPhotosBtn) {
+        const b = getBridge();
+        const itemId = loadPhotosBtn.dataset.retLoadPhotos;
+        const ver = Number(loadPhotosBtn.dataset.retLoadVer || 0);
+        loadItemPhotos(itemId, ver).catch(function (err) {
+          console.error('반품 사진 불러오기 오류:', err);
+          if (b) b.showToast('사진을 불러오는 중 오류가 발생했습니다.');
+        });
+        return;
+      }
+
       const zoomImg = e.target.closest('[data-ret-zoom-src]');
       if (zoomImg) {
         openPhotoViewer('반품 사진 확대', zoomImg.dataset.retZoomSrc);
@@ -1077,24 +1379,44 @@
 
       const editOffBtn = e.target.closest('[data-ret-edit-off]');
       if (editOffBtn) {
+        const b = getBridge();
         const found = retState.officeItems.find(function (x) { return x.id === editOffBtn.dataset.retEditOff; });
         if (found) {
-          retState.editingOfficeId = found.id;
-          retState.channel = found.channel || '카카오채널';
-          retState.vendor = found.vendor || '';
-          retState.product = found.product || '';
-          retState.reason = found.reason || '';
-          retState.pickupDate = found.pickupDate || '';
-          retState.handling = found.handling || '';
-          retState.officePhotos = (found.photos || []).map(function (url, idx) {
-            const m = Array.isArray(found.photoMeta) && found.photoMeta[idx] ? found.photoMeta[idx] : {};
-            return { dataUrl: url, origSize: m.origSize || 0, compSize: m.compSize || 0 };
-          });
-          render();
-          setTimeout(function () {
-            const formEl = document.getElementById('retOfficeFormSection');
-            if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }, 50);
+          const openOfficeEdit = function (photoList, metaList) {
+            retState.editingOfficeId = found.id;
+            retState.channel = found.channel || '카카오채널';
+            retState.vendor = found.vendor || '';
+            retState.product = found.product || '';
+            retState.reason = found.reason || '';
+            retState.pickupDate = found.pickupDate || '';
+            retState.handling = found.handling || '';
+            retState.officePhotos = (photoList || []).map(function (url, idx) {
+              const m = Array.isArray(metaList) && metaList[idx] ? metaList[idx] : {};
+              return { dataUrl: url, origSize: m.origSize || 0, compSize: m.compSize || 0 };
+            });
+            render();
+            setTimeout(function () {
+              const formEl = document.getElementById('retOfficeFormSection');
+              if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 50);
+          };
+
+          const loaded = getItemLoadedPhotos(found);
+          if (loaded) {
+            openOfficeEdit(loaded.photos, loaded.photoMeta);
+          } else if (getItemPhotoCount(found) > 0) {
+            if (b) b.showToast('첨부 사진을 불러오는 중입니다...');
+            loadItemPhotos(found.id, getItemVersion(found))
+              .then(function (entry) {
+                openOfficeEdit(entry.photos, entry.photoMeta);
+              })
+              .catch(function (err) {
+                console.error('수정용 사진 로드 오류:', err);
+                if (b) b.showToast('기존 사진을 불러오지 못해 수정 모드를 열지 못했습니다. 다시 시도해 주세요.');
+              });
+          } else {
+            openOfficeEdit([], []);
+          }
         }
         return;
       }
@@ -1112,22 +1434,42 @@
 
       const editFldBtn = e.target.closest('[data-ret-edit-field]');
       if (editFldBtn) {
+        const b = getBridge();
         const found = retState.fieldItems.find(function (x) { return x.id === editFldBtn.dataset.retEditField; });
         if (found) {
-          retState.editingFieldId = found.id;
-          retState.fieldVendor = found.vendor || '';
-          retState.fieldWeight = found.weight || '';
-          retState.fieldReason = found.reason || '';
-          retState.fieldMemo = found.memo || '';
-          retState.fieldPhotos = (found.photos || []).map(function (url, idx) {
-            const m = Array.isArray(found.photoMeta) && found.photoMeta[idx] ? found.photoMeta[idx] : {};
-            return { dataUrl: url, origSize: m.origSize || 0, compSize: m.compSize || 0 };
-          });
-          render();
-          setTimeout(function () {
-            const formEl = document.getElementById('retFieldFormSection');
-            if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }, 50);
+          const openFieldEdit = function (photoList, metaList) {
+            retState.editingFieldId = found.id;
+            retState.fieldVendor = found.vendor || '';
+            retState.fieldWeight = found.weight || '';
+            retState.fieldReason = found.reason || '';
+            retState.fieldMemo = found.memo || '';
+            retState.fieldPhotos = (photoList || []).map(function (url, idx) {
+              const m = Array.isArray(metaList) && metaList[idx] ? metaList[idx] : {};
+              return { dataUrl: url, origSize: m.origSize || 0, compSize: m.compSize || 0 };
+            });
+            render();
+            setTimeout(function () {
+              const formEl = document.getElementById('retFieldFormSection');
+              if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 50);
+          };
+
+          const loaded = getItemLoadedPhotos(found);
+          if (loaded) {
+            openFieldEdit(loaded.photos, loaded.photoMeta);
+          } else if (getItemPhotoCount(found) > 0) {
+            if (b) b.showToast('첨부 사진을 불러오는 중입니다...');
+            loadItemPhotos(found.id, getItemVersion(found))
+              .then(function (entry) {
+                openFieldEdit(entry.photos, entry.photoMeta);
+              })
+              .catch(function (err) {
+                console.error('수정용 사진 로드 오류:', err);
+                if (b) b.showToast('기존 사진을 불러오지 못해 수정 모드를 열지 못했습니다. 다시 시도해 주세요.');
+              });
+          } else {
+            openFieldEdit([], []);
+          }
         }
         return;
       }
@@ -1227,6 +1569,8 @@
         const id = delBtn.dataset.retDel;
         const doDel = function () {
           db.collection(COLLECTION).doc(id).delete().then(function () {
+            db.collection(PHOTO_COLLECTION).doc(id).delete().catch(function () {});
+            delete retState.photoCache[id];
             if (retState.editingOfficeId === id) resetOfficeForm();
             if (retState.editingFieldId === id) resetFieldForm();
             delete retState.editingFieldComments[id];
@@ -1288,8 +1632,41 @@
       if (e.target && e.target.id === 'retSearchInput' && e.key === 'Enter') {
         e.preventDefault();
         runVendorSearch();
+        return;
+      }
+      if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.cmtInput === '1' && e.target.dataset.cmtScope === 'return') {
+        e.preventDefault();
+        submitReturnComment(e.target.dataset.cmtId);
       }
     });
+  }
+
+  function jumpToItem(dateKey, kind, itemId) {
+    const targetKind = kind === 'field' ? 'field' : 'office';
+    const targetDate = dateKey || getTodayKey();
+    retState.subTab = targetKind;
+    retState.searchActive = false;
+    if (targetDate === retState.selectedDate) {
+      render();
+      if (itemId) scrollToReturnCard(itemId);
+    } else {
+      retState.selectedDate = targetDate;
+      retState.highlightItemId = itemId || null;
+      subscribeDate(targetDate);
+    }
+  }
+
+  function jumpToTodayPending() {
+    const today = getTodayKey();
+    const pendingField = (retState.fieldItems || []).some(function (x) { return !x.done; });
+    retState.subTab = pendingField ? 'field' : 'office';
+    retState.searchActive = false;
+    if (retState.selectedDate !== today) {
+      retState.selectedDate = today;
+      subscribeDate(today);
+    } else {
+      render();
+    }
   }
 
   function init() {
@@ -1303,6 +1680,9 @@
 
   window.MinsokReturns = {
     init: init,
-    render: render
+    render: render,
+    getTodayPendingCount: function () { return retState.todayPendingCount || 0; },
+    jumpToItem: jumpToItem,
+    jumpToTodayPending: jumpToTodayPending
   };
 })();

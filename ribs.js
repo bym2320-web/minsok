@@ -66,6 +66,7 @@
     orderGrade: '1++9',
     orderQty: '1',
     orderNote: '',
+    openCommentKeys: new Set(),
 
     initialized: false,
     listenersBound: false
@@ -595,6 +596,97 @@
     );
   }
 
+  function renderRibsComments(scope, item) {
+    const b = getBridge();
+    if (!b || typeof b.renderCommentsHtml !== 'function' || !item) return '';
+    return b.renderCommentsHtml(item.comments, {
+      scope: scope,
+      itemId: item.id,
+      isOpen: ribsState.openCommentKeys.has(scope + ':' + item.id)
+    });
+  }
+
+  function submitRibsComment(scope, itemId) {
+    const b = getBridge();
+    const db = b ? b.getDb() : null;
+    const user = b ? b.getCurrentUser() : null;
+    if (!db || !user || !itemId) return;
+    const isRaw = scope === 'rawNotice';
+    const sourceList = isRaw ? ribsState.rawMeatNotices : ribsState.notices;
+    const target = (sourceList || []).find(function (x) { return x.id === itemId; });
+    if (!target) return;
+
+    const inp = document.querySelector(`[data-cmt-input="1"][data-cmt-scope="${scope}"][data-cmt-id="${itemId}"]`);
+    const text = inp ? inp.value.trim() : '';
+    if (!text) {
+      b.showToast('댓글 내용을 입력해 주세요.');
+      return;
+    }
+
+    const cmt = {
+      id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      authorName: user.name,
+      text: text,
+      createdAt: Date.now()
+    };
+    if (inp) inp.value = '';
+
+    const nextList = sourceList.map(function (item) {
+      if (item.id !== itemId) return item;
+      const prev = Array.isArray(item.comments) ? item.comments : [];
+      return Object.assign({}, item, { comments: prev.concat([cmt]) });
+    });
+
+    const docName = isRaw ? 'rawMeatNotices' : 'notices';
+    db.collection(COLLECTION).doc(docName).set({
+      list: nextList,
+      updatedAt: Date.now()
+    }).then(function () {
+      b.showToast('댓글이 등록되었습니다.');
+      if (typeof b.sendFcmPushToAuthor === 'function') {
+        const pushTitle = isRaw ? `[생고기 공지 댓글] ${user.name}` : `[짝갈비 공지 댓글] ${user.name}`;
+        b.sendFcmPushToAuthor(target.authorName, pushTitle, text, user.name);
+      }
+    }).catch(function (err) {
+      console.error('공지 댓글 저장 오류:', err);
+      b.showToast('댓글 등록 중 오류가 발생했습니다.');
+    });
+  }
+
+  function deleteRibsComment(scope, itemId, cid) {
+    const b = getBridge();
+    const db = b ? b.getDb() : null;
+    const user = b ? b.getCurrentUser() : null;
+    if (!db || !user || !itemId || !cid) return;
+    const isRaw = scope === 'rawNotice';
+    const sourceList = isRaw ? ribsState.rawMeatNotices : ribsState.notices;
+    const target = (sourceList || []).find(function (x) { return x.id === itemId; });
+    if (!target) return;
+    const prev = Array.isArray(target.comments) ? target.comments : [];
+    const found = prev.find(function (c) { return c.id === cid; });
+    if (!found) return;
+    if (found.authorName !== user.name && user.isAdmin !== true) {
+      b.showToast('본인이 작성한 댓글 또는 관리자만 삭제할 수 있습니다.');
+      return;
+    }
+    const nextList = sourceList.map(function (item) {
+      if (item.id !== itemId) return item;
+      return Object.assign({}, item, {
+        comments: (Array.isArray(item.comments) ? item.comments : []).filter(function (c) { return c.id !== cid; })
+      });
+    });
+    const docName = isRaw ? 'rawMeatNotices' : 'notices';
+    db.collection(COLLECTION).doc(docName).set({
+      list: nextList,
+      updatedAt: Date.now()
+    }).then(function () {
+      b.showToast('댓글이 삭제되었습니다.');
+    }).catch(function (err) {
+      console.error('공지 댓글 삭제 오류:', err);
+      b.showToast('댓글 삭제 중 오류가 발생했습니다.');
+    });
+  }
+
   // =========================================================
   // 렌더링: 상단 통합 바 (2개 서브 탭 + 업체·지역 설정 토글)
   // =========================================================
@@ -808,7 +900,7 @@
             ? `${formatDateTime(item.createdAt)} · 수정 ${item.updatedBy || ''} (${formatDateTime(item.updatedAt)})`
             : formatDateTime(item.createdAt);
           return `
-            <article class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 space-y-2.5">
+            <article data-rib-card-id="${esc(item.id)}" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 space-y-2.5">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 min-w-0">
                   <span class="px-2 py-0.5 rounded-md bg-[#B30E2A]/10 text-[#B30E2A] text-[11px] font-extrabold">짝갈비 배송</span>
@@ -824,6 +916,7 @@
                 </div>
               </div>
               <pre class="text-sm font-semibold text-slate-800 whitespace-pre-wrap break-words font-sans leading-relaxed bg-slate-50/80 rounded-xl p-3 border border-slate-100">${esc(item.content)}</pre>
+              ${renderRibsComments('ribNotice', item)}
             </article>
           `;
         }).join('');
@@ -895,7 +988,7 @@
             ? `${formatDateTime(item.createdAt)} · 수정 ${item.updatedBy || ''} (${formatDateTime(item.updatedAt)})`
             : formatDateTime(item.createdAt);
           return `
-            <article class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 space-y-2.5">
+            <article data-rib-card-id="${esc(item.id)}" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 space-y-2.5">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 min-w-0">
                   <span class="px-2 py-0.5 rounded-md bg-rose-50 text-[#B30E2A] border border-rose-200/70 text-[11px] font-extrabold">생고기 생산</span>
@@ -911,6 +1004,7 @@
                 </div>
               </div>
               <pre class="text-sm font-semibold text-slate-800 whitespace-pre-wrap break-words font-sans leading-relaxed bg-slate-50/80 rounded-xl p-3 border border-slate-100">${esc(item.content)}</pre>
+              ${renderRibsComments('rawNotice', item)}
             </article>
           `;
         }).join('');
@@ -1291,6 +1385,44 @@
         return;
       }
 
+      // [짝갈비 공지 / 생고기 공지] 한 줄 댓글 이벤트
+      const cmtToggle = e.target.closest('[data-cmt-toggle="1"]');
+      if (cmtToggle) {
+        const sc = cmtToggle.dataset.cmtScope;
+        if (sc === 'ribNotice' || sc === 'rawNotice') {
+          const itemId = cmtToggle.dataset.cmtId;
+          const key = sc + ':' + itemId;
+          if (ribsState.openCommentKeys.has(key)) ribsState.openCommentKeys.delete(key);
+          else ribsState.openCommentKeys.add(key);
+          render();
+          if (ribsState.openCommentKeys.has(key)) {
+            setTimeout(function () {
+              const inp = document.querySelector(`[data-cmt-input="1"][data-cmt-scope="${sc}"][data-cmt-id="${itemId}"]`);
+              if (inp) inp.focus();
+            }, 30);
+          }
+          return;
+        }
+      }
+
+      const cmtSubmit = e.target.closest('[data-cmt-submit="1"]');
+      if (cmtSubmit) {
+        const sc = cmtSubmit.dataset.cmtScope;
+        if (sc === 'ribNotice' || sc === 'rawNotice') {
+          submitRibsComment(sc, cmtSubmit.dataset.cmtId);
+          return;
+        }
+      }
+
+      const cmtDel = e.target.closest('[data-cmt-del="1"]');
+      if (cmtDel) {
+        const sc = cmtDel.dataset.cmtScope;
+        if (sc === 'ribNotice' || sc === 'rawNotice') {
+          deleteRibsComment(sc, cmtDel.dataset.cmtId, cmtDel.dataset.cmtCid);
+          return;
+        }
+      }
+
       // =================================================
       // [생고기 공지] 이벤트
       // =================================================
@@ -1573,6 +1705,35 @@
         ribsState.orderNote = target.value;
       }
     });
+
+    container.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      const inp = e.target && e.target.closest ? e.target.closest('[data-cmt-input="1"]') : null;
+      if (!inp) return;
+      const sc = inp.dataset.cmtScope;
+      if (sc === 'ribNotice' || sc === 'rawNotice') {
+        e.preventDefault();
+        submitRibsComment(sc, inp.dataset.cmtId);
+      }
+    });
+  }
+
+  function jumpToItem(dateKey, subTab, itemId) {
+    if (subTab === 'notice' || subTab === 'rawMeat' || subTab === 'order') {
+      ribsState.subTab = subTab;
+    }
+    if (dateKey) ribsState.selectedDate = dateKey;
+    render();
+    if (itemId) {
+      setTimeout(function () {
+        const el = document.querySelector(`[data-rib-card-id="${itemId}"]`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.classList.add('ring-2', 'ring-[#B30E2A]', 'ring-offset-2');
+          setTimeout(function () { el.classList.remove('ring-2', 'ring-[#B30E2A]', 'ring-offset-2'); }, 2200);
+        }
+      }, 120);
+    }
   }
 
   function init() {
@@ -1585,6 +1746,14 @@
 
   window.MinsokRibs = {
     init: init,
-    render: render
+    render: render,
+    getSearchableData: function () {
+      return {
+        notices: ribsState.notices || [],
+        rawMeatNotices: ribsState.rawMeatNotices || [],
+        orders: ribsState.orders || []
+      };
+    },
+    jumpToItem: jumpToItem
   };
 })();

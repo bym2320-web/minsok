@@ -119,6 +119,8 @@
     editingOrderId: null,
     formVendor: '',
     formItems: [createEmptyOrderItem()],
+    openCommentIds: new Set(),
+    highlightOrderId: null,
 
     unsubscribe: null,
     unsubscribeGrading: null,
@@ -293,6 +295,11 @@
         hsState.updatedBy = null;
       }
       render();
+      if (hsState.highlightOrderId) {
+        const oid = hsState.highlightOrderId;
+        hsState.highlightOrderId = null;
+        scrollToOrderCard(oid);
+      }
     }, function (err) {
       console.error('hanwooSpecs onSnapshot 오류:', err);
     });
@@ -980,6 +987,83 @@
   // =========================================================
   // 탭 4: [당일 생산분 발주]
   // =========================================================
+  function scrollToOrderCard(orderId) {
+    if (!orderId) return;
+    setTimeout(function () {
+      const el = document.querySelector(`[data-hs-order-card-id="${orderId}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('ring-2', 'ring-[#B30E2A]', 'ring-offset-2');
+        setTimeout(function () { el.classList.remove('ring-2', 'ring-[#B30E2A]', 'ring-offset-2'); }, 2200);
+      }
+    }, 150);
+  }
+
+  function renderOrderComments(ord) {
+    const b = getBridge();
+    if (!b || typeof b.renderCommentsHtml !== 'function' || !ord) return '';
+    return b.renderCommentsHtml(ord.comments, {
+      scope: 'specOrder',
+      itemId: ord.id,
+      isOpen: hsState.openCommentIds.has(ord.id)
+    });
+  }
+
+  function submitOrderComment(orderId) {
+    const b = getBridge();
+    const user = b ? b.getCurrentUser() : null;
+    if (!b || !user || !orderId) return;
+    const target = (hsState.orders || []).find(function (o) { return o.id === orderId; });
+    if (!target) return;
+    const inp = document.querySelector(`[data-cmt-input="1"][data-cmt-scope="specOrder"][data-cmt-id="${orderId}"]`);
+    const text = inp ? inp.value.trim() : '';
+    if (!text) {
+      b.showToast('댓글 내용을 입력해 주세요.');
+      return;
+    }
+    const cmt = {
+      id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      authorName: user.name,
+      text: text,
+      createdAt: Date.now()
+    };
+    if (inp) inp.value = '';
+
+    const nextOrders = hsState.orders.map(function (ord) {
+      if (ord.id !== orderId) return ord;
+      const prev = Array.isArray(ord.comments) ? ord.comments : [];
+      return Object.assign({}, ord, { comments: prev.concat([cmt]) });
+    });
+
+    saveDoc(hsState.specs, hsState.headSpecs, nextOrders, '댓글이 등록되었습니다.', null, null, false);
+    if (typeof b.sendFcmPushToAuthor === 'function') {
+      const vendorTag = target.vendor ? ` · ${target.vendor}` : '';
+      b.sendFcmPushToAuthor(target.authorName, `[당일발주 댓글] ${user.name}${vendorTag}`, text, user.name);
+    }
+  }
+
+  function deleteOrderComment(orderId, cid) {
+    const b = getBridge();
+    const user = b ? b.getCurrentUser() : null;
+    if (!b || !user || !orderId || !cid) return;
+    const target = (hsState.orders || []).find(function (o) { return o.id === orderId; });
+    if (!target) return;
+    const prev = Array.isArray(target.comments) ? target.comments : [];
+    const found = prev.find(function (c) { return c.id === cid; });
+    if (!found) return;
+    if (found.authorName !== user.name && !isAdminUser()) {
+      b.showToast('본인이 작성한 댓글 또는 관리자만 삭제할 수 있습니다.');
+      return;
+    }
+    const nextOrders = hsState.orders.map(function (ord) {
+      if (ord.id !== orderId) return ord;
+      return Object.assign({}, ord, {
+        comments: (Array.isArray(ord.comments) ? ord.comments : []).filter(function (c) { return c.id !== cid; })
+      });
+    });
+    saveDoc(hsState.specs, hsState.headSpecs, nextOrders, '댓글이 삭제되었습니다.', null, null, false);
+  }
+
   function renderOrderTabHtml() {
     const isEditing = !!hsState.editingOrderId;
 
@@ -1059,7 +1143,7 @@
           }).join('');
 
           return `
-            <article class="bg-white rounded-2xl border ${allDone ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200/90'} shadow-sm p-4 space-y-3">
+            <article data-hs-order-card-id="${esc(ord.id)}" class="bg-white rounded-2xl border ${allDone ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200/90'} shadow-sm p-4 space-y-3">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 flex-wrap min-w-0">
                   <h3 class="text-sm sm:text-base font-extrabold ${allDone ? 'line-through text-slate-400' : 'text-slate-900'}">${esc(ord.vendor)}</h3>
@@ -1105,6 +1189,7 @@
                   </div>
                 </div>
               ` : ''}
+              ${renderOrderComments(ord)}
             </article>
           `;
         }).join('');
@@ -1800,6 +1885,34 @@
         return;
       }
 
+      // [당일생산발주] 한 줄 댓글 이벤트
+      const cmtToggle = e.target.closest('[data-cmt-toggle="1"][data-cmt-scope="specOrder"]');
+      if (cmtToggle) {
+        const oid = cmtToggle.dataset.cmtId;
+        if (hsState.openCommentIds.has(oid)) hsState.openCommentIds.delete(oid);
+        else hsState.openCommentIds.add(oid);
+        render();
+        if (hsState.openCommentIds.has(oid)) {
+          setTimeout(function () {
+            const inp = document.querySelector(`[data-cmt-input="1"][data-cmt-scope="specOrder"][data-cmt-id="${oid}"]`);
+            if (inp) inp.focus();
+          }, 30);
+        }
+        return;
+      }
+
+      const cmtSubmit = e.target.closest('[data-cmt-submit="1"][data-cmt-scope="specOrder"]');
+      if (cmtSubmit) {
+        submitOrderComment(cmtSubmit.dataset.cmtId);
+        return;
+      }
+
+      const cmtDel = e.target.closest('[data-cmt-del="1"][data-cmt-scope="specOrder"]');
+      if (cmtDel) {
+        deleteOrderComment(cmtDel.dataset.cmtId, cmtDel.dataset.cmtCid);
+        return;
+      }
+
       const delOrderBtn = e.target.closest('[data-hs-del-order]');
       if (delOrderBtn) {
         const id = delOrderBtn.dataset.hsDelOrder;
@@ -1900,6 +2013,26 @@
         }
       }
     });
+
+    container.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.cmtInput === '1' && e.target.dataset.cmtScope === 'specOrder') {
+        e.preventDefault();
+        submitOrderComment(e.target.dataset.cmtId);
+      }
+    });
+  }
+
+  function jumpToOrder(dateKey, orderId) {
+    const targetDate = dateKey || getTodayKey();
+    hsState.subTab = 'order';
+    if (targetDate === hsState.selectedDate) {
+      render();
+      if (orderId) scrollToOrderCard(orderId);
+    } else {
+      hsState.selectedDate = targetDate;
+      hsState.highlightOrderId = orderId || null;
+      subscribeDateDoc(targetDate);
+    }
   }
 
   function getCutoffDateKey(daysAgo) {
@@ -1949,6 +2082,7 @@
 
   window.MinsokHanwooSpec = {
     init: init,
-    render: render
+    render: render,
+    jumpToOrder: jumpToOrder
   };
 })();

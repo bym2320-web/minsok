@@ -106,8 +106,8 @@
         display: grid;
         grid-template-columns: minmax(0, 1fr) 460px;
         gap: 20px;
-        height: calc(100vh - 196px);
-        min-height: 540px;
+        height: calc(100vh - 238px);
+        min-height: 520px;
         overflow: hidden;
         align-items: stretch;
       }
@@ -518,6 +518,21 @@
               로그아웃
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- 출근 한눈에 요약 바 (미처리 카운터) + 통합 검색 버튼 -->
+      <div id="quickSummaryWrapper" class="border-t border-slate-100 bg-slate-50/90">
+        <div id="quickSummaryInner" class="w-full pc-wide-container mx-auto px-2.5 md:px-4 py-1.5 flex items-center justify-between gap-2 transition-all">
+          <div id="quickSummaryChips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0 py-0.5"></div>
+          <button
+            id="openGlobalSearchBtn"
+            type="button"
+            class="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white text-[11px] sm:text-xs font-extrabold shadow-xs cursor-pointer transition"
+          >
+            <span>🔍</span>
+            <span>통합 검색</span>
+          </button>
         </div>
       </div>
 
@@ -1294,6 +1309,50 @@
     </div>
   </div>
 
+  <!-- 통합 검색 모달 (배송스케쥴 · 배송대기 · 알림 · 한우발주 · 짝갈비/생고기 · 반품 · 연차) -->
+  <div id="globalSearchModal" class="hidden fixed inset-0 z-[55] bg-slate-900/55 backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 pt-10 sm:pt-4">
+    <div class="w-full max-w-[640px] max-h-[86vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <div class="shrink-0 px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-base">🔍</span>
+          <h3 class="text-sm sm:text-base font-extrabold text-slate-900">전체 업무 통합 검색</h3>
+        </div>
+        <button id="closeGlobalSearchBtn" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold text-sm cursor-pointer transition">✕</button>
+      </div>
+
+      <div class="shrink-0 px-4 sm:px-5 pt-3.5 pb-2.5 space-y-2.5 border-b border-slate-100 bg-slate-50/60">
+        <div class="flex items-center gap-2">
+          <input
+            id="globalSearchInput"
+            type="text"
+            autocomplete="off"
+            placeholder="거래처명, 품목명, 작성자, 내용 검색... (Enter)"
+            class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-sm font-bold text-slate-900"
+          />
+          <button
+            id="runGlobalSearchBtn"
+            type="button"
+            class="px-4 py-2.5 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] text-white text-xs sm:text-sm font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0"
+          >검색</button>
+        </div>
+
+        <div id="globalSearchFilterRow" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <button type="button" data-gs-filter="all" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap bg-slate-900 text-white">전체</button>
+          <button type="button" data-gs-filter="schedule" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap bg-white border border-slate-200 text-slate-600">📅 배송/대기</button>
+          <button type="button" data-gs-filter="field" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap bg-white border border-slate-200 text-slate-600">📢 알림</button>
+          <button type="button" data-gs-filter="spec" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap bg-white border border-slate-200 text-slate-600">📋 한우발주</button>
+          <button type="button" data-gs-filter="ribs" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap bg-white border border-slate-200 text-slate-600">🥩 짝갈비/생고기</button>
+          <button type="button" data-gs-filter="returns" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap bg-white border border-slate-200 text-slate-600">↩️ 반품</button>
+          <button type="button" data-gs-filter="leave" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap bg-white border border-slate-200 text-slate-600">🗓️ 연차</button>
+        </div>
+      </div>
+
+      <div id="globalSearchResults" class="flex-1 overflow-y-auto px-4 sm:px-5 py-3 space-y-2 min-h-[220px]">
+        <p class="py-10 text-center text-xs font-bold text-slate-400">거래처명이나 키워드를 입력하고 검색을 누르세요.<br/><span class="text-[11px] font-medium text-slate-400">배송스케쥴 · 알림 · 한우발주(30일) · 짝갈비/생고기 · 반품(30일) · 연차를 한 번에 찾습니다.</span></p>
+      </div>
+    </div>
+  </div>
+
   <!-- 공통 인앱 확인 모달 (window.confirm / alert 대체 + 2중 잠금 지원) -->
   <div id="confirmModal" class="hidden fixed inset-0 z-[60] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="w-full max-w-[380px] bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 space-y-4">
@@ -1633,6 +1692,13 @@
 
         // 확인 모달 콜백 및 2중 잠금 텍스트
         editingDeliveryId: null,
+        openCommentKeys: new Set(),
+        globalSearchQuery: '',
+        globalSearchFilter: 'all',
+        globalSearchLoading: false,
+        globalSearchResults: [],
+        globalSearchDeepCache: null,
+        globalSearchDeepCacheAt: 0,
         adminModalTab: 'members', // 'members' | 'perms'
         confirmCallback: null,
         confirmRequiredText: null
@@ -1818,56 +1884,31 @@
           console.error('broadcasts onSnapshot 오류:', err);
         });
 
-        // 4. [사무실&현장] 캘린더 일정 실시간 동기화
-        db.collection(COLLECTIONS.calendarEvents).onSnapshot(function (snapshot) {
-          const grouped = {};
-          snapshot.forEach(function (doc) {
-            const data = doc.data();
-            if (!data || !data.id || !data.dateKey) return;
-            if (!grouped[data.dateKey]) grouped[data.dateKey] = [];
-            grouped[data.dateKey].push(data);
+        // 4. [사무실&현장] 캘린더 일정 실시간 동기화 (최근 90일 + 미래 일정만 조회)
+        const calCutoffDate = new Date();
+        calCutoffDate.setDate(calCutoffDate.getDate() - 90);
+        const calCutoffKey = getDateKey(calCutoffDate);
+        db.collection(COLLECTIONS.calendarEvents)
+          .where('dateKey', '>=', calCutoffKey)
+          .onSnapshot(function (snapshot) {
+            const grouped = {};
+            snapshot.forEach(function (doc) {
+              const data = doc.data();
+              if (!data || !data.id || !data.dateKey) return;
+              if (!grouped[data.dateKey]) grouped[data.dateKey] = [];
+              grouped[data.dateKey].push(data);
+            });
+            Object.keys(grouped).forEach(function (k) {
+              grouped[k].sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+            });
+            state.calendarSchedules = grouped;
+            const me = getCurrentUser();
+            if (me) renderOfficeFieldTab(me);
+          }, function (err) {
+            console.error('calendarEvents onSnapshot 오류:', err);
           });
-          Object.keys(grouped).forEach(function (k) {
-            grouped[k].sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
-          });
-          state.calendarSchedules = grouped;
-          const me = getCurrentUser();
-          if (me) renderOfficeFieldTab(me);
-        }, function (err) {
-          console.error('calendarEvents onSnapshot 오류:', err);
-        });
 
-        // 5. [사무실&현장] 사무실 전달 사항 실시간 동기화
-        db.collection(COLLECTIONS.officePosts).onSnapshot(function (snapshot) {
-          const grouped = {};
-          snapshot.forEach(function (doc) {
-            const data = doc.data();
-            if (!data || !data.id || !data.dateKey) return;
-            if (!grouped[data.dateKey]) grouped[data.dateKey] = [];
-            grouped[data.dateKey].push(data);
-          });
-          state.officePostsByDate = grouped;
-          const me = getCurrentUser();
-          if (me) renderOfficeFieldTab(me);
-        }, function (err) {
-          console.error('officePosts onSnapshot 오류:', err);
-        });
-
-        // 6. [사무실&현장] 현장 보고 사항 실시간 동기화
-        db.collection(COLLECTIONS.fieldPosts).onSnapshot(function (snapshot) {
-          const grouped = {};
-          snapshot.forEach(function (doc) {
-            const data = doc.data();
-            if (!data || !data.id || !data.dateKey) return;
-            if (!grouped[data.dateKey]) grouped[data.dateKey] = [];
-            grouped[data.dateKey].push(data);
-          });
-          state.fieldReportsByDate = grouped;
-          const me = getCurrentUser();
-          if (me) renderOfficeFieldTab(me);
-        }, function (err) {
-          console.error('fieldPosts onSnapshot 오류:', err);
-        });
+        // (구) officePosts / fieldPosts는 '일정'과 '배송대기'로 대체되어 불필요한 실시간 구독 제거
 
         // 6-1. [사무실&현장] 배송대기 고정 목록 실시간 동기화 (배차완료 후 15일 뒤 자동 삭제)
         const DELIVERY_EXPIRE_MS = 15 * 24 * 60 * 60 * 1000;
@@ -1926,45 +1967,95 @@
           console.error('minsokClosing onSnapshot 오류:', err);
         });
 
-        // 7. 파트 담당자 휴무 전환 관리자 알림 실시간 동기화
-        db.collection(COLLECTIONS.adminAlerts).onSnapshot(function (snapshot) {
-          const alerts = [];
-          snapshot.forEach(function (doc) {
-            const data = doc.data();
-            if (data && data.id) {
-              data.part = normalizePartName(data.part);
-              alerts.push(data);
-            }
+        // 7. 파트 담당자 휴무 전환 관리자 알림 실시간 동기화 (최근 7일만 조회)
+        const adminAlertCutoffTs = Date.now() - (7 * 24 * 60 * 60 * 1000);
+        db.collection(COLLECTIONS.adminAlerts)
+          .where('createdAt', '>=', adminAlertCutoffTs)
+          .onSnapshot(function (snapshot) {
+            const alerts = [];
+            snapshot.forEach(function (doc) {
+              const data = doc.data();
+              if (data && data.id) {
+                data.part = normalizePartName(data.part);
+                alerts.push(data);
+              }
+            });
+            alerts.sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+            state.pendingPartOffAlerts = alerts;
+            checkPendingPartOffAlerts();
+          }, function (err) {
+            console.error('adminAlerts onSnapshot 오류:', err);
           });
-          alerts.sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
-          state.pendingPartOffAlerts = alerts;
-          checkPendingPartOffAlerts();
-        }, function (err) {
-          console.error('adminAlerts onSnapshot 오류:', err);
-        });
 
-        // 8. 전 직원 연차 공유 실시간 동기화
-        db.collection(COLLECTIONS.annualLeaves).onSnapshot(function (snapshot) {
-          const list = [];
-          snapshot.forEach(function (doc) {
-            const data = doc.data();
-            if (data && data.id && data.userName && data.startDate) {
-              list.push(data);
+        // 8. 전 직원 연차 공유 실시간 동기화 (삭제 없이 최근 1년 + 미래 일정만 조회)
+        const leaveCutoffDate = new Date();
+        leaveCutoffDate.setDate(leaveCutoffDate.getDate() - 365);
+        const leaveCutoffKey = getDateKey(leaveCutoffDate);
+        db.collection(COLLECTIONS.annualLeaves)
+          .where('startDate', '>=', leaveCutoffKey)
+          .onSnapshot(function (snapshot) {
+            const list = [];
+            snapshot.forEach(function (doc) {
+              const data = doc.data();
+              if (data && data.id && data.userName && data.startDate) {
+                list.push(data);
+              }
+            });
+            list.sort(function (a, b) {
+              if (a.startDate !== b.startDate) return a.startDate < b.startDate ? -1 : 1;
+              return (a.createdAt || 0) - (b.createdAt || 0);
+            });
+            state.annualLeaves = list;
+            syncAutoLeaveStatusForCurrentUser();
+            renderQuickSummaryBar();
+            const leaveModal = document.getElementById('leaveModal');
+            if (leaveModal && !leaveModal.classList.contains('hidden')) {
+              renderLeaveModal();
             }
+          }, function (err) {
+            console.error('annualLeaves onSnapshot 오류:', err);
           });
-          list.sort(function (a, b) {
-            if (a.startDate !== b.startDate) return a.startDate < b.startDate ? -1 : 1;
-            return (a.createdAt || 0) - (b.createdAt || 0);
-          });
-          state.annualLeaves = list;
-          syncAutoLeaveStatusForCurrentUser();
-          const leaveModal = document.getElementById('leaveModal');
-          if (leaveModal && !leaveModal.classList.contains('hidden')) {
-            renderLeaveModal();
-          }
-        }, function (err) {
-          console.error('annualLeaves onSnapshot 오류:', err);
-        });
+
+        // 90일 지난 캘린더 일정 / 7일 지난 관리자 휴무 알림 백그라운드 정리 (관리자 접속 시 1회)
+        setTimeout(pruneExpiredCollectionsOnce, 5000);
+      }
+
+      let expiredCollectionsPruned = false;
+      function pruneExpiredCollectionsOnce() {
+        try {
+          if (expiredCollectionsPruned || !db) return;
+          const me = getCurrentUser();
+          if (!me || !me.isAdmin) return;
+          expiredCollectionsPruned = true;
+
+          const calDate = new Date();
+          calDate.setDate(calDate.getDate() - 90);
+          const calCutoffKey = getDateKey(calDate);
+          db.collection(COLLECTIONS.calendarEvents)
+            .where('dateKey', '<', calCutoffKey)
+            .get()
+            .then(function (snap) {
+              snap.forEach(function (doc) {
+                const d = doc.data();
+                const key = (d && d.dateKey) || '';
+                if (/^\d{4}-\d{2}-\d{2}$/.test(key) && key < calCutoffKey) {
+                  db.collection(COLLECTIONS.calendarEvents).doc(doc.id).delete().catch(function () {});
+                }
+              });
+            })
+            .catch(function () {});
+
+          const alertCutoffTs = Date.now() - (7 * 24 * 60 * 60 * 1000);
+          db.collection(COLLECTIONS.adminAlerts)
+            .where('createdAt', '<', alertCutoffTs)
+            .get()
+            .then(function (snap) {
+              snap.forEach(function (doc) {
+                db.collection(COLLECTIONS.adminAlerts).doc(doc.id).delete().catch(function () {});
+              });
+            })
+            .catch(function () {});
+        } catch (e) {}
       }
 
       // 오늘 본인 연차가 설정되어 있으면 자동으로 근무 중 -> 휴무(연차) 전환
@@ -2245,6 +2336,24 @@
         }
       }
 
+      // 푸시 발송용 회원 목록 조회 (이미 실시간 동기화된 state.users 우선 사용 -> Firestore 읽기 0건, 비어있을 때만 안전 폴백)
+      function getUsersForPush() {
+        if (Array.isArray(state.users) && state.users.length > 0) {
+          return Promise.resolve(state.users);
+        }
+        if (!db) return Promise.resolve([]);
+        return db.collection(COLLECTIONS.users).get().then(function (snapshot) {
+          const list = [];
+          snapshot.forEach(function (doc) {
+            const data = doc.data();
+            if (data) list.push(data);
+          });
+          return list;
+        }).catch(function () {
+          return [];
+        });
+      }
+
       // [현장] 탭 전파 시 푸시 발송 (근무 중 + notifyField ON 대상자, 다중 기기 지원)
       function sendFcmPushForNotice(notice, senderName) {
         try {
@@ -2252,10 +2361,9 @@
           if (!db || !notice) return;
           const targetPart = normalizePartName(notice.targetPart) || '전체';
 
-          db.collection(COLLECTIONS.users).get().then(function (snapshot) {
+          getUsersForPush().then(function (users) {
             const tokenSet = new Set();
-            snapshot.forEach(function (doc) {
-              const u = doc.data();
+            users.forEach(function (u) {
               if (!u || u.workStatus === 'off') return;
               if (u.notifyField === false) return;
               if (u.name === senderName) return;
@@ -2288,10 +2396,9 @@
           if (!IS_PROD_HOST) return;
           if (!db) return;
 
-          db.collection(COLLECTIONS.users).get().then(function (snapshot) {
+          getUsersForPush().then(function (users) {
             const tokenSet = new Set();
-            snapshot.forEach(function (doc) {
-              const u = doc.data();
+            users.forEach(function (u) {
               if (!u || u.workStatus === 'off') return;
               if (u.name === senderName) return;
               if (u.isAdmin !== true || normalizeWorkplace(u.workplace) !== 'office') return;
@@ -2321,10 +2428,9 @@
           if (!IS_PROD_HOST) return;
           if (!db || !post) return;
 
-          db.collection(COLLECTIONS.users).get().then(function (snapshot) {
+          getUsersForPush().then(function (users) {
             const tokenSet = new Set();
-            snapshot.forEach(function (doc) {
-              const u = doc.data();
+            users.forEach(function (u) {
               if (!u || u.workStatus === 'off') return;
               if (u.notifyOffice === false) return;
               if (u.name === senderName) return;
@@ -2352,10 +2458,9 @@
           if (!IS_PROD_HOST) return;
           if (!db) return;
 
-          db.collection(COLLECTIONS.users).get().then(function (snapshot) {
+          getUsersForPush().then(function (users) {
             const tokenSet = new Set();
-            snapshot.forEach(function (doc) {
-              const u = doc.data();
+            users.forEach(function (u) {
               if (!u || u.workStatus === 'off') return;
               if (u.name === senderName) return;
               collectUserTokens(u, tokenSet);
@@ -2376,16 +2481,15 @@
         } catch (e) {}
       }
 
-      // [한우 스펙&발주] 작성/수정 시 푸시 발송 (근무 중인 관리자 + 한우정리 파트 대상)
+        // [한우 스펙&발주] 작성/수정 시 푸시 발송 (근무 중인 관리자 + 한우정리 파트 대상)
       function sendFcmPushForHanwooSpec(titleText, bodyText, senderName) {
         try {
           if (!IS_PROD_HOST) return;
           if (!db) return;
 
-          db.collection(COLLECTIONS.users).get().then(function (snapshot) {
+          getUsersForPush().then(function (users) {
             const tokenSet = new Set();
-            snapshot.forEach(function (doc) {
-              const u = doc.data();
+            users.forEach(function (u) {
               if (!u || u.workStatus === 'off') return;
               if (u.name === senderName) return;
               const isAllowed = u.isAdmin === true || normalizePartName(u.part) === '한우정리';
@@ -2406,6 +2510,120 @@
             }).catch(function () {});
           }).catch(function () {});
         } catch (e) {}
+      }
+
+      // [댓글 전용] 해당 글 작성자 1명에게만 푸시 발송 (본인 댓글·휴무자 제외, 읽기 0건)
+      function sendFcmPushToAuthor(authorName, titleText, bodyText, senderName) {
+        try {
+          if (!IS_PROD_HOST) return;
+          if (!db || !authorName) return;
+          const targetName = String(authorName).trim();
+          const actorName = String(senderName || '').trim();
+          if (!targetName || targetName === actorName) return;
+
+          getUsersForPush().then(function (users) {
+            const targetUser = users.find(function (u) { return u && u.name === targetName; });
+            if (!targetUser || targetUser.workStatus === 'off') return;
+            const tokenSet = new Set();
+            collectUserTokens(targetUser, tokenSet);
+            const tokens = Array.from(tokenSet);
+            if (tokens.length === 0) return;
+
+            fetch('/api/send-push', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                tokens: tokens,
+                title: String(titleText || '[댓글 알림]'),
+                body: String(bodyText || '').slice(0, 120)
+              })
+            }).catch(function () {});
+          }).catch(function () {});
+        } catch (e) {}
+      }
+
+      // 공용 카드 한 줄 댓글(스레드) HTML 렌더러
+      function renderCommentsHtml(comments, opts) {
+        const list = Array.isArray(comments) ? comments : [];
+        const scope = (opts && opts.scope) || 'item';
+        const itemId = (opts && opts.itemId) || '';
+        const isOpen = !!(opts && opts.isOpen);
+        const curUser = getCurrentUser();
+        const myName = curUser ? curUser.name : '';
+        const isAdmin = !!(curUser && curUser.isAdmin === true);
+
+        const itemsHtml = list.length > 0
+          ? `
+            <div class="space-y-1.5">
+              ${list.map(function (c) {
+                const canDel = (myName && c.authorName === myName) || isAdmin;
+                const timeStr = c.createdAt ? formatMonthDayTime(c.createdAt) : '';
+                return `
+                  <div class="flex items-start justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/70 text-[11.5px] leading-snug">
+                    <div class="min-w-0 break-words">
+                      <span class="font-extrabold text-slate-800 mr-1.5">${escapeHtml(c.authorName || '-')}</span>
+                      <span class="font-medium text-slate-700">${escapeHtml(c.text || '')}</span>
+                      ${timeStr ? `<span class="ml-1.5 text-[10px] font-semibold text-slate-400 whitespace-nowrap">${escapeHtml(timeStr)}</span>` : ''}
+                    </div>
+                    ${canDel ? `
+                      <button
+                        type="button"
+                        data-cmt-del="1"
+                        data-cmt-scope="${escapeHtml(scope)}"
+                        data-cmt-id="${escapeHtml(itemId)}"
+                        data-cmt-cid="${escapeHtml(c.id || '')}"
+                        class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-extrabold text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer transition"
+                        title="댓글 삭제"
+                      >✕</button>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `
+          : '';
+
+        const inputFormHtml = isOpen
+          ? `
+            <div class="flex items-center gap-1.5 pt-1">
+              <input
+                type="text"
+                data-cmt-input="1"
+                data-cmt-scope="${escapeHtml(scope)}"
+                data-cmt-id="${escapeHtml(itemId)}"
+                placeholder="한 줄 댓글 입력 (Enter로 등록)..."
+                class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-xs font-medium text-slate-800"
+              />
+              <button
+                type="button"
+                data-cmt-submit="1"
+                data-cmt-scope="${escapeHtml(scope)}"
+                data-cmt-id="${escapeHtml(itemId)}"
+                class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap shrink-0"
+              >등록</button>
+            </div>
+          `
+          : '';
+
+        return `
+          <div class="mt-2.5 pt-2 border-t border-slate-100 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                data-cmt-toggle="1"
+                data-cmt-scope="${escapeHtml(scope)}"
+                data-cmt-id="${escapeHtml(itemId)}"
+                class="inline-flex items-center gap-1 text-[11px] font-extrabold ${list.length > 0 ? 'text-slate-700' : 'text-slate-400 hover:text-slate-700'} cursor-pointer transition"
+              >
+                <span>💬</span>
+                <span>${list.length > 0 ? `댓글 ${list.length}개` : '댓글 달기'}</span>
+                <span class="text-[10px] text-slate-400">${isOpen ? '▴' : (list.length > 0 ? '+ 쓰기' : '▾')}</span>
+              </button>
+            </div>
+            ${itemsHtml}
+            ${inputFormHtml}
+          </div>
+        `;
       }
 
       function isUserWorking() {
@@ -2781,6 +2999,7 @@
         renderTabUI();
         renderOfficeFieldTab(user);
         renderFieldTab(user);
+        renderQuickSummaryBar();
         if (window.MinsokInventory && typeof window.MinsokInventory.render === 'function') {
           document.getElementById('frozenTabPanel').dataset.externalReady = '1';
           window.MinsokInventory.render();
@@ -2903,9 +3122,14 @@
         }
         dateHistoryWrapper.classList.toggle('hidden', !isField);
 
+        const quickSummaryInner = document.getElementById('quickSummaryInner');
         if (isOffice) {
           headerInner.classList.add('pc-wide-container');
           headerInner.classList.remove('md:max-w-[840px]');
+          if (quickSummaryInner) {
+            quickSummaryInner.classList.add('pc-wide-container');
+            quickSummaryInner.classList.remove('md:max-w-[840px]');
+          }
           mainContainer.classList.add('pc-wide-container', 'pc-office-main');
           mainContainer.classList.remove('md:max-w-[840px]');
           bottomTabInner.classList.add('pc-wide-container');
@@ -2913,6 +3137,10 @@
         } else {
           headerInner.classList.remove('pc-wide-container');
           headerInner.classList.add('md:max-w-[840px]');
+          if (quickSummaryInner) {
+            quickSummaryInner.classList.remove('pc-wide-container');
+            quickSummaryInner.classList.add('md:max-w-[840px]');
+          }
           mainContainer.classList.remove('pc-wide-container', 'pc-office-main');
           mainContainer.classList.add('md:max-w-[840px]');
           bottomTabInner.classList.remove('pc-wide-container');
@@ -2950,11 +3178,532 @@
       }
 
       // ---------------------------------------------------------
+      // 출근 한눈에 요약 바 (미확인 알림 · 미배송 · 오늘 미완료 반품 · 오늘 휴무)
+      // ---------------------------------------------------------
+      function renderQuickSummaryBar() {
+        const chipsEl = document.getElementById('quickSummaryChips');
+        if (!chipsEl) return;
+        const user = getCurrentUser();
+        if (!user) {
+          chipsEl.innerHTML = '';
+          return;
+        }
+
+        const todayKey = getDateKey();
+        // 1. 내 기준 미확인/미완료 알림 (메모리 계산 -> 읽기 0건)
+        const todayNotices = getNoticesForDateView(todayKey, todayKey);
+        const unreadNoticeCount = todayNotices.filter(function (n) {
+          return isNoticePendingForUser(user, n);
+        }).length;
+
+        // 2. 미배송 건수 (메모리 계산 -> 읽기 0건)
+        const pendingDeliveryCount = (state.pendingDeliveries || []).filter(function (d) {
+          return !d.done;
+        }).length;
+
+        // 3. 오늘 미완료 반품 건수 (returns.js에서 오늘 날짜 이미 구독 중 -> 읽기 0건)
+        const allowReturns = getUserPermission(user, 'returns') !== 'none';
+        let pendingReturnCount = 0;
+        if (allowReturns && window.MinsokReturns && typeof window.MinsokReturns.getTodayPendingCount === 'function') {
+          pendingReturnCount = window.MinsokReturns.getTodayPendingCount();
+        }
+
+        // 4. 오늘 휴무 인원 수 (연차 또는 휴무 토글 기준, 메모리 계산 -> 읽기 0건)
+        const offNames = new Set();
+        (state.annualLeaves || []).forEach(function (lv) {
+          if (lv.userName && lv.startDate && lv.startDate <= todayKey && todayKey <= (lv.endDate || lv.startDate)) {
+            offNames.add(lv.userName);
+          }
+        });
+        (state.users || []).forEach(function (u) {
+          if (u && u.name && u.workStatus === 'off') offNames.add(u.name);
+        });
+        const todayOffCount = offNames.size;
+
+        const allowSchedule = getUserPermission(user, 'schedule') !== 'none';
+        const chips = [];
+
+        chips.push(`
+          <button
+            type="button"
+            data-summary-jump="unreadNotice"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition border ${unreadNoticeCount > 0 ? 'bg-red-50 border-red-200 text-[#B30E2A] hover:bg-red-100' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100'}"
+          >
+            <span>📢</span>
+            <span>미확인 알림</span>
+            <span class="px-1.5 py-0.2 rounded-full text-[10px] ${unreadNoticeCount > 0 ? 'bg-[#B30E2A] text-white' : 'bg-slate-100 text-slate-500'}">${unreadNoticeCount}</span>
+          </button>
+        `);
+
+        if (allowSchedule) {
+          chips.push(`
+            <button
+              type="button"
+              data-summary-jump="pendingDelivery"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition border ${pendingDeliveryCount > 0 ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100'}"
+            >
+              <span>🚚</span>
+              <span>미배송</span>
+              <span class="px-1.5 py-0.2 rounded-full text-[10px] ${pendingDeliveryCount > 0 ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-500'}">${pendingDeliveryCount}</span>
+            </button>
+          `);
+        }
+
+        if (allowReturns) {
+          chips.push(`
+            <button
+              type="button"
+              data-summary-jump="pendingReturns"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition border ${pendingReturnCount > 0 ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100'}"
+            >
+              <span>↩️</span>
+              <span>미완료 반품</span>
+              <span class="px-1.5 py-0.2 rounded-full text-[10px] ${pendingReturnCount > 0 ? 'bg-rose-600 text-white' : 'bg-slate-100 text-slate-500'}">${pendingReturnCount}</span>
+            </button>
+          `);
+        }
+
+        chips.push(`
+          <button
+            type="button"
+            data-summary-jump="todayLeave"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition border ${todayOffCount > 0 ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100'}"
+          >
+            <span>🗓️</span>
+            <span>오늘 휴무</span>
+            <span class="px-1.5 py-0.2 rounded-full text-[10px] ${todayOffCount > 0 ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'}">${todayOffCount}명</span>
+          </button>
+        `);
+
+        chipsEl.innerHTML = chips.join('');
+      }
+
+      // ---------------------------------------------------------
+      // 전체 업무 통합 검색 (메모리 즉시 검색 + 30일 반품/한우발주 경량 검색)
+      // ---------------------------------------------------------
+      function openGlobalSearchModal() {
+        const modal = document.getElementById('globalSearchModal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        const input = document.getElementById('globalSearchInput');
+        if (input) {
+          input.value = state.globalSearchQuery || '';
+          setTimeout(function () { input.focus(); input.select(); }, 30);
+        }
+        renderGlobalSearchFilterBtns();
+        if (state.globalSearchQuery) {
+          renderGlobalSearchResults();
+        }
+      }
+
+      function closeGlobalSearchModal() {
+        const modal = document.getElementById('globalSearchModal');
+        if (modal) modal.classList.add('hidden');
+      }
+
+      function renderGlobalSearchFilterBtns() {
+        document.querySelectorAll('#globalSearchFilterRow [data-gs-filter]').forEach(function (btn) {
+          const active = btn.dataset.gsFilter === state.globalSearchFilter;
+          btn.className = active
+            ? 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap bg-slate-900 text-white'
+            : 'px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap bg-white border border-slate-200 text-slate-600 hover:bg-slate-100';
+        });
+      }
+
+      function fetchDeepSearchCacheIfNeeded() {
+        const now = Date.now();
+        // 60초 캐시: 같은 검색 세션에서 반복 조회 방지
+        if (state.globalSearchDeepCache && (now - state.globalSearchDeepCacheAt) < 60000) {
+          return Promise.resolve(state.globalSearchDeepCache);
+        }
+        if (!db) return Promise.resolve({ specs: [], returns: [] });
+
+        const user = getCurrentUser();
+        const allowSpec = user && getUserPermission(user, 'spec') !== 'none';
+        const allowReturns = user && getUserPermission(user, 'returns') !== 'none';
+
+        const cutoff30Date = new Date();
+        cutoff30Date.setDate(cutoff30Date.getDate() - 30);
+        const cutoff30Key = getDateKey(cutoff30Date);
+        const cutoff30Ts = now - (30 * 24 * 60 * 60 * 1000);
+
+        const specPromise = allowSpec
+          ? db.collection('hanwooSpecs').where('dateKey', '>=', cutoff30Key).get()
+              .then(function (snap) {
+                const list = [];
+                snap.forEach(function (doc) {
+                  const d = doc.data();
+                  if (d) list.push(Object.assign({ dateKey: doc.id }, d));
+                });
+                return list;
+              })
+              .catch(function () { return []; })
+          : Promise.resolve([]);
+
+        const retPromise = allowReturns
+          ? db.collection('hanwooReturns').where('createdAt', '>=', cutoff30Ts).get()
+              .then(function (snap) {
+                const list = [];
+                snap.forEach(function (doc) {
+                  const d = doc.data();
+                  if (d && d.id) list.push(d);
+                });
+                return list;
+              })
+              .catch(function () { return []; })
+          : Promise.resolve([]);
+
+        return Promise.all([specPromise, retPromise]).then(function (res) {
+          state.globalSearchDeepCache = { specs: res[0], returns: res[1] };
+          state.globalSearchDeepCacheAt = Date.now();
+          return state.globalSearchDeepCache;
+        });
+      }
+
+      function runGlobalSearch() {
+        const input = document.getElementById('globalSearchInput');
+        const q = (input ? input.value : state.globalSearchQuery || '').trim();
+        state.globalSearchQuery = q;
+        if (!q) {
+          state.globalSearchResults = [];
+          renderGlobalSearchResults();
+          showToast('검색어를 입력해 주세요.');
+          return;
+        }
+        const user = getCurrentUser();
+        if (!user) return;
+
+        state.globalSearchLoading = true;
+        renderGlobalSearchResults();
+
+        const qLower = q.toLowerCase();
+        const allowSchedule = getUserPermission(user, 'schedule') !== 'none';
+        const allowRibs = getUserPermission(user, 'ribs') !== 'none';
+        const allowSpec = getUserPermission(user, 'spec') !== 'none';
+        const allowReturns = getUserPermission(user, 'returns') !== 'none';
+
+        fetchDeepSearchCacheIfNeeded().then(function (deep) {
+          const hits = [];
+          const hasMatch = function (fields) {
+            return fields.some(function (f) {
+              return f != null && String(f).toLowerCase().includes(qLower);
+            });
+          };
+          const commentsText = function (arr) {
+            if (!Array.isArray(arr) || arr.length === 0) return '';
+            return arr.map(function (c) { return (c.authorName || '') + ' ' + (c.text || ''); }).join(' ');
+          };
+
+          // 1. 배송스케쥴 일정 (메모리)
+          if (allowSchedule) {
+            Object.keys(state.calendarSchedules || {}).forEach(function (dKey) {
+              (state.calendarSchedules[dKey] || []).forEach(function (sch) {
+                if (hasMatch([sch.title, sch.memo, sch.createdBy, dKey])) {
+                  hits.push({
+                    category: 'schedule',
+                    badge: '📅 일정',
+                    badgeCls: 'bg-blue-50 text-blue-700 border-blue-200',
+                    dateKey: dKey,
+                    title: (sch.time ? sch.time + ' ' : '') + (sch.title || ''),
+                    subtitle: [sch.memo, sch.createdBy ? '작성: ' + sch.createdBy : ''].filter(Boolean).join(' · '),
+                    sortKey: dKey + '_' + String(sch.createdAt || 0),
+                    target: { type: 'schedule', dateKey: dKey, id: sch.id }
+                  });
+                }
+              });
+            });
+
+            // 2. 배송대기 (메모리)
+            (state.pendingDeliveries || []).forEach(function (dlv) {
+              if (hasMatch([dlv.content, dlv.authorName, dlv.doneBy, commentsText(dlv.comments)])) {
+                const dKey = dlv.createdAt ? getDateKey(new Date(dlv.createdAt)) : getDateKey();
+                hits.push({
+                  category: 'schedule',
+                  badge: dlv.done ? '🚚 배차완료' : '🚚 배송대기',
+                  badgeCls: dlv.done ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200',
+                  dateKey: dKey,
+                  title: dlv.content || '',
+                  subtitle: ['작성: ' + (dlv.authorName || '-'), dlv.done && dlv.doneBy ? '완료: ' + dlv.doneBy : ''].filter(Boolean).join(' · '),
+                  sortKey: dKey + '_' + String(dlv.createdAt || 0),
+                  target: { type: 'delivery', id: dlv.id }
+                });
+              }
+            });
+          }
+
+          // 3. 알림 (메모리)
+          Object.keys(state.noticesByDate || {}).forEach(function (dKey) {
+            (state.noticesByDate[dKey] || []).forEach(function (ntc) {
+              if (hasMatch([ntc.content, ntc.authorName, ntc.targetPart, ntc.handledBy, commentsText(ntc.comments)])) {
+                hits.push({
+                  category: 'field',
+                  badge: ntc.isUrgent ? '🚨 긴급알림' : '📢 알림',
+                  badgeCls: ntc.isUrgent ? 'bg-red-50 text-red-700 border-red-200' : 'bg-slate-100 text-slate-700 border-slate-200',
+                  dateKey: dKey,
+                  title: ntc.content || '',
+                  subtitle: [ntc.authorName, ntc.targetPart && ntc.targetPart !== '전체' ? '대상: ' + ntc.targetPart : '', ntc.handledBy ? '처리: ' + ntc.handledBy : ''].filter(Boolean).join(' · '),
+                  sortKey: dKey + '_' + String(ntc.createdAt || 0),
+                  target: { type: 'notice', dateKey: dKey, id: ntc.id }
+                });
+              }
+            });
+          });
+
+          // 4. 짝갈비 / 생고기 (메모리 via MinsokRibs)
+          if (allowRibs && window.MinsokRibs && typeof window.MinsokRibs.getSearchableData === 'function') {
+            const rData = window.MinsokRibs.getSearchableData();
+            (rData.notices || []).forEach(function (it) {
+              if (hasMatch([it.content, it.authorName, commentsText(it.comments)])) {
+                const dKey = it.dateKey || (it.createdAt ? getDateKey(new Date(it.createdAt)) : getDateKey());
+                hits.push({
+                  category: 'ribs',
+                  badge: '🥩 짝갈비공지',
+                  badgeCls: 'bg-rose-50 text-[#B30E2A] border-rose-200',
+                  dateKey: dKey,
+                  title: (it.content || '').split('\n')[0] || it.content || '',
+                  subtitle: '작성: ' + (it.authorName || '-'),
+                  sortKey: dKey + '_' + String(it.createdAt || 0),
+                  target: { type: 'ribs', subTab: 'notice', dateKey: dKey, id: it.id }
+                });
+              }
+            });
+            (rData.rawMeatNotices || []).forEach(function (it) {
+              if (hasMatch([it.content, it.authorName, commentsText(it.comments)])) {
+                const dKey = it.dateKey || (it.createdAt ? getDateKey(new Date(it.createdAt)) : getDateKey());
+                hits.push({
+                  category: 'ribs',
+                  badge: '🥩 생고기공지',
+                  badgeCls: 'bg-rose-50 text-rose-700 border-rose-200',
+                  dateKey: dKey,
+                  title: (it.content || '').split('\n')[0] || it.content || '',
+                  subtitle: '작성: ' + (it.authorName || '-'),
+                  sortKey: dKey + '_' + String(it.createdAt || 0),
+                  target: { type: 'ribs', subTab: 'rawMeat', dateKey: dKey, id: it.id }
+                });
+              }
+            });
+            (rData.orders || []).forEach(function (ord) {
+              if (hasMatch([ord.vendor, ord.region, ord.grade, ord.note, ord.authorName])) {
+                const dKey = ord.dateKey || (ord.createdAt ? getDateKey(new Date(ord.createdAt)) : getDateKey());
+                hits.push({
+                  category: 'ribs',
+                  badge: '🥩 짝갈비발주',
+                  badgeCls: 'bg-amber-50 text-amber-800 border-amber-200',
+                  dateKey: dKey,
+                  title: [ord.vendor, ord.region ? '(' + ord.region + ')' : '', ord.grade, ord.qty ? ord.qty + '짝' : ''].filter(Boolean).join(' '),
+                  subtitle: [ord.days, ord.note, ord.authorName].filter(Boolean).join(' · '),
+                  sortKey: dKey + '_' + String(ord.createdAt || 0),
+                  target: { type: 'ribs', subTab: 'order', dateKey: dKey, id: ord.id }
+                });
+              }
+            });
+          }
+
+          // 5. 한우 당일생산발주 (최근 30일 경량 조회)
+          if (allowSpec) {
+            (deep.specs || []).forEach(function (specDoc) {
+              const dKey = specDoc.dateKey || '';
+              (specDoc.orders || []).forEach(function (ord) {
+                const itemsText = (ord.items || []).map(function (it) {
+                  return [it.grade, it.partName, it.qty, it.note].filter(Boolean).join(' ');
+                }).join(' / ');
+                if (hasMatch([ord.vendor, ord.authorName, ord.rolloverInfo, itemsText, commentsText(ord.comments)])) {
+                  hits.push({
+                    category: 'spec',
+                    badge: '📋 한우발주',
+                    badgeCls: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                    dateKey: dKey,
+                    title: ord.vendor || '(거래처 없음)',
+                    subtitle: [itemsText, ord.authorName ? '작성: ' + ord.authorName : ''].filter(Boolean).join(' · '),
+                    sortKey: dKey + '_' + String(ord.createdAt || 0),
+                    target: { type: 'specOrder', dateKey: dKey, id: ord.id }
+                  });
+                }
+              });
+            });
+          }
+
+          // 6. 반품관리 (최근 30일 텍스트 경량 조회)
+          if (allowReturns) {
+            (deep.returns || []).forEach(function (ret) {
+              if (hasMatch([ret.vendor, ret.product, ret.reason, ret.handling, ret.memo, ret.officeComment, ret.authorName, commentsText(ret.comments)])) {
+                const isFieldKind = ret.kind === 'field';
+                hits.push({
+                  category: 'returns',
+                  badge: isFieldKind ? '↩️ 현장반품' : '↩️ 반품접수',
+                  badgeCls: isFieldKind ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-blue-50 text-blue-700 border-blue-200',
+                  dateKey: ret.dateKey || '',
+                  title: [ret.vendor, isFieldKind ? ret.weight : ret.product].filter(Boolean).join(' · '),
+                  subtitle: [ret.reason, isFieldKind ? ret.officeComment : ret.handling, ret.done ? '처리완료' : '처리대기'].filter(Boolean).join(' · '),
+                  sortKey: (ret.dateKey || '') + '_' + String(ret.createdAt || 0),
+                  target: { type: 'return', dateKey: ret.dateKey, kind: isFieldKind ? 'field' : 'office', id: ret.id }
+                });
+              }
+            });
+          }
+
+          // 7. 연차 (메모리)
+          (state.annualLeaves || []).forEach(function (lv) {
+            if (hasMatch([lv.userName, lv.userPart, lv.type, lv.memo, lv.startDate, lv.endDate])) {
+              hits.push({
+                category: 'leave',
+                badge: '🗓️ ' + (lv.type || '연차'),
+                badgeCls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                dateKey: lv.startDate || '',
+                title: lv.userName + (lv.userPart ? ' (' + lv.userPart + ')' : ''),
+                subtitle: [(lv.startDate === lv.endDate || !lv.endDate) ? lv.startDate : `${lv.startDate} ~ ${lv.endDate}`, lv.memo].filter(Boolean).join(' · '),
+                sortKey: (lv.startDate || '') + '_' + String(lv.createdAt || 0),
+                target: { type: 'leave', dateKey: lv.startDate }
+              });
+            }
+          });
+
+          hits.sort(function (a, b) {
+            return String(b.sortKey || '').localeCompare(String(a.sortKey || ''));
+          });
+
+          state.globalSearchResults = hits.slice(0, 80);
+          state.globalSearchLoading = false;
+          renderGlobalSearchResults();
+        });
+      }
+
+      function renderGlobalSearchResults() {
+        const box = document.getElementById('globalSearchResults');
+        if (!box) return;
+
+        if (state.globalSearchLoading) {
+          box.innerHTML = '<p class="py-10 text-center text-xs font-bold text-slate-400">⏳ 전체 업무 내역을 검색 중입니다...</p>';
+          return;
+        }
+        if (!state.globalSearchQuery) {
+          box.innerHTML = '<p class="py-10 text-center text-xs font-bold text-slate-400">거래처명이나 키워드를 입력하고 검색을 누르세요.<br/><span class="text-[11px] font-medium text-slate-400">배송스케쥴 · 알림 · 한우발주(30일) · 짝갈비/생고기 · 반품(30일) · 연차를 한 번에 찾습니다.</span></p>';
+          return;
+        }
+
+        const filtered = (state.globalSearchResults || []).filter(function (item) {
+          return state.globalSearchFilter === 'all' || item.category === state.globalSearchFilter;
+        });
+
+        if (filtered.length === 0) {
+          box.innerHTML = `<p class="py-10 text-center text-xs font-bold text-slate-400">'${escapeHtml(state.globalSearchQuery)}'에 해당하는 결과가 없습니다.</p>`;
+          return;
+        }
+
+        box.innerHTML = `
+          <div class="text-[11px] font-extrabold text-slate-500 pb-1">검색 결과 ${filtered.length}건 (누르면 해당 항목으로 이동)</div>
+          <div class="space-y-1.5">
+            ${filtered.map(function (hit, idx) {
+              return `
+                <button
+                  type="button"
+                  data-gs-hit-idx="${idx}"
+                  class="w-full text-left p-3 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 hover:border-slate-300 transition cursor-pointer flex items-center justify-between gap-2.5"
+                >
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="px-1.5 py-0.5 rounded-md border text-[10px] font-extrabold shrink-0 ${hit.badgeCls}">${escapeHtml(hit.badge)}</span>
+                      ${hit.dateKey ? `<span class="text-[11px] font-extrabold text-slate-400">${escapeHtml(hit.dateKey)}</span>` : ''}
+                    </div>
+                    <p class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${escapeHtml(hit.title)}</p>
+                    ${hit.subtitle ? `<p class="text-[11px] font-medium text-slate-500 truncate">${escapeHtml(hit.subtitle)}</p>` : ''}
+                  </div>
+                  <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-extrabold shrink-0 whitespace-nowrap">이동 →</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      function jumpToGlobalSearchResult(hit) {
+        if (!hit || !hit.target) return;
+        const t = hit.target;
+        const me = getCurrentUser();
+        closeGlobalSearchModal();
+
+        if (t.type === 'schedule') {
+          state.activeTab = 'officeField';
+          if (t.dateKey) {
+            const parts = t.dateKey.split('-').map(Number);
+            if (parts.length === 3) {
+              state.calViewYear = parts[0];
+              state.calViewMonth = parts[1] - 1;
+              state.selectedCalDate = t.dateKey;
+            }
+          }
+          renderTabUI();
+          if (me) renderOfficeFieldTab(me);
+          if (t.dateKey && t.id) {
+            setTimeout(function () { openScheduleDetailModal(t.dateKey, t.id); }, 100);
+          }
+          return;
+        }
+
+        if (t.type === 'delivery') {
+          state.activeTab = 'officeField';
+          renderTabUI();
+          if (me) renderOfficeFieldTab(me);
+          setTimeout(function () {
+            const el = document.querySelector(`[data-delivery-card-id="${t.id}"]`) || document.getElementById('fieldReportList');
+            if (el) {
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              el.classList.add('ring-2', 'ring-amber-500', 'rounded-xl');
+              setTimeout(function () { el.classList.remove('ring-2', 'ring-amber-500', 'rounded-xl'); }, 2200);
+            }
+          }, 120);
+          return;
+        }
+
+        if (t.type === 'notice') {
+          state.activeTab = 'field';
+          if (t.dateKey) state.selectedNoticeDate = t.dateKey;
+          state.noticeFilter = 'all';
+          renderTabUI();
+          if (me) renderFieldTab(me);
+          setTimeout(function () { scrollToNoticeCard(t.id); }, 120);
+          return;
+        }
+
+        if (t.type === 'ribs') {
+          state.activeTab = 'ribs';
+          renderTabUI();
+          if (window.MinsokRibs && typeof window.MinsokRibs.jumpToItem === 'function') {
+            window.MinsokRibs.jumpToItem(t.dateKey, t.subTab, t.id);
+          }
+          return;
+        }
+
+        if (t.type === 'specOrder') {
+          state.activeTab = 'hanwooSpec';
+          renderTabUI();
+          if (window.MinsokHanwooSpec && typeof window.MinsokHanwooSpec.jumpToOrder === 'function') {
+            window.MinsokHanwooSpec.jumpToOrder(t.dateKey, t.id);
+          }
+          return;
+        }
+
+        if (t.type === 'return') {
+          state.activeTab = 'returns';
+          renderTabUI();
+          if (window.MinsokReturns && typeof window.MinsokReturns.jumpToItem === 'function') {
+            window.MinsokReturns.jumpToItem(t.dateKey, t.kind, t.id);
+          }
+          return;
+        }
+
+        if (t.type === 'leave') {
+          openLeaveModal();
+        }
+      }
+
+      // ---------------------------------------------------------
       // 탭 1: [사무실&현장] 월간 캘린더 + 사무실/현장 소통 렌더링
       // ---------------------------------------------------------
       function renderOfficeFieldTab(user) {
         renderCalendar();
         renderOfficeAndFieldPosts(user);
+        renderQuickSummaryBar();
       }
 
       function renderCalendar() {
@@ -2983,8 +3732,6 @@
           const dayOfWeek = cellDate.getDay();
 
           const schedules = state.calendarSchedules[cellKey] || [];
-          const officeCount = (state.officePostsByDate[cellKey] || []).length;
-          const fieldCount = (state.fieldReportsByDate[cellKey] || []).length;
 
           let dayNumColor = isCurrentMonth ? 'text-slate-800' : 'text-slate-300';
           if (isCurrentMonth && dayOfWeek === 0) dayNumColor = 'text-red-500';
@@ -3167,7 +3914,7 @@
                 : `<p class="text-xs sm:text-[13px] font-semibold mt-1 whitespace-pre-wrap break-words leading-relaxed ${item.done ? 'line-through text-slate-400' : 'text-slate-800'}">${escapeHtml(item.content)}</p>`;
 
               return `
-                <div class="py-3 ${item.done && !isEditingDelivery ? 'opacity-80' : ''}">
+                <div data-delivery-card-id="${escapeHtml(item.id)}" class="py-3 ${item.done && !isEditingDelivery ? 'opacity-80' : ''}">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-1.5 flex-wrap min-w-0">
                       <span class="text-xs font-extrabold text-slate-900">작성: ${escapeHtml(item.authorName || '')}</span>
@@ -3194,6 +3941,7 @@
                   </div>
                   ${bodyHtml}
                   ${isEditingDelivery ? '' : actionHtml}
+                  ${isEditingDelivery ? '' : renderCommentsHtml(item.comments, { scope: 'delivery', itemId: item.id, isOpen: state.openCommentKeys.has('delivery:' + item.id) })}
                 </div>
               `;
             }).join('');
@@ -3292,6 +4040,7 @@
           unreadBadge.classList.add('hidden');
         }
         updateAppBadge(unreadToday.length);
+        renderQuickSummaryBar();
 
         const stickyBanner = document.getElementById('unreadStickyBanner');
         const bannerActionBtn = document.getElementById('unreadBannerConfirmBtn');
@@ -3620,6 +4369,7 @@
               </div>
 
               ${expandedHtml}
+              ${renderCommentsHtml(item.comments, { scope: 'notice', itemId: item.id, isOpen: state.openCommentKeys.has('notice:' + item.id) })}
             </article>
           `;
         }).join('');
@@ -5661,6 +6411,225 @@
           closeConfirmModal();
           if (typeof cb === 'function') cb();
         });
+
+        // --- 출근 요약 바 칩 클릭 ---
+        const quickSummaryChipsEl = document.getElementById('quickSummaryChips');
+        if (quickSummaryChipsEl) {
+          quickSummaryChipsEl.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-summary-jump]');
+            if (!btn) return;
+            const kind = btn.dataset.summaryJump;
+            const me = getCurrentUser();
+            if (!me) return;
+
+            if (kind === 'unreadNotice') {
+              state.activeTab = 'field';
+              state.selectedNoticeDate = getDateKey();
+              state.noticeFilter = 'all';
+              renderTabUI();
+              renderFieldTab(me);
+              const banner = document.getElementById('unreadStickyBanner');
+              if (banner && !banner.classList.contains('hidden') && banner.dataset.noticeId) {
+                setTimeout(function () { scrollToNoticeCard(banner.dataset.noticeId); }, 100);
+              }
+            } else if (kind === 'pendingDelivery') {
+              state.activeTab = 'officeField';
+              renderTabUI();
+              renderOfficeFieldTab(me);
+              setTimeout(function () {
+                const el = document.getElementById('fieldReportList');
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }, 100);
+            } else if (kind === 'pendingReturns') {
+              state.activeTab = 'returns';
+              renderTabUI();
+              if (window.MinsokReturns && typeof window.MinsokReturns.jumpToTodayPending === 'function') {
+                window.MinsokReturns.jumpToTodayPending();
+              }
+            } else if (kind === 'todayLeave') {
+              openLeaveModal();
+            }
+          });
+        }
+
+        // --- 통합 검색 모달 이벤트 ---
+        const openGsBtn = document.getElementById('openGlobalSearchBtn');
+        if (openGsBtn) openGsBtn.addEventListener('click', openGlobalSearchModal);
+        const closeGsBtn = document.getElementById('closeGlobalSearchBtn');
+        if (closeGsBtn) closeGsBtn.addEventListener('click', closeGlobalSearchModal);
+        const gsModalEl = document.getElementById('globalSearchModal');
+        if (gsModalEl) {
+          gsModalEl.addEventListener('click', function (e) {
+            if (e.target === gsModalEl) closeGlobalSearchModal();
+          });
+        }
+        const runGsBtn = document.getElementById('runGlobalSearchBtn');
+        if (runGsBtn) runGsBtn.addEventListener('click', runGlobalSearch);
+        const gsInputEl = document.getElementById('globalSearchInput');
+        if (gsInputEl) {
+          gsInputEl.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              runGlobalSearch();
+            } else if (e.key === 'Escape') {
+              closeGlobalSearchModal();
+            }
+          });
+        }
+        const gsFilterRow = document.getElementById('globalSearchFilterRow');
+        if (gsFilterRow) {
+          gsFilterRow.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-gs-filter]');
+            if (!btn) return;
+            state.globalSearchFilter = btn.dataset.gsFilter || 'all';
+            renderGlobalSearchFilterBtns();
+            renderGlobalSearchResults();
+          });
+        }
+        const gsResultsEl = document.getElementById('globalSearchResults');
+        if (gsResultsEl) {
+          gsResultsEl.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-gs-hit-idx]');
+            if (!btn) return;
+            const idx = Number(btn.dataset.gsHitIdx);
+            const filtered = (state.globalSearchResults || []).filter(function (item) {
+              return state.globalSearchFilter === 'all' || item.category === state.globalSearchFilter;
+            });
+            if (filtered[idx]) jumpToGlobalSearchResult(filtered[idx]);
+          });
+        }
+
+        // --- [알림 / 배송대기] 카드 한 줄 댓글 공통 이벤트 처리 ---
+        function submitIndexCardComment(scope, itemId) {
+          const user = getCurrentUser();
+          if (!user || !db || !itemId) return;
+          const inputEl = document.querySelector(`[data-cmt-input="1"][data-cmt-scope="${scope}"][data-cmt-id="${itemId}"]`);
+          const text = inputEl ? inputEl.value.trim() : '';
+          if (!text) {
+            showToast('댓글 내용을 입력해 주세요.');
+            return;
+          }
+          const cmt = {
+            id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            authorName: user.name,
+            text: text,
+            createdAt: Date.now()
+          };
+
+          if (scope === 'delivery') {
+            const target = (state.pendingDeliveries || []).find(function (d) { return d.id === itemId; });
+            if (!target) return;
+            if (inputEl) inputEl.value = '';
+            db.collection(COLLECTIONS.pendingDeliveries).doc(itemId).update({
+              comments: firebase.firestore.FieldValue.arrayUnion(cmt)
+            }).then(function () {
+              showToast('댓글이 등록되었습니다.');
+              sendFcmPushToAuthor(target.authorName, `[배송대기 댓글] ${user.name}`, text, user.name);
+            }).catch(function (err) {
+              console.error('배송대기 댓글 저장 오류:', err);
+              showToast('댓글 등록 중 오류가 발생했습니다.');
+            });
+          } else if (scope === 'notice') {
+            const target = findNoticeById(itemId);
+            if (!target) return;
+            if (inputEl) inputEl.value = '';
+            db.collection(COLLECTIONS.broadcasts).doc(itemId).update({
+              comments: firebase.firestore.FieldValue.arrayUnion(cmt)
+            }).then(function () {
+              showToast('댓글이 등록되었습니다.');
+              sendFcmPushToAuthor(target.authorName, `[알림 댓글] ${user.name}`, text, user.name);
+            }).catch(function (err) {
+              console.error('알림 댓글 저장 오류:', err);
+              showToast('댓글 등록 중 오류가 발생했습니다.');
+            });
+          }
+        }
+
+        function deleteIndexCardComment(scope, itemId, cid) {
+          const user = getCurrentUser();
+          if (!user || !db || !itemId || !cid) return;
+          const target = scope === 'delivery'
+            ? (state.pendingDeliveries || []).find(function (d) { return d.id === itemId; })
+            : findNoticeById(itemId);
+          if (!target) return;
+          const list = Array.isArray(target.comments) ? target.comments : [];
+          const foundCmt = list.find(function (c) { return c.id === cid; });
+          if (!foundCmt) return;
+          if (foundCmt.authorName !== user.name && user.isAdmin !== true) {
+            showToast('본인이 작성한 댓글 또는 관리자만 삭제할 수 있습니다.');
+            return;
+          }
+          const nextComments = list.filter(function (c) { return c.id !== cid; });
+          const col = scope === 'delivery' ? COLLECTIONS.pendingDeliveries : COLLECTIONS.broadcasts;
+          db.collection(col).doc(itemId).update({ comments: nextComments })
+            .then(function () { showToast('댓글이 삭제되었습니다.'); })
+            .catch(function (err) {
+              console.error('댓글 삭제 오류:', err);
+              showToast('댓글 삭제 중 오류가 발생했습니다.');
+            });
+        }
+
+        function handleIndexCommentClick(e) {
+          const toggleBtn = e.target.closest('[data-cmt-toggle="1"]');
+          if (toggleBtn) {
+            const sc = toggleBtn.dataset.cmtScope;
+            if (sc !== 'delivery' && sc !== 'notice') return;
+            const itemId = toggleBtn.dataset.cmtId;
+            const key = sc + ':' + itemId;
+            if (state.openCommentKeys.has(key)) state.openCommentKeys.delete(key);
+            else state.openCommentKeys.add(key);
+            const me = getCurrentUser();
+            if (me) {
+              if (sc === 'delivery') renderOfficeFieldTab(me);
+              else renderFieldTab(me);
+            }
+            if (state.openCommentKeys.has(key)) {
+              setTimeout(function () {
+                const inp = document.querySelector(`[data-cmt-input="1"][data-cmt-scope="${sc}"][data-cmt-id="${itemId}"]`);
+                if (inp) inp.focus();
+              }, 30);
+            }
+            return true;
+          }
+
+          const submitBtn = e.target.closest('[data-cmt-submit="1"]');
+          if (submitBtn) {
+            const sc = submitBtn.dataset.cmtScope;
+            if (sc !== 'delivery' && sc !== 'notice') return;
+            submitIndexCardComment(sc, submitBtn.dataset.cmtId);
+            return true;
+          }
+
+          const delBtn = e.target.closest('[data-cmt-del="1"]');
+          if (delBtn) {
+            const sc = delBtn.dataset.cmtScope;
+            if (sc !== 'delivery' && sc !== 'notice') return;
+            deleteIndexCardComment(sc, delBtn.dataset.cmtId, delBtn.dataset.cmtCid);
+            return true;
+          }
+          return false;
+        }
+
+        function handleIndexCommentKeydown(e) {
+          if (e.key !== 'Enter') return;
+          const inp = e.target && e.target.closest ? e.target.closest('[data-cmt-input="1"]') : null;
+          if (!inp) return;
+          const sc = inp.dataset.cmtScope;
+          if (sc !== 'delivery' && sc !== 'notice') return;
+          e.preventDefault();
+          submitIndexCardComment(sc, inp.dataset.cmtId);
+        }
+
+        const deliveryPanelForCmt = document.getElementById('fieldReportList');
+        if (deliveryPanelForCmt) {
+          deliveryPanelForCmt.addEventListener('click', handleIndexCommentClick);
+          deliveryPanelForCmt.addEventListener('keydown', handleIndexCommentKeydown);
+        }
+        const noticeListForCmt = document.getElementById('noticeList');
+        if (noticeListForCmt) {
+          noticeListForCmt.addEventListener('click', handleIndexCommentClick);
+          noticeListForCmt.addEventListener('keydown', handleIndexCommentKeydown);
+        }
       }
 
       // =========================================================
@@ -5713,6 +6682,9 @@
         sendFcmPushForHanwooSpec: sendFcmPushForHanwooSpec,
         sendFcmPushForFrozenInventory: sendFcmPushForFrozenInventory,
         sendFcmPushForReturnsOfficeAdmins: sendFcmPushForReturnsOfficeAdmins,
+        sendFcmPushToAuthor: sendFcmPushToAuthor,
+        renderCommentsHtml: renderCommentsHtml,
+        refreshSummaryBar: renderQuickSummaryBar,
         canViewCategory: canViewCategory,
         canEditCategory: canEditCategory,
         getUserPermission: getUserPermission
@@ -5726,10 +6698,9 @@
       function sendFcmPushForFrozenInventory(senderName) {
         try {
           if (!IS_PROD_HOST || !db) return;
-          db.collection(COLLECTIONS.users).get().then(function (snapshot) {
+          getUsersForPush().then(function (users) {
             const tokenSet = new Set();
-            snapshot.forEach(function (doc) {
-              const u = doc.data();
+            users.forEach(function (u) {
               if (!u || u.workStatus === 'off') return;
               if (u.name === senderName) return;
               collectUserTokens(u, tokenSet);
