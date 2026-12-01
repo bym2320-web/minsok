@@ -101,6 +101,7 @@
     fieldItems: [],
 
     // 사무실 반품접수 폼
+    editingOfficeId: null,
     channel: '카카오채널', // '카카오채널' | '전화'
     vendor: '',
     product: '',
@@ -111,6 +112,7 @@
     officeCompressing: false,
 
     // 현장 저울/무게 등록 폼
+    editingFieldId: null,
     fieldVendor: '',
     fieldWeight: '',
     fieldReason: '',
@@ -118,8 +120,9 @@
     fieldPhotos: [], // [{ dataUrl, origSize, compSize }]
     fieldCompressing: false,
 
-    // 현장 건별 사무실 코멘트 입력 상태 { [id]: text }
+    // 현장 건별 사무실 코멘트 입력 상태 { [id]: text } & 완료 후 코멘트 수정 모드 { [id]: true }
     officeCommentDrafts: {},
+    editingFieldComments: {},
 
     // 업체명 통합 검색 상태 (최근 30일 전체: 반품 접수 + 현장 반품처리)
     searchQuery: '',
@@ -383,6 +386,32 @@
       });
   }
 
+  function resetOfficeForm() {
+    retState.editingOfficeId = null;
+    retState.channel = '카카오채널';
+    retState.vendor = '';
+    retState.product = '';
+    retState.reason = '';
+    retState.pickupDate = '';
+    retState.handling = '';
+    retState.officePhotos = [];
+  }
+
+  function resetFieldForm() {
+    retState.editingFieldId = null;
+    retState.fieldVendor = '';
+    retState.fieldWeight = '';
+    retState.fieldReason = '';
+    retState.fieldMemo = '';
+    retState.fieldPhotos = [];
+  }
+
+  function clearEditStatesOnDateChange() {
+    if (retState.editingOfficeId) resetOfficeForm();
+    if (retState.editingFieldId) resetFieldForm();
+    retState.editingFieldComments = {};
+  }
+
   function submitOfficeReturn() {
     const b = getBridge();
     if (!b) return;
@@ -398,12 +427,38 @@
     }
 
     const now = Date.now();
-    const id = 'retoff_' + now + '_' + Math.random().toString(36).slice(2, 6);
     const photos = (retState.officePhotos || []).map(function (p) { return p.dataUrl; });
     const photoMeta = (retState.officePhotos || []).map(function (p) {
       return { origSize: p.origSize || 0, compSize: p.compSize || 0 };
     });
 
+    if (retState.editingOfficeId) {
+      const editId = retState.editingOfficeId;
+      db.collection(COLLECTION).doc(editId).update({
+        channel: retState.channel || '카카오채널',
+        vendor: vendor,
+        product: product,
+        reason: (retState.reason || '').trim(),
+        pickupDate: (retState.pickupDate || '').trim(),
+        handling: (retState.handling || '').trim(),
+        photos: photos,
+        photoMeta: photoMeta,
+        updatedBy: user.name,
+        updatedAt: now
+      })
+        .then(function () {
+          resetOfficeForm();
+          render();
+          b.showToast('반품 접수 내역이 수정되었습니다.');
+        })
+        .catch(function (err) {
+          console.error('사무실 반품 수정 오류:', err);
+          b.showToast('수정 중 오류가 발생했습니다. 사진 용량을 줄여 다시 시도해 주세요.');
+        });
+      return;
+    }
+
+    const id = 'retoff_' + now + '_' + Math.random().toString(36).slice(2, 6);
     const payload = {
       id: id,
       kind: 'office',
@@ -425,12 +480,7 @@
 
     db.collection(COLLECTION).doc(id).set(payload)
       .then(function () {
-        retState.vendor = '';
-        retState.product = '';
-        retState.reason = '';
-        retState.pickupDate = '';
-        retState.handling = '';
-        retState.officePhotos = [];
+        resetOfficeForm();
         render();
         b.showToast('반품 접수 내역이 등록되었습니다.');
         if (typeof b.sendFcmPushForReturnsOfficeAdmins === 'function') {
@@ -457,12 +507,36 @@
     }
 
     const now = Date.now();
-    const id = 'retfld_' + now + '_' + Math.random().toString(36).slice(2, 6);
     const photos = (retState.fieldPhotos || []).map(function (p) { return p.dataUrl; });
     const photoMeta = (retState.fieldPhotos || []).map(function (p) {
       return { origSize: p.origSize || 0, compSize: p.compSize || 0 };
     });
 
+    if (retState.editingFieldId) {
+      const editId = retState.editingFieldId;
+      db.collection(COLLECTION).doc(editId).update({
+        vendor: vendor,
+        weight: (retState.fieldWeight || '').trim(),
+        reason: (retState.fieldReason || '').trim(),
+        memo: (retState.fieldMemo || '').trim(),
+        photos: photos,
+        photoMeta: photoMeta,
+        updatedBy: user.name,
+        updatedAt: now
+      })
+        .then(function () {
+          resetFieldForm();
+          render();
+          b.showToast('현장 반품 내역이 수정되었습니다.');
+        })
+        .catch(function (err) {
+          console.error('현장 반품 수정 오류:', err);
+          b.showToast('수정 중 오류가 발생했습니다.');
+        });
+      return;
+    }
+
+    const id = 'retfld_' + now + '_' + Math.random().toString(36).slice(2, 6);
     const payload = {
       id: id,
       kind: 'field',
@@ -483,11 +557,7 @@
 
     db.collection(COLLECTION).doc(id).set(payload)
       .then(function () {
-        retState.fieldVendor = '';
-        retState.fieldWeight = '';
-        retState.fieldReason = '';
-        retState.fieldMemo = '';
-        retState.fieldPhotos = [];
+        resetFieldForm();
         render();
         b.showToast('현장 반품 중량/사진이 등록되었습니다.');
         if (typeof b.sendFcmPushForReturnsOfficeAdmins === 'function') {
@@ -533,10 +603,11 @@
     const curUser = b && typeof b.getCurrentUser === 'function' ? b.getCurrentUser() : null;
     const isToday = retState.selectedDate === getTodayKey();
 
+    const isEditingOffice = !!retState.editingOfficeId;
     const formHtml = `
-      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-3">
+      <section id="retOfficeFormSection" class="bg-white rounded-2xl border ${isEditingOffice ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200/80'} shadow-sm p-3.5 sm:p-4 space-y-3">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <h3 class="text-sm font-extrabold text-slate-900">📞 반품 접수 등록 (업체 사진 · 양식)</h3>
+          <h3 class="text-sm font-extrabold ${isEditingOffice ? 'text-blue-700' : 'text-slate-900'}">${isEditingOffice ? '✏️ 반품 접수 내역 수정 중' : '📞 반품 접수 등록 (업체 사진 · 양식)'}</h3>
           <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
             <button type="button" data-ret-channel="카카오채널" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${retState.channel === '카카오채널' ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600'}">&lt;카카오채널&gt;</button>
             <button type="button" data-ret-channel="전화" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${retState.channel === '전화' ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600'}">&lt;전화&gt;</button>
@@ -578,10 +649,13 @@
         </div>
 
         <div class="flex items-center justify-between gap-2 pt-1 flex-wrap">
-          <span class="text-[11px] font-bold text-slate-400">작성자: ${esc(curUser ? curUser.name : '')}</span>
-          <button type="button" data-ret-submit-office="1" class="px-4 py-2.5 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] text-white text-xs font-extrabold shadow-sm cursor-pointer transition">
-            반품 접수 등록
-          </button>
+          <span class="text-[11px] font-bold text-slate-400">${isEditingOffice ? '수정자' : '작성자'}: ${esc(curUser ? curUser.name : '')}</span>
+          <div class="flex items-center gap-1.5">
+            ${isEditingOffice ? `<button type="button" data-ret-cancel-edit-off="1" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer transition">취소</button>` : ''}
+            <button type="button" data-ret-submit-office="1" class="px-4 py-2.5 rounded-xl ${isEditingOffice ? 'bg-blue-600 hover:bg-blue-700' : 'bg-[#B30E2A] hover:bg-[#960B22]'} text-white text-xs font-extrabold shadow-sm cursor-pointer transition">
+              ${isEditingOffice ? '수정 저장' : '반품 접수 등록'}
+            </button>
+          </div>
         </div>
       </section>
     `;
@@ -590,17 +664,20 @@
       ? `<div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center text-xs font-bold text-slate-400">${esc(formatDateKo(retState.selectedDate))}에 등록된 반품 접수 내역이 없습니다.</div>`
       : retState.officeItems.map(function (it) {
           const canDel = (curUser && it.authorName === curUser.name) || isAdminUser();
+          const isEditingThis = retState.editingOfficeId === it.id;
           return `
-            <article data-ret-card-id="${esc(it.id)}" class="bg-white rounded-2xl border ${it.done ? 'border-emerald-300 bg-emerald-50/20 opacity-75' : 'border-slate-200/90'} shadow-sm p-3.5 sm:p-4 space-y-2.5 transition">
+            <article data-ret-card-id="${esc(it.id)}" class="bg-white rounded-2xl border ${isEditingThis ? 'border-blue-400 ring-2 ring-blue-100' : (it.done ? 'border-emerald-300 bg-emerald-50/20 opacity-75' : 'border-slate-200/90')} shadow-sm p-3.5 sm:p-4 space-y-2.5 transition">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-1.5 flex-wrap min-w-0">
                   <span class="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-extrabold">&lt;${esc(it.channel || '카카오채널')}&gt;</span>
                   <span class="text-xs font-extrabold text-slate-900">등록: ${esc(it.authorName || '-')}</span>
                   <span class="text-[11px] font-semibold text-slate-400">${esc(formatDateTime(it.createdAt))}</span>
+                  ${it.updatedBy ? `<span class="text-[10.5px] font-semibold text-blue-600">(수정: ${esc(it.updatedBy)})</span>` : ''}
                   ${it.done ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">✓ 처리완료 (${esc(it.doneBy || '')})</span>` : ''}
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
                   <button type="button" data-ret-copy-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-500 text-slate-900 text-[11px] font-extrabold cursor-pointer">복사</button>
+                  <button type="button" data-ret-edit-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-extrabold cursor-pointer">수정</button>
                   ${!it.done ? `<button type="button" data-ret-done-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold cursor-pointer">처리완료</button>` : ''}
                   ${canDel ? `<button type="button" data-ret-del="${esc(it.id)}" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer">삭제</button>` : ''}
                 </div>
@@ -620,7 +697,7 @@
           `;
         }).join('');
 
-    return (isToday ? formHtml : '') + `<div class="space-y-3">${listHtml}</div>`;
+    return ((isToday || isEditingOffice) ? formHtml : '') + `<div class="space-y-3">${listHtml}</div>`;
   }
 
   function renderFieldTabHtml() {
@@ -628,10 +705,11 @@
     const curUser = b && typeof b.getCurrentUser === 'function' ? b.getCurrentUser() : null;
     const isToday = retState.selectedDate === getTodayKey();
 
+    const isEditingField = !!retState.editingFieldId;
     const formHtml = `
-      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-3">
+      <section id="retFieldFormSection" class="bg-white rounded-2xl border ${isEditingField ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200/80'} shadow-sm p-3.5 sm:p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <h3 class="text-sm font-extrabold text-slate-900">⚖️ 현장 반품 중량 측정 및 사진 등록</h3>
+          <h3 class="text-sm font-extrabold ${isEditingField ? 'text-blue-700' : 'text-slate-900'}">${isEditingField ? '✏️ 현장 반품 내역 수정 중' : '⚖️ 현장 반품 중량 측정 및 사진 등록'}</h3>
           <span class="text-[11px] font-bold text-slate-400">중량(kg) 숫자가 보이게 촬영</span>
         </div>
 
@@ -663,10 +741,13 @@
         </div>
 
         <div class="flex items-center justify-between gap-2 pt-1 flex-wrap">
-          <span class="text-[11px] font-bold text-slate-400">등록자: ${esc(curUser ? curUser.name : '')}</span>
-          <button type="button" data-ret-submit-field="1" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shadow-sm cursor-pointer transition">
-            현장 중량/사진 등록
-          </button>
+          <span class="text-[11px] font-bold text-slate-400">${isEditingField ? '수정자' : '등록자'}: ${esc(curUser ? curUser.name : '')}</span>
+          <div class="flex items-center gap-1.5">
+            ${isEditingField ? `<button type="button" data-ret-cancel-edit-field="1" class="px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer transition">취소</button>` : ''}
+            <button type="button" data-ret-submit-field="1" class="px-4 py-2.5 rounded-xl ${isEditingField ? 'bg-blue-600 hover:bg-blue-700' : 'bg-amber-500 hover:bg-amber-600'} text-white text-xs font-extrabold shadow-sm cursor-pointer transition">
+              ${isEditingField ? '수정 저장' : '현장 중량/사진 등록'}
+            </button>
+          </div>
         </div>
       </section>
     `;
@@ -676,9 +757,11 @@
       : retState.fieldItems.map(function (it) {
           const canDel = (curUser && it.authorName === curUser.name) || isAdminUser();
           const draftComment = retState.officeCommentDrafts[it.id] != null ? retState.officeCommentDrafts[it.id] : (it.officeComment || '');
+          const isEditingThisField = retState.editingFieldId === it.id;
+          const isEditingComment = !!retState.editingFieldComments[it.id];
 
           return `
-            <article data-ret-card-id="${esc(it.id)}" class="bg-white rounded-2xl border ${it.done ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200/90'} shadow-sm p-3.5 sm:p-4 space-y-2.5 transition">
+            <article data-ret-card-id="${esc(it.id)}" class="bg-white rounded-2xl border ${isEditingThisField ? 'border-blue-400 ring-2 ring-blue-100' : (it.done ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200/90')} shadow-sm p-3.5 sm:p-4 space-y-2.5 transition">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 flex-wrap min-w-0">
                   <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-extrabold">현장 측정</span>
@@ -686,8 +769,9 @@
                   ${it.weight ? `<span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white text-xs font-extrabold">${esc(it.weight)}</span>` : ''}
                   ${it.done ? '<span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">✓ 처리완료</span>' : '<span class="px-2 py-0.5 rounded-full bg-red-100 text-[#B30E2A] text-[10px] font-extrabold">처리 대기</span>'}
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
                   <span class="text-[11px] font-bold text-slate-500">등록: ${esc(it.authorName || '-')} (${esc(formatDateTime(it.createdAt))})</span>
+                  <button type="button" data-ret-edit-field="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-extrabold cursor-pointer">수정</button>
                   ${canDel ? `<button type="button" data-ret-del="${esc(it.id)}" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer">삭제</button>` : ''}
                 </div>
               </div>
@@ -699,14 +783,50 @@
 
               <!-- 사무실 처리 코멘트 & 처리완료 영역 -->
               <div class="pt-2.5 border-t border-slate-100 space-y-2">
-                ${it.done ? `
+                ${it.done ? (isEditingComment ? `
+                  <div class="rounded-xl bg-emerald-50 border border-emerald-300 p-3 space-y-2">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                      <span class="text-xs font-extrabold text-emerald-800">✏️ 처리 코멘트 수정 중</span>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                      <input
+                        type="text"
+                        data-ret-comment-input="${esc(it.id)}"
+                        value="${esc(draftComment)}"
+                        placeholder="사무실 처리 지시 입력 (예: 폐기 처리, 재포장 후 출고, 쿠폰 발행)"
+                        class="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-emerald-300 bg-white focus:border-emerald-600 outline-none text-xs font-bold"
+                      />
+                      <button
+                        type="button"
+                        data-ret-save-fld-comment="${esc(it.id)}"
+                        class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0"
+                      >
+                        수정 저장
+                      </button>
+                      <button
+                        type="button"
+                        data-ret-cancel-fld-comment="${esc(it.id)}"
+                        class="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-extrabold cursor-pointer transition whitespace-nowrap shrink-0"
+                      >
+                        취소
+                      </button>
+                    </div>
+                  </div>
+                ` : `
                   <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 space-y-1">
                     <div class="flex items-center justify-between gap-2 flex-wrap">
                       <span class="text-xs font-extrabold text-emerald-800">✅ 사무실 처리완료 · ${esc(it.doneBy || '')} (${esc(formatDateTime(it.doneAt))})</span>
+                      <button
+                        type="button"
+                        data-ret-edit-fld-comment="${esc(it.id)}"
+                        class="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold cursor-pointer transition"
+                      >
+                        수정
+                      </button>
                     </div>
                     ${it.officeComment ? `<p class="text-xs sm:text-sm font-extrabold text-slate-900">처리 지시: ${esc(it.officeComment)}</p>` : ''}
                   </div>
-                ` : `
+                `) : `
                   <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
                     <input
                       type="text"
@@ -729,7 +849,7 @@
           `;
         }).join('');
 
-    return (isToday ? formHtml : '') + `<div class="space-y-3">${listHtml}</div>`;
+    return ((isToday || isEditingField) ? formHtml : '') + `<div class="space-y-3">${listHtml}</div>`;
   }
 
   function render() {
@@ -858,16 +978,19 @@
 
     container.addEventListener('click', function (e) {
       if (e.target.closest('[data-ret-date-prev]')) {
+        clearEditStatesOnDateChange();
         retState.selectedDate = shiftDateKey(retState.selectedDate, -1);
         subscribeDate(retState.selectedDate);
         return;
       }
       if (e.target.closest('[data-ret-date-next]')) {
+        clearEditStatesOnDateChange();
         retState.selectedDate = shiftDateKey(retState.selectedDate, 1);
         subscribeDate(retState.selectedDate);
         return;
       }
       if (e.target.closest('[data-ret-date-today]')) {
+        clearEditStatesOnDateChange();
         retState.selectedDate = getTodayKey();
         subscribeDate(retState.selectedDate);
         return;
@@ -946,8 +1069,66 @@
         return;
       }
 
+      if (e.target.closest('[data-ret-cancel-edit-off]')) {
+        resetOfficeForm();
+        render();
+        return;
+      }
+
+      const editOffBtn = e.target.closest('[data-ret-edit-off]');
+      if (editOffBtn) {
+        const found = retState.officeItems.find(function (x) { return x.id === editOffBtn.dataset.retEditOff; });
+        if (found) {
+          retState.editingOfficeId = found.id;
+          retState.channel = found.channel || '카카오채널';
+          retState.vendor = found.vendor || '';
+          retState.product = found.product || '';
+          retState.reason = found.reason || '';
+          retState.pickupDate = found.pickupDate || '';
+          retState.handling = found.handling || '';
+          retState.officePhotos = (found.photos || []).map(function (url, idx) {
+            const m = Array.isArray(found.photoMeta) && found.photoMeta[idx] ? found.photoMeta[idx] : {};
+            return { dataUrl: url, origSize: m.origSize || 0, compSize: m.compSize || 0 };
+          });
+          render();
+          setTimeout(function () {
+            const formEl = document.getElementById('retOfficeFormSection');
+            if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 50);
+        }
+        return;
+      }
+
       if (e.target.closest('[data-ret-submit-field]')) {
         submitFieldReturn();
+        return;
+      }
+
+      if (e.target.closest('[data-ret-cancel-edit-field]')) {
+        resetFieldForm();
+        render();
+        return;
+      }
+
+      const editFldBtn = e.target.closest('[data-ret-edit-field]');
+      if (editFldBtn) {
+        const found = retState.fieldItems.find(function (x) { return x.id === editFldBtn.dataset.retEditField; });
+        if (found) {
+          retState.editingFieldId = found.id;
+          retState.fieldVendor = found.vendor || '';
+          retState.fieldWeight = found.weight || '';
+          retState.fieldReason = found.reason || '';
+          retState.fieldMemo = found.memo || '';
+          retState.fieldPhotos = (found.photos || []).map(function (url, idx) {
+            const m = Array.isArray(found.photoMeta) && found.photoMeta[idx] ? found.photoMeta[idx] : {};
+            return { dataUrl: url, origSize: m.origSize || 0, compSize: m.compSize || 0 };
+          });
+          render();
+          setTimeout(function () {
+            const formEl = document.getElementById('retFieldFormSection');
+            if (formEl) formEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 50);
+        }
         return;
       }
 
@@ -989,7 +1170,51 @@
           doneBy: user.name,
           doneAt: Date.now()
         }).then(function () {
+          delete retState.officeCommentDrafts[id];
           b.showToast(`반품 처리완료 (${user.name})`);
+        });
+        return;
+      }
+
+      const editFldCommentBtn = e.target.closest('[data-ret-edit-fld-comment]');
+      if (editFldCommentBtn) {
+        const id = editFldCommentBtn.dataset.retEditFldComment;
+        const found = retState.fieldItems.find(function (x) { return x.id === id; });
+        retState.editingFieldComments[id] = true;
+        retState.officeCommentDrafts[id] = found ? (found.officeComment || '') : '';
+        render();
+        return;
+      }
+
+      const cancelFldCommentBtn = e.target.closest('[data-ret-cancel-fld-comment]');
+      if (cancelFldCommentBtn) {
+        const id = cancelFldCommentBtn.dataset.retCancelFldComment;
+        delete retState.editingFieldComments[id];
+        delete retState.officeCommentDrafts[id];
+        render();
+        return;
+      }
+
+      const saveFldCommentBtn = e.target.closest('[data-ret-save-fld-comment]');
+      if (saveFldCommentBtn) {
+        const b = getBridge();
+        const db = b ? b.getDb() : null;
+        const user = b ? b.getCurrentUser() : null;
+        if (!db || !user) return;
+        const id = saveFldCommentBtn.dataset.retSaveFldComment;
+        const comment = (retState.officeCommentDrafts[id] || '').trim();
+        db.collection(COLLECTION).doc(id).update({
+          officeComment: comment,
+          doneBy: user.name,
+          doneAt: Date.now()
+        }).then(function () {
+          delete retState.editingFieldComments[id];
+          delete retState.officeCommentDrafts[id];
+          render();
+          b.showToast('처리 코멘트가 수정되었습니다.');
+        }).catch(function (err) {
+          console.error('코멘트 수정 오류:', err);
+          b.showToast('코멘트 수정 중 오류가 발생했습니다.');
         });
         return;
       }
@@ -1002,6 +1227,10 @@
         const id = delBtn.dataset.retDel;
         const doDel = function () {
           db.collection(COLLECTION).doc(id).delete().then(function () {
+            if (retState.editingOfficeId === id) resetOfficeForm();
+            if (retState.editingFieldId === id) resetFieldForm();
+            delete retState.editingFieldComments[id];
+            delete retState.officeCommentDrafts[id];
             if (b) b.showToast('삭제되었습니다.');
           });
         };
@@ -1022,6 +1251,7 @@
     container.addEventListener('change', function (e) {
       if (!e.target) return;
       if (e.target.id === 'retDateInput' && e.target.value) {
+        clearEditStatesOnDateChange();
         retState.selectedDate = e.target.value;
         subscribeDate(retState.selectedDate);
         return;
