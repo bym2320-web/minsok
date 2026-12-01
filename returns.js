@@ -113,6 +113,7 @@
     // 현장 저울/무게 등록 폼
     fieldVendor: '',
     fieldWeight: '',
+    fieldReason: '',
     fieldMemo: '',
     fieldPhotos: [], // [{ dataUrl, origSize, compSize }]
     fieldCompressing: false,
@@ -468,6 +469,7 @@
       dateKey: retState.selectedDate || getTodayKey(),
       vendor: vendor,
       weight: (retState.fieldWeight || '').trim(),
+      reason: (retState.fieldReason || '').trim(),
       memo: (retState.fieldMemo || '').trim(),
       photos: photos,
       photoMeta: photoMeta,
@@ -483,12 +485,13 @@
       .then(function () {
         retState.fieldVendor = '';
         retState.fieldWeight = '';
+        retState.fieldReason = '';
         retState.fieldMemo = '';
         retState.fieldPhotos = [];
         render();
         b.showToast('현장 반품 중량/사진이 등록되었습니다.');
         if (typeof b.sendFcmPushForReturnsOfficeAdmins === 'function') {
-          b.sendFcmPushForReturnsOfficeAdmins(`[현장 반품] ${vendor}${payload.weight ? ' (' + payload.weight + ')' : ''} 사진 등록`, user.name);
+          b.sendFcmPushForReturnsOfficeAdmins(`[현장 반품] ${vendor}${payload.weight ? ' (' + payload.weight + ')' : ''}${payload.reason ? ' · ' + payload.reason : ''} 사진 등록`, user.name);
         }
       })
       .catch(function (err) {
@@ -632,7 +635,7 @@
           <span class="text-[11px] font-bold text-slate-400">중량(kg) 숫자가 보이게 촬영</span>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
             <label class="block text-[11px] font-bold text-slate-500 mb-1">업체명</label>
             <input id="retFieldVendorInput" type="text" value="${esc(retState.fieldVendor)}" placeholder="예: 부남, 영양 숯불로, 썰다 옥계" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs sm:text-sm font-bold" />
@@ -640,6 +643,10 @@
           <div>
             <label class="block text-[11px] font-bold text-slate-500 mb-1">중량 (kg/g)</label>
             <input id="retFieldWeightInput" type="text" value="${esc(retState.fieldWeight)}" placeholder="예: 1.28kg, 224g" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs sm:text-sm font-bold" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">사유</label>
+            <input id="retFieldReasonInput" type="text" value="${esc(retState.fieldReason)}" placeholder="예: 이자, 근출, 파손, 오배송" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
           </div>
           <div>
             <label class="block text-[11px] font-bold text-slate-500 mb-1">현장 메모 (선택)</label>
@@ -685,6 +692,7 @@
                 </div>
               </div>
 
+              ${it.reason ? `<p class="text-xs font-bold text-slate-800 bg-amber-50/70 rounded-xl px-3 py-2 border border-amber-200/70"><span class="text-amber-800 font-extrabold">사유:</span> ${esc(it.reason)}</p>` : ''}
               ${it.memo ? `<p class="text-xs font-bold text-slate-700 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">${esc(it.memo)}</p>` : ''}
 
               ${renderPhotoThumbs(it.photos, null, it.photoMeta)}
@@ -810,7 +818,7 @@
                         ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold shrink-0">✓ 처리완료${it.doneBy ? ' (' + esc(it.doneBy) + ')' : ''}</span>`
                         : '<span class="px-1.5 py-0.5 rounded-full bg-red-100 text-[#B30E2A] text-[10px] font-extrabold shrink-0">처리 대기</span>';
                       const summaryDetail = isFieldKind
-                        ? [it.weight, it.memo, it.officeComment ? '지시: ' + it.officeComment : ''].filter(Boolean).join(' · ')
+                        ? [it.weight, it.reason, it.memo, it.officeComment ? '지시: ' + it.officeComment : ''].filter(Boolean).join(' · ')
                         : [it.product, it.reason, it.handling].filter(Boolean).join(' · ');
 
                       return `
@@ -1039,6 +1047,7 @@
       else if (e.target.id === 'retHandlingInput') retState.handling = e.target.value;
       else if (e.target.id === 'retFieldVendorInput') retState.fieldVendor = e.target.value;
       else if (e.target.id === 'retFieldWeightInput') retState.fieldWeight = e.target.value;
+      else if (e.target.id === 'retFieldReasonInput') retState.fieldReason = e.target.value;
       else if (e.target.id === 'retFieldMemoInput') retState.fieldMemo = e.target.value;
       else if (e.target.dataset.retCommentInput) {
         retState.officeCommentDrafts[e.target.dataset.retCommentInput] = e.target.value;
