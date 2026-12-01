@@ -174,13 +174,27 @@
       modal.innerHTML = `
         <div class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
           <p id="retZoomTitle" class="text-xs sm:text-sm font-extrabold text-white truncate">반품 사진</p>
-          <button type="button" id="retZoomCloseBtn" class="px-3 py-1.5 rounded-lg bg-[#B30E2A] text-white text-xs font-extrabold cursor-pointer">닫기 ✕</button>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" id="retZoomSaveBtn" class="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap">💾 사진 저장</button>
+            <button type="button" id="retZoomCloseBtn" class="px-3 py-1.5 rounded-lg bg-[#B30E2A] text-white text-xs font-extrabold cursor-pointer whitespace-nowrap">닫기 ✕</button>
+          </div>
         </div>
         <div class="flex-1 overflow-auto flex items-center justify-center p-3">
           <img id="retZoomImg" src="" alt="반품 사진 확대" class="max-w-full max-h-full object-contain rounded-xl" />
         </div>
+        <div class="px-4 py-2 text-center border-t border-slate-800 shrink-0">
+          <p class="text-[11px] font-semibold text-white/65">PC·안드로이드: '💾 사진 저장' 클릭 · 아이폰: '💾 사진 저장' 후 이미지 저장 또는 사진 꾹 누르기</p>
+        </div>
       `;
       document.body.appendChild(modal);
+      modal.querySelector('#retZoomSaveBtn').addEventListener('click', function () {
+        const b = getBridge();
+        const imgSrc = modal.querySelector('#retZoomImg').src;
+        const t = modal.querySelector('#retZoomTitle').textContent || '반품사진';
+        if (b && typeof b.saveDataUrlImage === 'function') {
+          b.saveDataUrlImage(imgSrc, t);
+        }
+      });
       modal.querySelector('#retZoomCloseBtn').addEventListener('click', function () {
         modal.classList.add('hidden');
       });
@@ -774,27 +788,42 @@
     if (!target) return;
     const inp = document.querySelector(`[data-cmt-input="1"][data-cmt-scope="return"][data-cmt-id="${itemId}"]`);
     const text = inp ? inp.value.trim() : '';
-    if (!text) {
-      b.showToast('댓글 내용을 입력해 주세요.');
+    const draftPhoto = (typeof b.getCommentPhotoDraft === 'function') ? b.getCommentPhotoDraft('return', itemId) : null;
+    if (!text && !draftPhoto) {
+      b.showToast('댓글 내용 또는 사진을 입력해 주세요.');
       return;
     }
-    const cmt = {
-      id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      authorName: user.name,
-      text: text,
-      createdAt: Date.now()
-    };
     if (inp) inp.value = '';
-    const fv = (typeof firebase !== 'undefined' && firebase.firestore && firebase.firestore.FieldValue)
-      ? firebase.firestore.FieldValue.arrayUnion(cmt)
-      : (Array.isArray(target.comments) ? target.comments.concat([cmt]) : [cmt]);
+    if (typeof b.clearCommentPhotoDraft === 'function') b.clearCommentPhotoDraft('return', itemId);
 
-    db.collection(COLLECTION).doc(itemId).update({ comments: fv })
-      .then(function () {
-        b.showToast('댓글이 등록되었습니다.');
+    const uploadPromise = (draftPhoto && typeof b.uploadEphemeralPhotos === 'function')
+      ? b.uploadEphemeralPhotos([draftPhoto.dataUrl], user.name)
+      : Promise.resolve(null);
+
+    uploadPromise
+      .then(function (photoMeta) {
+        const cmt = {
+          id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          authorName: user.name,
+          text: text,
+          createdAt: Date.now()
+        };
+        if (photoMeta) {
+          cmt.photoId = photoMeta.photoId;
+          cmt.photoCount = photoMeta.photoCount;
+          cmt.photoExpiresAt = photoMeta.photoExpiresAt;
+        }
+        const fv = (typeof firebase !== 'undefined' && firebase.firestore && firebase.firestore.FieldValue)
+          ? firebase.firestore.FieldValue.arrayUnion(cmt)
+          : (Array.isArray(target.comments) ? target.comments.concat([cmt]) : [cmt]);
+        return db.collection(COLLECTION).doc(itemId).update({ comments: fv }).then(function () { return cmt; });
+      })
+      .then(function (cmt) {
+        b.showToast(cmt.photoId ? '사진 댓글이 등록되었습니다. (24시간 보관)' : '댓글이 등록되었습니다.');
         if (typeof b.sendFcmPushToAuthor === 'function') {
           const label = target.vendor ? ` · ${target.vendor}` : '';
-          b.sendFcmPushToAuthor(target.authorName, `[반품 댓글] ${user.name}${label}`, text, user.name);
+          const pushBody = cmt.photoId ? (text ? `[사진] ${text}` : '[사진 첨부]') : text;
+          b.sendFcmPushToAuthor(target.authorName, `[반품 댓글] ${user.name}${label}`, pushBody, user.name);
         }
       })
       .catch(function (err) {
@@ -816,6 +845,9 @@
     if (found.authorName !== user.name && !isAdminUser()) {
       b.showToast('본인이 작성한 댓글 또는 관리자만 삭제할 수 있습니다.');
       return;
+    }
+    if (found.photoId && typeof b.deleteEphemeralPhoto === 'function') {
+      b.deleteEphemeralPhoto(found.photoId);
     }
     const next = list.filter(function (c) { return c.id !== cid; });
     db.collection(COLLECTION).doc(itemId).update({ comments: next })

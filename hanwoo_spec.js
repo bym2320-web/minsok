@@ -124,6 +124,7 @@
 
     unsubscribe: null,
     unsubscribeGrading: null,
+    subscribedDateKey: null,
     initialized: false,
     listenersBound: false
   };
@@ -253,6 +254,7 @@
   }
 
   function subscribeDateDoc(dateKey) {
+    hsState.subscribedDateKey = dateKey;
     if (typeof hsState.unsubscribe === 'function') {
       hsState.unsubscribe();
       hsState.unsubscribe = null;
@@ -1017,29 +1019,55 @@
     if (!target) return;
     const inp = document.querySelector(`[data-cmt-input="1"][data-cmt-scope="specOrder"][data-cmt-id="${orderId}"]`);
     const text = inp ? inp.value.trim() : '';
-    if (!text) {
-      b.showToast('댓글 내용을 입력해 주세요.');
+    const draftPhoto = (typeof b.getCommentPhotoDraft === 'function') ? b.getCommentPhotoDraft('specOrder', orderId) : null;
+    if (!text && !draftPhoto) {
+      b.showToast('댓글 내용 또는 사진을 입력해 주세요.');
       return;
     }
-    const cmt = {
-      id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      authorName: user.name,
-      text: text,
-      createdAt: Date.now()
-    };
     if (inp) inp.value = '';
+    if (typeof b.clearCommentPhotoDraft === 'function') b.clearCommentPhotoDraft('specOrder', orderId);
 
-    const nextOrders = hsState.orders.map(function (ord) {
-      if (ord.id !== orderId) return ord;
-      const prev = Array.isArray(ord.comments) ? ord.comments : [];
-      return Object.assign({}, ord, { comments: prev.concat([cmt]) });
-    });
+    const uploadPromise = (draftPhoto && typeof b.uploadEphemeralPhotos === 'function')
+      ? b.uploadEphemeralPhotos([draftPhoto.dataUrl], user.name)
+      : Promise.resolve(null);
 
-    saveDoc(hsState.specs, hsState.headSpecs, nextOrders, '댓글이 등록되었습니다.', null, null, false);
-    if (typeof b.sendFcmPushToAuthor === 'function') {
-      const vendorTag = target.vendor ? ` · ${target.vendor}` : '';
-      b.sendFcmPushToAuthor(target.authorName, `[당일발주 댓글] ${user.name}${vendorTag}`, text, user.name);
-    }
+    uploadPromise
+      .then(function (photoMeta) {
+        const cmt = {
+          id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          authorName: user.name,
+          text: text,
+          createdAt: Date.now()
+        };
+        if (photoMeta) {
+          cmt.photoId = photoMeta.photoId;
+          cmt.photoCount = photoMeta.photoCount;
+          cmt.photoExpiresAt = photoMeta.photoExpiresAt;
+        }
+        const nextOrders = hsState.orders.map(function (ord) {
+          if (ord.id !== orderId) return ord;
+          const prev = Array.isArray(ord.comments) ? ord.comments : [];
+          return Object.assign({}, ord, { comments: prev.concat([cmt]) });
+        });
+        saveDoc(
+          hsState.specs,
+          hsState.headSpecs,
+          nextOrders,
+          cmt.photoId ? '사진 댓글이 등록되었습니다. (24시간 보관)' : '댓글이 등록되었습니다.',
+          null,
+          null,
+          false
+        );
+        if (typeof b.sendFcmPushToAuthor === 'function') {
+          const vendorTag = target.vendor ? ` · ${target.vendor}` : '';
+          const pushBody = cmt.photoId ? (text ? `[사진] ${text}` : '[사진 첨부]') : text;
+          b.sendFcmPushToAuthor(target.authorName, `[당일발주 댓글] ${user.name}${vendorTag}`, pushBody, user.name);
+        }
+      })
+      .catch(function (err) {
+        console.error('당일발주 댓글 저장 오류:', err);
+        b.showToast('댓글 등록 중 오류가 발생했습니다.');
+      });
   }
 
   function deleteOrderComment(orderId, cid) {
@@ -1054,6 +1082,9 @@
     if (found.authorName !== user.name && !isAdminUser()) {
       b.showToast('본인이 작성한 댓글 또는 관리자만 삭제할 수 있습니다.');
       return;
+    }
+    if (found.photoId && typeof b.deleteEphemeralPhoto === 'function') {
+      b.deleteEphemeralPhoto(found.photoId);
     }
     const nextOrders = hsState.orders.map(function (ord) {
       if (ord.id !== orderId) return ord;
@@ -1250,6 +1281,12 @@
     `;
   }
 
+  function ensureSubscribed() {
+    if (!hasViewAccess()) return;
+    if (hsState.subscribedDateKey === hsState.selectedDate) return;
+    subscribeDateDoc(hsState.selectedDate);
+  }
+
   function render() {
     const container = document.getElementById('hanwooSpecTabPanel');
     if (!container) return;
@@ -1257,6 +1294,11 @@
     if (!hasViewAccess()) {
       container.innerHTML = '';
       return;
+    }
+
+    // 한우스펙 탭을 실제로 열었을 때만 등급판정서 사진·스펙 구독 (미열람 직원 전송량 절약)
+    if (!container.classList.contains('hidden')) {
+      ensureSubscribed();
     }
 
     const canAdmin = isAdminUser();
@@ -2025,7 +2067,8 @@
   function jumpToOrder(dateKey, orderId) {
     const targetDate = dateKey || getTodayKey();
     hsState.subTab = 'order';
-    if (targetDate === hsState.selectedDate) {
+    const alreadySub = hsState.subscribedDateKey === targetDate && typeof hsState.unsubscribe === 'function';
+    if (targetDate === hsState.selectedDate && alreadySub) {
       render();
       if (orderId) scrollToOrderCard(orderId);
     } else {
@@ -2047,9 +2090,9 @@
     const db = b.getDb();
     if (!db) return;
 
-    // 1. 한우 당일 가공스펙/소머리 스펙/당일 생산분 발주: 2달(60일) 지난 문서 자동 삭제
+    // 1. 한우 당일 가공스펙/소머리 스펙/당일 생산분 발주: 60일 지난 문서만 조건 조회 후 삭제 (전송량 절약)
     const specCutoff = getCutoffDateKey(60);
-    db.collection(COLLECTION).get().then(function (snapshot) {
+    db.collection(COLLECTION).where('dateKey', '<', specCutoff).get().then(function (snapshot) {
       snapshot.forEach(function (doc) {
         const key = doc.id || (doc.data() && doc.data().dateKey) || '';
         if (/^\d{4}-\d{2}-\d{2}$/.test(key) && key < specCutoff) {
@@ -2058,9 +2101,9 @@
       });
     }).catch(function () {});
 
-    // 2. 등급판정서 이미지: 2달(60일) 지난 문서 자동 삭제
+    // 2. 등급판정서 이미지: 60일 지난 문서만 조건 조회 후 삭제 (최근 60일 사진 재다운로드 방지!)
     const gradeCutoff = getCutoffDateKey(60);
-    db.collection(GRADING_COLLECTION).get().then(function (snapshot) {
+    db.collection(GRADING_COLLECTION).where('dateKey', '<', gradeCutoff).get().then(function (snapshot) {
       snapshot.forEach(function (doc) {
         const d = doc.data() || {};
         const key = d.dateKey || '';
@@ -2075,7 +2118,6 @@
     if (hsState.initialized) return;
     hsState.initialized = true;
     bindEvents();
-    subscribeDateDoc(hsState.selectedDate);
     setTimeout(pruneOldData, 2500);
     render();
   }

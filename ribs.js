@@ -618,39 +618,55 @@
 
     const inp = document.querySelector(`[data-cmt-input="1"][data-cmt-scope="${scope}"][data-cmt-id="${itemId}"]`);
     const text = inp ? inp.value.trim() : '';
-    if (!text) {
-      b.showToast('댓글 내용을 입력해 주세요.');
+    const draftPhoto = (typeof b.getCommentPhotoDraft === 'function') ? b.getCommentPhotoDraft(scope, itemId) : null;
+    if (!text && !draftPhoto) {
+      b.showToast('댓글 내용 또는 사진을 입력해 주세요.');
       return;
     }
-
-    const cmt = {
-      id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      authorName: user.name,
-      text: text,
-      createdAt: Date.now()
-    };
     if (inp) inp.value = '';
+    if (typeof b.clearCommentPhotoDraft === 'function') b.clearCommentPhotoDraft(scope, itemId);
 
-    const nextList = sourceList.map(function (item) {
-      if (item.id !== itemId) return item;
-      const prev = Array.isArray(item.comments) ? item.comments : [];
-      return Object.assign({}, item, { comments: prev.concat([cmt]) });
-    });
+    const uploadPromise = (draftPhoto && typeof b.uploadEphemeralPhotos === 'function')
+      ? b.uploadEphemeralPhotos([draftPhoto.dataUrl], user.name)
+      : Promise.resolve(null);
 
-    const docName = isRaw ? 'rawMeatNotices' : 'notices';
-    db.collection(COLLECTION).doc(docName).set({
-      list: nextList,
-      updatedAt: Date.now()
-    }).then(function () {
-      b.showToast('댓글이 등록되었습니다.');
-      if (typeof b.sendFcmPushToAuthor === 'function') {
-        const pushTitle = isRaw ? `[생고기 공지 댓글] ${user.name}` : `[짝갈비 공지 댓글] ${user.name}`;
-        b.sendFcmPushToAuthor(target.authorName, pushTitle, text, user.name);
-      }
-    }).catch(function (err) {
-      console.error('공지 댓글 저장 오류:', err);
-      b.showToast('댓글 등록 중 오류가 발생했습니다.');
-    });
+    uploadPromise
+      .then(function (photoMeta) {
+        const cmt = {
+          id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          authorName: user.name,
+          text: text,
+          createdAt: Date.now()
+        };
+        if (photoMeta) {
+          cmt.photoId = photoMeta.photoId;
+          cmt.photoCount = photoMeta.photoCount;
+          cmt.photoExpiresAt = photoMeta.photoExpiresAt;
+        }
+        const curList = isRaw ? ribsState.rawMeatNotices : ribsState.notices;
+        const nextList = curList.map(function (item) {
+          if (item.id !== itemId) return item;
+          const prev = Array.isArray(item.comments) ? item.comments : [];
+          return Object.assign({}, item, { comments: prev.concat([cmt]) });
+        });
+        const docName = isRaw ? 'rawMeatNotices' : 'notices';
+        return db.collection(COLLECTION).doc(docName).set({
+          list: nextList,
+          updatedAt: Date.now()
+        }).then(function () { return cmt; });
+      })
+      .then(function (cmt) {
+        b.showToast(cmt.photoId ? '사진 댓글이 등록되었습니다. (24시간 보관)' : '댓글이 등록되었습니다.');
+        if (typeof b.sendFcmPushToAuthor === 'function') {
+          const pushTitle = isRaw ? `[생고기 공지 댓글] ${user.name}` : `[짝갈비 공지 댓글] ${user.name}`;
+          const pushBody = cmt.photoId ? (text ? `[사진] ${text}` : '[사진 첨부]') : text;
+          b.sendFcmPushToAuthor(target.authorName, pushTitle, pushBody, user.name);
+        }
+      })
+      .catch(function (err) {
+        console.error('공지 댓글 저장 오류:', err);
+        b.showToast('댓글 등록 중 오류가 발생했습니다.');
+      });
   }
 
   function deleteRibsComment(scope, itemId, cid) {
@@ -668,6 +684,9 @@
     if (found.authorName !== user.name && user.isAdmin !== true) {
       b.showToast('본인이 작성한 댓글 또는 관리자만 삭제할 수 있습니다.');
       return;
+    }
+    if (found.photoId && typeof b.deleteEphemeralPhoto === 'function') {
+      b.deleteEphemeralPhoto(found.photoId);
     }
     const nextList = sourceList.map(function (item) {
       if (item.id !== itemId) return item;

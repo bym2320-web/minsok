@@ -752,6 +752,19 @@
             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-sm font-medium resize-none transition"
           ></textarea>
 
+          <!-- 알림 사진 첨부 (최대 3장 · 자동 압축 · 등록 후 24시간 뒤 자동 삭제) -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-extrabold cursor-pointer transition">
+                <span>📷 사진 첨부</span>
+                <span class="text-[10.5px] font-bold text-slate-400">(최대 3장 · 24시간 보관)</span>
+                <input id="noticePhotoFileInput" type="file" accept="image/*" multiple class="hidden" />
+              </label>
+              <span id="noticePhotoStatusText" class="text-[11px] font-bold text-slate-400"></span>
+            </div>
+            <div id="noticeComposePhotoPreview" class="hidden flex items-center gap-2 flex-wrap"></div>
+          </div>
+
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <span id="noticeTargetHint" class="text-[11px] font-bold text-slate-500">전원 대상 · 전체 전원에게 전파됩니다.</span>
             <div class="flex items-center gap-1.5 flex-wrap">
@@ -1353,6 +1366,34 @@
     </div>
   </div>
 
+  <!-- 공용 숨김 댓글 사진 입력기 (6개 카드 전체 공유) -->
+  <input id="globalCmtPhotoFileInput" type="file" accept="image/*" class="hidden" />
+
+  <!-- 공용 사진 확대 보기 + 저장 모달 (PC / 안드로이드 / 아이폰 지원) -->
+  <div id="sharedPhotoViewerModal" class="hidden fixed inset-0 z-[90] bg-slate-950/92 backdrop-blur-xs flex flex-col">
+    <div class="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
+      <p id="sharedPhotoViewerTitle" class="text-xs sm:text-sm font-extrabold text-white truncate">사진 보기</p>
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          id="sharedPhotoSaveBtn"
+          type="button"
+          class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap"
+        >💾 사진 저장</button>
+        <button
+          id="sharedPhotoCloseBtn"
+          type="button"
+          class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+        >닫기 ✕</button>
+      </div>
+    </div>
+    <div id="sharedPhotoViewerBody" class="flex-1 flex items-center justify-center p-3 overflow-auto">
+      <img id="sharedPhotoViewerImg" src="" alt="사진 확대" class="max-w-full max-h-full object-contain rounded-xl shadow-2xl" />
+    </div>
+    <div class="shrink-0 px-4 py-2 text-center border-t border-white/10">
+      <p class="text-[11px] font-semibold text-white/65">PC·안드로이드: '💾 사진 저장' 클릭 · 아이폰: '💾 사진 저장' 후 이미지 저장 또는 사진 꾹 누르기</p>
+    </div>
+  </div>
+
   <!-- 공통 인앱 확인 모달 (window.confirm / alert 대체 + 2중 잠금 지원) -->
   <div id="confirmModal" class="hidden fixed inset-0 z-[60] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="w-full max-w-[380px] bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 space-y-4">
@@ -1479,7 +1520,8 @@
         pendingDeliveries: 'pendingDeliveries',
         minsokClosing: 'minsokClosing',
         adminAlerts: 'adminAlerts',
-        annualLeaves: 'annualLeaves'
+        annualLeaves: 'annualLeaves',
+        ephemeralPhotos: 'ephemeralPhotos'
       };
 
       function docIdFromName(name) {
@@ -2055,6 +2097,18 @@
               });
             })
             .catch(function () {});
+
+          // 등록 후 24시간 지난 알림·댓글 임시 사진 자동 삭제
+          const nowPhotoTs = Date.now();
+          db.collection(COLLECTIONS.ephemeralPhotos)
+            .where('expiresAt', '<', nowPhotoTs)
+            .get()
+            .then(function (snap) {
+              snap.forEach(function (doc) {
+                db.collection(COLLECTIONS.ephemeralPhotos).doc(doc.id).delete().catch(function () {});
+              });
+            })
+            .catch(function () {});
         } catch (e) {}
       }
 
@@ -2542,7 +2596,312 @@
         } catch (e) {}
       }
 
-      // 공용 카드 한 줄 댓글(스레드) HTML 렌더러
+      // =========================================================
+      // 24시간 임시 사진 시스템 (자동 압축 ~90KB · 클릭 시에만 조회 · 저장/공유 지원)
+      // =========================================================
+      const EPHEMERAL_PHOTO_TTL_MS = 24 * 60 * 60 * 1000;
+      const ephemeralPhotoCache = {}; // { [photoId]: { photos: string[], expiresAt: number } }
+      const commentPhotoDrafts = {};  // { [scope + ':' + itemId]: { dataUrl, origSize, compSize } }
+      let noticeComposePhotos = [];   // [{ dataUrl, origSize, compSize }]
+      let activeCommentPhotoTarget = null; // { scope, itemId }
+      let sharedViewerCurrent = { src: '', title: '' };
+
+      function formatPhotoBytes(bytes) {
+        if (!bytes || bytes <= 0) return '0 KB';
+        if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+        return Math.round(bytes / 1024) + ' KB';
+      }
+
+      function compressEphemeralPhoto(file) {
+        return new Promise(function (resolve, reject) {
+          const reader = new FileReader();
+          reader.onerror = function () { reject(new Error('파일을 읽을 수 없습니다.')); };
+          reader.onload = function (ev) {
+            const img = new Image();
+            img.onerror = function () { reject(new Error('이미지 형식이 올바르지 않습니다.')); };
+            img.onload = function () {
+              const maxDim = 960;
+              let w = img.naturalWidth || img.width;
+              let h = img.naturalHeight || img.height;
+              if (w > maxDim || h > maxDim) {
+                if (w >= h) {
+                  h = Math.round(h * (maxDim / w));
+                  w = maxDim;
+                } else {
+                  w = Math.round(w * (maxDim / h));
+                  h = maxDim;
+                }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+
+              let quality = 0.62;
+              let dataUrl = canvas.toDataURL('image/jpeg', quality);
+              if (dataUrl.length > 180000) {
+                quality = 0.48;
+                dataUrl = canvas.toDataURL('image/jpeg', quality);
+              }
+              const compSize = Math.round((dataUrl.length * 3) / 4);
+              resolve({
+                dataUrl: dataUrl,
+                origSize: file.size || compSize,
+                compSize: compSize
+              });
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function dataUrlToBlob(dataUrl) {
+        const parts = String(dataUrl || '').split(',');
+        const mimeMatch = parts[0].match(/:(.*?);/);
+        const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+        const binStr = atob(parts[1] || '');
+        const len = binStr.length;
+        const arr = new Uint8Array(len);
+        for (let i = 0; i < len; i++) arr[i] = binStr.charCodeAt(i);
+        return { blob: new Blob([arr], { type: mime }), mime: mime };
+      }
+
+      function saveDataUrlImage(dataUrl, baseName) {
+        try {
+          if (!dataUrl) {
+            showToast('저장할 사진이 없습니다.');
+            return;
+          }
+          const now = new Date();
+          const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+          const safeBase = String(baseName || '민속사진').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 24);
+          const converted = dataUrlToBlob(dataUrl);
+          const ext = converted.mime === 'image/png' ? 'png' : 'jpg';
+          const fileName = `${safeBase}_${stamp}.${ext}`;
+
+          const ua = navigator.userAgent || '';
+          const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+          if (isIOS && typeof File !== 'undefined' && navigator.share && navigator.canShare) {
+            try {
+              const file = new File([converted.blob], fileName, { type: converted.mime });
+              if (navigator.canShare({ files: [file] })) {
+                navigator.share({ files: [file], title: fileName })
+                  .catch(function (err) {
+                    if (err && err.name === 'AbortError') return;
+                    triggerBlobDownload(converted.blob, fileName);
+                  });
+                return;
+              }
+            } catch (shareErr) {}
+          }
+
+          triggerBlobDownload(converted.blob, fileName);
+        } catch (err) {
+          console.error('사진 저장 오류:', err);
+          showToast('사진 저장 중 오류가 발생했습니다. 사진을 꾹 눌러 저장해 주세요.');
+        }
+      }
+
+      function triggerBlobDownload(blob, fileName) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+        showToast('사진이 저장되었습니다.');
+      }
+
+      function openSharedPhotoViewer(title, src) {
+        const modal = document.getElementById('sharedPhotoViewerModal');
+        const imgEl = document.getElementById('sharedPhotoViewerImg');
+        const titleEl = document.getElementById('sharedPhotoViewerTitle');
+        if (!modal || !imgEl || !src) return;
+        sharedViewerCurrent = { src: src, title: title || '사진 보기' };
+        if (titleEl) titleEl.textContent = sharedViewerCurrent.title;
+        imgEl.src = src;
+        modal.classList.remove('hidden');
+      }
+
+      function closeSharedPhotoViewer() {
+        const modal = document.getElementById('sharedPhotoViewerModal');
+        const imgEl = document.getElementById('sharedPhotoViewerImg');
+        if (modal) modal.classList.add('hidden');
+        if (imgEl) imgEl.src = '';
+        sharedViewerCurrent = { src: '', title: '' };
+      }
+
+      function uploadEphemeralPhotos(dataUrls, authorName) {
+        if (!db || !Array.isArray(dataUrls) || dataUrls.length === 0) {
+          return Promise.resolve(null);
+        }
+        const now = Date.now();
+        const expiresAt = now + EPHEMERAL_PHOTO_TTL_MS;
+        const photoId = 'eph_' + now + '_' + Math.random().toString(36).slice(2, 6);
+        return db.collection(COLLECTIONS.ephemeralPhotos).doc(photoId).set({
+          id: photoId,
+          photos: dataUrls,
+          createdAt: now,
+          expiresAt: expiresAt,
+          authorName: authorName || ''
+        }).then(function () {
+          ephemeralPhotoCache[photoId] = { photos: dataUrls, expiresAt: expiresAt };
+          return { photoId: photoId, photoCount: dataUrls.length, photoExpiresAt: expiresAt };
+        });
+      }
+
+      function deleteEphemeralPhoto(photoId) {
+        if (!photoId) return;
+        delete ephemeralPhotoCache[photoId];
+        if (db) {
+          db.collection(COLLECTIONS.ephemeralPhotos).doc(photoId).delete().catch(function () {});
+        }
+      }
+
+      function loadEphemeralPhotos(photoId) {
+        if (!photoId) return Promise.resolve({ photos: [], expired: true });
+        const cached = ephemeralPhotoCache[photoId];
+        if (cached) {
+          if (cached.expiresAt && Date.now() >= cached.expiresAt) {
+            delete ephemeralPhotoCache[photoId];
+            return Promise.resolve({ photos: [], expired: true });
+          }
+          return Promise.resolve({ photos: cached.photos || [], expired: false });
+        }
+        if (!db) return Promise.reject(new Error('DB 미연결'));
+        return db.collection(COLLECTIONS.ephemeralPhotos).doc(photoId).get().then(function (doc) {
+          if (!doc.exists) return { photos: [], expired: true };
+          const d = doc.data() || {};
+          if (d.expiresAt && Date.now() >= d.expiresAt) {
+            db.collection(COLLECTIONS.ephemeralPhotos).doc(photoId).delete().catch(function () {});
+            return { photos: [], expired: true };
+          }
+          const photos = Array.isArray(d.photos) ? d.photos : [];
+          ephemeralPhotoCache[photoId] = { photos: photos, expiresAt: d.expiresAt || (Date.now() + EPHEMERAL_PHOTO_TTL_MS) };
+          return { photos: photos, expired: photos.length === 0 };
+        });
+      }
+
+      function renderEphemeralThumbsHtml(photos, compact, titlePrefix) {
+        if (!Array.isArray(photos) || photos.length === 0) {
+          return '<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-slate-400 text-[10.5px] font-bold">📷 사진 보관기간 만료 (24시간 경과)</span>';
+        }
+        const sizeCls = compact ? 'w-20 h-20' : 'w-24 h-24 sm:w-28 sm:h-28';
+        return `
+          <div class="flex items-center gap-2 flex-wrap pt-1">
+            ${photos.map(function (src, idx) {
+              const title = `${titlePrefix || '사진'}_${idx + 1}`;
+              return `
+                <button
+                  type="button"
+                  data-shared-zoom-src="${src}"
+                  data-shared-zoom-title="${escapeHtml(title)}"
+                  class="relative ${sizeCls} rounded-xl overflow-hidden border border-slate-200 bg-slate-100 cursor-zoom-in shrink-0 group shadow-xs"
+                  title="눌러서 크게 보기 및 저장"
+                >
+                  <img src="${src}" alt="첨부 사진" class="w-full h-full object-cover" />
+                  <span class="absolute bottom-0.5 right-0.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[9px] font-extrabold">확대·저장</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      function renderEphemeralPhotoBlock(photoId, photoCount, photoExpiresAt, compact, titlePrefix) {
+        if (!photoId || !photoCount || photoCount <= 0) return '';
+        if (photoExpiresAt && Date.now() >= photoExpiresAt) {
+          return `<div class="pt-1"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-400 text-[10.5px] font-bold">📷 사진 보관기간 만료 (24시간 경과)</span></div>`;
+        }
+        const cached = ephemeralPhotoCache[photoId];
+        if (cached && Array.isArray(cached.photos) && cached.photos.length > 0) {
+          return `<div data-eph-box="${escapeHtml(photoId)}" data-eph-compact="${compact ? '1' : '0'}" data-eph-title="${escapeHtml(titlePrefix || '사진')}">${renderEphemeralThumbsHtml(cached.photos, compact, titlePrefix)}</div>`;
+        }
+        return `
+          <div data-eph-box="${escapeHtml(photoId)}" data-eph-compact="${compact ? '1' : '0'}" data-eph-title="${escapeHtml(titlePrefix || '사진')}" class="pt-1">
+            <button
+              type="button"
+              data-eph-load-id="${escapeHtml(photoId)}"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-[11px] font-extrabold cursor-pointer transition"
+            >
+              <span>📷 사진 ${photoCount}장 보기</span>
+              <span class="text-[10px] font-bold text-sky-600/80">(눌러서 확인 · 저장)</span>
+            </button>
+          </div>
+        `;
+      }
+
+      function getCommentPhotoDraft(scope, itemId) {
+        return commentPhotoDrafts[scope + ':' + itemId] || null;
+      }
+
+      function clearCommentPhotoDraft(scope, itemId) {
+        const key = scope + ':' + itemId;
+        delete commentPhotoDrafts[key];
+        updateCommentPhotoPreviewDom(scope, itemId);
+      }
+
+      function updateCommentPhotoPreviewDom(scope, itemId) {
+        const key = scope + ':' + itemId;
+        const box = document.querySelector(`[data-cmt-photo-preview="${key}"]`);
+        if (!box) return;
+        const draft = commentPhotoDrafts[key];
+        if (!draft) {
+          box.innerHTML = '';
+          box.classList.add('hidden');
+          return;
+        }
+        box.classList.remove('hidden');
+        box.innerHTML = `
+          <div class="inline-flex items-center gap-2 px-2 py-1 rounded-xl bg-sky-50 border border-sky-200">
+            <img src="${draft.dataUrl}" alt="첨부 미리보기" class="w-9 h-9 rounded-lg object-cover border border-sky-200" />
+            <span class="text-[10.5px] font-extrabold text-sky-800">📷 사진 1장 (${escapeHtml(formatPhotoBytes(draft.compSize))})</span>
+            <button
+              type="button"
+              data-cmt-photo-clear="1"
+              data-cmt-scope="${escapeHtml(scope)}"
+              data-cmt-id="${escapeHtml(itemId)}"
+              class="w-5 h-5 rounded-full bg-slate-800 text-white text-[10px] font-extrabold cursor-pointer"
+              title="사진 첨부 취소"
+            >✕</button>
+          </div>
+        `;
+      }
+
+      function renderNoticeComposePhotoPreview() {
+        const previewEl = document.getElementById('noticeComposePhotoPreview');
+        const statusEl = document.getElementById('noticePhotoStatusText');
+        if (!previewEl) return;
+        if (noticeComposePhotos.length === 0) {
+          previewEl.innerHTML = '';
+          previewEl.classList.add('hidden');
+          if (statusEl) statusEl.textContent = '';
+          return;
+        }
+        previewEl.classList.remove('hidden');
+        if (statusEl) statusEl.textContent = `${noticeComposePhotos.length}/3장 첨부됨`;
+        previewEl.innerHTML = noticeComposePhotos.map(function (p, idx) {
+          return `
+            <div class="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+              <img src="${p.dataUrl}" alt="미리보기" class="w-full h-full object-cover" />
+              <button
+                type="button"
+                data-rm-notice-photo="${idx}"
+                class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-slate-900/80 text-white text-[10px] font-extrabold cursor-pointer"
+              >✕</button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // 공용 카드 한 줄 댓글(스레드) HTML 렌더러 (텍스트 + 24시간 사진 첨부 지원)
       function renderCommentsHtml(comments, opts) {
         const list = Array.isArray(comments) ? comments : [];
         const scope = (opts && opts.scope) || 'item';
@@ -2551,6 +2910,8 @@
         const curUser = getCurrentUser();
         const myName = curUser ? curUser.name : '';
         const isAdmin = !!(curUser && curUser.isAdmin === true);
+        const draftKey = scope + ':' + itemId;
+        const draftPhoto = commentPhotoDrafts[draftKey] || null;
 
         const itemsHtml = list.length > 0
           ? `
@@ -2558,24 +2919,30 @@
               ${list.map(function (c) {
                 const canDel = (myName && c.authorName === myName) || isAdmin;
                 const timeStr = c.createdAt ? formatMonthDayTime(c.createdAt) : '';
+                const photoHtml = c.photoId
+                  ? renderEphemeralPhotoBlock(c.photoId, c.photoCount || 1, c.photoExpiresAt, true, '댓글사진')
+                  : '';
                 return `
-                  <div class="flex items-start justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/70 text-[11.5px] leading-snug">
-                    <div class="min-w-0 break-words">
-                      <span class="font-extrabold text-slate-800 mr-1.5">${escapeHtml(c.authorName || '-')}</span>
-                      <span class="font-medium text-slate-700">${escapeHtml(c.text || '')}</span>
-                      ${timeStr ? `<span class="ml-1.5 text-[10px] font-semibold text-slate-400 whitespace-nowrap">${escapeHtml(timeStr)}</span>` : ''}
+                  <div class="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/70 text-[11.5px] leading-snug space-y-1">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0 break-words">
+                        <span class="font-extrabold text-slate-800 mr-1.5">${escapeHtml(c.authorName || '-')}</span>
+                        ${c.text ? `<span class="font-medium text-slate-700">${escapeHtml(c.text)}</span>` : (!c.photoId ? '' : '<span class="font-semibold text-sky-700">[사진]</span>')}
+                        ${timeStr ? `<span class="ml-1.5 text-[10px] font-semibold text-slate-400 whitespace-nowrap">${escapeHtml(timeStr)}</span>` : ''}
+                      </div>
+                      ${canDel ? `
+                        <button
+                          type="button"
+                          data-cmt-del="1"
+                          data-cmt-scope="${escapeHtml(scope)}"
+                          data-cmt-id="${escapeHtml(itemId)}"
+                          data-cmt-cid="${escapeHtml(c.id || '')}"
+                          class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-extrabold text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer transition"
+                          title="댓글 삭제"
+                        >✕</button>
+                      ` : ''}
                     </div>
-                    ${canDel ? `
-                      <button
-                        type="button"
-                        data-cmt-del="1"
-                        data-cmt-scope="${escapeHtml(scope)}"
-                        data-cmt-id="${escapeHtml(itemId)}"
-                        data-cmt-cid="${escapeHtml(c.id || '')}"
-                        class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-extrabold text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer transition"
-                        title="댓글 삭제"
-                      >✕</button>
-                    ` : ''}
+                    ${photoHtml}
                   </div>
                 `;
               }).join('')}
@@ -2583,24 +2950,52 @@
           `
           : '';
 
-        const inputFormHtml = isOpen
+        const draftPreviewHtml = draftPhoto
           ? `
-            <div class="flex items-center gap-1.5 pt-1">
-              <input
-                type="text"
-                data-cmt-input="1"
-                data-cmt-scope="${escapeHtml(scope)}"
-                data-cmt-id="${escapeHtml(itemId)}"
-                placeholder="한 줄 댓글 입력 (Enter로 등록)..."
-                class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-xs font-medium text-slate-800"
-              />
+            <div class="inline-flex items-center gap-2 px-2 py-1 rounded-xl bg-sky-50 border border-sky-200">
+              <img src="${draftPhoto.dataUrl}" alt="첨부 미리보기" class="w-9 h-9 rounded-lg object-cover border border-sky-200" />
+              <span class="text-[10.5px] font-extrabold text-sky-800">📷 사진 1장 (${escapeHtml(formatPhotoBytes(draftPhoto.compSize))})</span>
               <button
                 type="button"
-                data-cmt-submit="1"
+                data-cmt-photo-clear="1"
                 data-cmt-scope="${escapeHtml(scope)}"
                 data-cmt-id="${escapeHtml(itemId)}"
-                class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap shrink-0"
-              >등록</button>
+                class="w-5 h-5 rounded-full bg-slate-800 text-white text-[10px] font-extrabold cursor-pointer"
+                title="사진 첨부 취소"
+              >✕</button>
+            </div>
+          `
+          : '';
+
+        const inputFormHtml = isOpen
+          ? `
+            <div class="space-y-1.5 pt-1">
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-cmt-photo-pick="1"
+                  data-cmt-scope="${escapeHtml(scope)}"
+                  data-cmt-id="${escapeHtml(itemId)}"
+                  class="px-2 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer transition shrink-0"
+                  title="사진 첨부 (24시간 보관)"
+                >📷</button>
+                <input
+                  type="text"
+                  data-cmt-input="1"
+                  data-cmt-scope="${escapeHtml(scope)}"
+                  data-cmt-id="${escapeHtml(itemId)}"
+                  placeholder="한 줄 댓글 입력 (사진만 첨부 가능 · Enter)..."
+                  class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-xs font-medium text-slate-800"
+                />
+                <button
+                  type="button"
+                  data-cmt-submit="1"
+                  data-cmt-scope="${escapeHtml(scope)}"
+                  data-cmt-id="${escapeHtml(itemId)}"
+                  class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap shrink-0"
+                >등록</button>
+              </div>
+              <div data-cmt-photo-preview="${escapeHtml(draftKey)}" class="${draftPhoto ? '' : 'hidden'}">${draftPreviewHtml}</div>
             </div>
           `
           : '';
@@ -4323,7 +4718,8 @@
               </div>
 
               <!-- 본문 -->
-              <p class="text-sm font-medium text-slate-800 whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(item.content)}</p>
+              ${item.content ? `<p class="text-sm font-medium text-slate-800 whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(item.content)}</p>` : ''}
+              ${item.photoId ? renderEphemeralPhotoBlock(item.photoId, item.photoCount || 1, item.photoExpiresAt, false, '알림사진') : ''}
 
               <!-- 업무 처리 완료 표시 -->
               ${handledBadgeHtml}
@@ -4931,8 +5327,9 @@
         if (!user || !db) return;
         const input = document.getElementById('noticeInput');
         const content = input.value.trim();
-        if (!content) {
-          showToast('전파할 내용을 입력해 주세요.');
+        const attachedUrls = noticeComposePhotos.map(function (p) { return p.dataUrl; });
+        if (!content && attachedUrls.length === 0) {
+          showToast('전파할 내용 또는 사진을 입력해 주세요.');
           return;
         }
         const todayKey = getDateKey();
@@ -4940,29 +5337,44 @@
         const chosenScope = normalizeBroadcastScope(state.composeTargetScope);
         const tempNoticeForScope = { targetScope: chosenScope };
         const initialConfirmed = isUserRequiredToConfirm(user, tempNoticeForScope) ? [user.name] : [];
+        const now = Date.now();
+        const noticeId = 'ntc_' + now + '_' + Math.random().toString(36).slice(2, 6);
 
-        const newNotice = {
-          id: 'ntc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          dateKey: todayKey,
-          authorName: user.name,
-          authorColor: user.color,
-          content: content,
-          isUrgent: state.composeType === 'urgent',
-          targetPart: state.composeTargetPart || '전체',
-          targetScope: chosenScope,
-          createdAt: Date.now(),
-          confirmedBy: initialConfirmed,
-          handledBy: null,
-          lastRemindedAt: null,
-          remindedBy: null
-        };
-
-        knownBroadcastIds.add(newNotice.id);
+        knownBroadcastIds.add(noticeId);
         input.value = '';
+        noticeComposePhotos = [];
+        renderNoticeComposePhotoPreview();
         state.selectedNoticeDate = todayKey;
 
-        db.collection(COLLECTIONS.broadcasts).doc(newNotice.id).set(newNotice)
-          .then(function () {
+        const uploadPromise = attachedUrls.length > 0
+          ? uploadEphemeralPhotos(attachedUrls, user.name)
+          : Promise.resolve(null);
+
+        uploadPromise
+          .then(function (photoMeta) {
+            const newNotice = {
+              id: noticeId,
+              dateKey: todayKey,
+              authorName: user.name,
+              authorColor: user.color,
+              content: content || (photoMeta ? '[사진 첨부]' : ''),
+              photoId: photoMeta ? photoMeta.photoId : null,
+              photoCount: photoMeta ? photoMeta.photoCount : 0,
+              photoExpiresAt: photoMeta ? photoMeta.photoExpiresAt : null,
+              isUrgent: state.composeType === 'urgent',
+              targetPart: state.composeTargetPart || '전체',
+              targetScope: chosenScope,
+              createdAt: now,
+              confirmedBy: initialConfirmed,
+              handledBy: null,
+              lastRemindedAt: null,
+              remindedBy: null
+            };
+            return db.collection(COLLECTIONS.broadcasts).doc(newNotice.id).set(newNotice).then(function () {
+              return newNotice;
+            });
+          })
+          .then(function (newNotice) {
             if (isCategoryNotificationEnabled('field')) {
               playAlertSound(newNotice.isUrgent, 'field');
               triggerVibration(newNotice.isUrgent, 'field');
@@ -4970,6 +5382,9 @@
               sendOsNotification(newNotice, 'field');
             }
             sendFcmPushForNotice(newNotice, user.name);
+            if (newNotice.photoCount > 0) {
+              showToast(`사진 ${newNotice.photoCount}장과 함께 전파되었습니다. (24시간 보관)`);
+            }
           })
           .catch(function (err) {
             console.error('전파 저장 오류:', err);
@@ -6329,6 +6744,10 @@
               cancelText: '취소',
               onConfirm: function () {
                 closeOsNotification(id);
+                if (target.photoId) deleteEphemeralPhoto(target.photoId);
+                (Array.isArray(target.comments) ? target.comments : []).forEach(function (c) {
+                  if (c && c.photoId) deleteEphemeralPhoto(c.photoId);
+                });
                 db.collection(COLLECTIONS.broadcasts).doc(id).delete()
                   .then(function () {
                     showToast('알림이 삭제되었습니다.');
@@ -6474,50 +6893,58 @@
           });
         }
 
-        // --- [알림 / 배송대기] 카드 한 줄 댓글 공통 이벤트 처리 ---
+        // --- [알림 / 배송대기] 카드 한 줄 댓글 공통 이벤트 처리 (텍스트 + 24시간 사진 지원) ---
         function submitIndexCardComment(scope, itemId) {
           const user = getCurrentUser();
           if (!user || !db || !itemId) return;
           const inputEl = document.querySelector(`[data-cmt-input="1"][data-cmt-scope="${scope}"][data-cmt-id="${itemId}"]`);
           const text = inputEl ? inputEl.value.trim() : '';
-          if (!text) {
-            showToast('댓글 내용을 입력해 주세요.');
+          const draftPhoto = getCommentPhotoDraft(scope, itemId);
+          if (!text && !draftPhoto) {
+            showToast('댓글 내용 또는 사진을 입력해 주세요.');
             return;
           }
-          const cmt = {
-            id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-            authorName: user.name,
-            text: text,
-            createdAt: Date.now()
-          };
 
-          if (scope === 'delivery') {
-            const target = (state.pendingDeliveries || []).find(function (d) { return d.id === itemId; });
-            if (!target) return;
-            if (inputEl) inputEl.value = '';
-            db.collection(COLLECTIONS.pendingDeliveries).doc(itemId).update({
-              comments: firebase.firestore.FieldValue.arrayUnion(cmt)
-            }).then(function () {
-              showToast('댓글이 등록되었습니다.');
-              sendFcmPushToAuthor(target.authorName, `[배송대기 댓글] ${user.name}`, text, user.name);
-            }).catch(function (err) {
-              console.error('배송대기 댓글 저장 오류:', err);
+          const target = scope === 'delivery'
+            ? (state.pendingDeliveries || []).find(function (d) { return d.id === itemId; })
+            : findNoticeById(itemId);
+          if (!target) return;
+
+          if (inputEl) inputEl.value = '';
+          clearCommentPhotoDraft(scope, itemId);
+
+          const uploadPromise = draftPhoto
+            ? uploadEphemeralPhotos([draftPhoto.dataUrl], user.name)
+            : Promise.resolve(null);
+
+          uploadPromise
+            .then(function (photoMeta) {
+              const cmt = {
+                id: 'cmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                authorName: user.name,
+                text: text,
+                createdAt: Date.now()
+              };
+              if (photoMeta) {
+                cmt.photoId = photoMeta.photoId;
+                cmt.photoCount = photoMeta.photoCount;
+                cmt.photoExpiresAt = photoMeta.photoExpiresAt;
+              }
+              const col = scope === 'delivery' ? COLLECTIONS.pendingDeliveries : COLLECTIONS.broadcasts;
+              return db.collection(col).doc(itemId).update({
+                comments: firebase.firestore.FieldValue.arrayUnion(cmt)
+              }).then(function () { return cmt; });
+            })
+            .then(function (cmt) {
+              showToast(cmt.photoId ? '사진 댓글이 등록되었습니다. (24시간 보관)' : '댓글이 등록되었습니다.');
+              const pushPrefix = scope === 'delivery' ? `[배송대기 댓글] ${user.name}` : `[알림 댓글] ${user.name}`;
+              const pushBody = cmt.photoId ? (text ? `[사진] ${text}` : '[사진 첨부]') : text;
+              sendFcmPushToAuthor(target.authorName, pushPrefix, pushBody, user.name);
+            })
+            .catch(function (err) {
+              console.error('댓글 저장 오류:', err);
               showToast('댓글 등록 중 오류가 발생했습니다.');
             });
-          } else if (scope === 'notice') {
-            const target = findNoticeById(itemId);
-            if (!target) return;
-            if (inputEl) inputEl.value = '';
-            db.collection(COLLECTIONS.broadcasts).doc(itemId).update({
-              comments: firebase.firestore.FieldValue.arrayUnion(cmt)
-            }).then(function () {
-              showToast('댓글이 등록되었습니다.');
-              sendFcmPushToAuthor(target.authorName, `[알림 댓글] ${user.name}`, text, user.name);
-            }).catch(function (err) {
-              console.error('알림 댓글 저장 오류:', err);
-              showToast('댓글 등록 중 오류가 발생했습니다.');
-            });
-          }
         }
 
         function deleteIndexCardComment(scope, itemId, cid) {
@@ -6534,6 +6961,7 @@
             showToast('본인이 작성한 댓글 또는 관리자만 삭제할 수 있습니다.');
             return;
           }
+          if (foundCmt.photoId) deleteEphemeralPhoto(foundCmt.photoId);
           const nextComments = list.filter(function (c) { return c.id !== cid; });
           const col = scope === 'delivery' ? COLLECTIONS.pendingDeliveries : COLLECTIONS.broadcasts;
           db.collection(col).doc(itemId).update({ comments: nextComments })
@@ -6605,6 +7033,136 @@
           noticeListForCmt.addEventListener('click', handleIndexCommentClick);
           noticeListForCmt.addEventListener('keydown', handleIndexCommentKeydown);
         }
+
+        // --- 알림 작성 사진 첨부 (최대 3장) ---
+        const noticePhotoInput = document.getElementById('noticePhotoFileInput');
+        if (noticePhotoInput) {
+          noticePhotoInput.addEventListener('change', function (e) {
+            const files = Array.from((e.target && e.target.files) || []);
+            e.target.value = '';
+            if (files.length === 0) return;
+            const remain = Math.max(0, 3 - noticeComposePhotos.length);
+            if (remain <= 0) {
+              showToast('알림 사진은 최대 3장까지 첨부할 수 있습니다.');
+              return;
+            }
+            const statusEl = document.getElementById('noticePhotoStatusText');
+            if (statusEl) statusEl.textContent = '⏳ 사진 압축 중...';
+            Promise.all(files.slice(0, remain).map(compressEphemeralPhoto))
+              .then(function (results) {
+                noticeComposePhotos = noticeComposePhotos.concat(results).slice(0, 3);
+                renderNoticeComposePhotoPreview();
+                showToast(`사진 ${results.length}장 압축 첨부 완료 (${formatPhotoBytes(results[0].compSize)})`);
+              })
+              .catch(function (err) {
+                console.error('알림 사진 압축 오류:', err);
+                renderNoticeComposePhotoPreview();
+                showToast('사진 압축 중 오류가 발생했습니다.');
+              });
+          });
+        }
+
+        const noticePhotoPreviewEl = document.getElementById('noticeComposePhotoPreview');
+        if (noticePhotoPreviewEl) {
+          noticePhotoPreviewEl.addEventListener('click', function (e) {
+            const rmBtn = e.target.closest('[data-rm-notice-photo]');
+            if (!rmBtn) return;
+            const idx = Number(rmBtn.dataset.rmNoticePhoto);
+            noticeComposePhotos.splice(idx, 1);
+            renderNoticeComposePhotoPreview();
+          });
+        }
+
+        // --- 공용 댓글 사진 선택 입력기 (6개 카드 전체 공유) ---
+        const globalCmtPhotoInput = document.getElementById('globalCmtPhotoFileInput');
+        if (globalCmtPhotoInput) {
+          globalCmtPhotoInput.addEventListener('change', function (e) {
+            const file = e.target && e.target.files && e.target.files[0];
+            e.target.value = '';
+            if (!file || !activeCommentPhotoTarget) return;
+            const target = activeCommentPhotoTarget;
+            activeCommentPhotoTarget = null;
+            showToast('사진 압축 중...');
+            compressEphemeralPhoto(file)
+              .then(function (res) {
+                commentPhotoDrafts[target.scope + ':' + target.itemId] = res;
+                updateCommentPhotoPreviewDom(target.scope, target.itemId);
+                showToast(`댓글 사진 첨부 완료 (${formatPhotoBytes(res.compSize)})`);
+              })
+              .catch(function (err) {
+                console.error('댓글 사진 압축 오류:', err);
+                showToast('사진 압축 중 오류가 발생했습니다.');
+              });
+          });
+        }
+
+        // --- 공용 사진 확대 보기 + 저장 모달 이벤트 ---
+        const sharedSaveBtn = document.getElementById('sharedPhotoSaveBtn');
+        if (sharedSaveBtn) {
+          sharedSaveBtn.addEventListener('click', function () {
+            saveDataUrlImage(sharedViewerCurrent.src, sharedViewerCurrent.title || '민속사진');
+          });
+        }
+        const sharedCloseBtn = document.getElementById('sharedPhotoCloseBtn');
+        if (sharedCloseBtn) sharedCloseBtn.addEventListener('click', closeSharedPhotoViewer);
+        const sharedViewerModal = document.getElementById('sharedPhotoViewerModal');
+        if (sharedViewerModal) {
+          sharedViewerModal.addEventListener('click', function (e) {
+            if (e.target === sharedViewerModal || e.target.id === 'sharedPhotoViewerBody') {
+              closeSharedPhotoViewer();
+            }
+          });
+        }
+
+        // --- 문서 전역 위임: 24시간 사진 불러오기 / 사진 확대 / 댓글 사진 첨부·취소 ---
+        document.addEventListener('click', function (e) {
+          const loadBtn = e.target.closest('[data-eph-load-id]');
+          if (loadBtn) {
+            const photoId = loadBtn.dataset.ephLoadId;
+            const box = loadBtn.closest('[data-eph-box]');
+            const compact = box && box.dataset.ephCompact === '1';
+            const titlePrefix = (box && box.dataset.ephTitle) || '사진';
+            loadBtn.disabled = true;
+            loadBtn.innerHTML = '<span>⏳ 사진 불러오는 중...</span>';
+            loadEphemeralPhotos(photoId)
+              .then(function (res) {
+                if (box) {
+                  box.innerHTML = res.expired
+                    ? '<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-slate-400 text-[10.5px] font-bold">📷 사진 보관기간 만료 (24시간 경과)</span>'
+                    : renderEphemeralThumbsHtml(res.photos, compact, titlePrefix);
+                }
+              })
+              .catch(function (err) {
+                console.error('사진 불러오기 오류:', err);
+                loadBtn.disabled = false;
+                loadBtn.innerHTML = '<span>📷 사진 다시 불러오기</span>';
+                showToast('사진을 불러오는 중 오류가 발생했습니다.');
+              });
+            return;
+          }
+
+          const zoomBtn = e.target.closest('[data-shared-zoom-src]');
+          if (zoomBtn) {
+            openSharedPhotoViewer(zoomBtn.dataset.sharedZoomTitle || '사진 보기', zoomBtn.dataset.sharedZoomSrc);
+            return;
+          }
+
+          const pickBtn = e.target.closest('[data-cmt-photo-pick="1"]');
+          if (pickBtn && globalCmtPhotoInput) {
+            activeCommentPhotoTarget = {
+              scope: pickBtn.dataset.cmtScope,
+              itemId: pickBtn.dataset.cmtId
+            };
+            globalCmtPhotoInput.click();
+            return;
+          }
+
+          const clearBtn = e.target.closest('[data-cmt-photo-clear="1"]');
+          if (clearBtn) {
+            clearCommentPhotoDraft(clearBtn.dataset.cmtScope, clearBtn.dataset.cmtId);
+            return;
+          }
+        });
       }
 
       // =========================================================
@@ -6660,6 +7218,12 @@
         sendFcmPushToAuthor: sendFcmPushToAuthor,
         renderCommentsHtml: renderCommentsHtml,
         refreshSummaryBar: renderQuickSummaryBar,
+        saveDataUrlImage: saveDataUrlImage,
+        openSharedPhotoViewer: openSharedPhotoViewer,
+        uploadEphemeralPhotos: uploadEphemeralPhotos,
+        deleteEphemeralPhoto: deleteEphemeralPhoto,
+        getCommentPhotoDraft: getCommentPhotoDraft,
+        clearCommentPhotoDraft: clearCommentPhotoDraft,
         canViewCategory: canViewCategory,
         canEditCategory: canEditCategory,
         getUserPermission: getUserPermission
