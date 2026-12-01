@@ -170,7 +170,8 @@
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'retPhotoZoomModal';
-      modal.className = 'hidden fixed inset-0 z-[85] bg-slate-950/95 flex flex-col';
+      modal.style.backgroundColor = 'rgba(2, 6, 23, 0.94)';
+      modal.className = 'hidden fixed inset-0 z-[85] flex flex-col';
       modal.innerHTML = `
         <div class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
           <p id="retZoomTitle" class="text-xs sm:text-sm font-extrabold text-white truncate">반품 사진</p>
