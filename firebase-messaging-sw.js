@@ -12,33 +12,93 @@ firebase.initializeApp({
   measurementId: "G-XE0KHJRQSN"
 });
 
+const LATEST_PUSH_TAG = 'minsok-latest';
+
+// 새 서비스워커 배포 시 스마트폰/PC에 즉시 반영
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+// 푸시 알림 클릭 시 해당 내용의 페이지(탭·서브탭·항목)로 바로 이동
+// (Firebase 기본 클릭 핸들러보다 먼저 실행해 중복 탭 생성을 방지)
+self.addEventListener('notificationclick', (event) => {
+  event.stopImmediatePropagation();
+  event.notification.close();
+
+  const rawData = event.notification.data || {};
+  const fcmData = (rawData.FCM_MSG && rawData.FCM_MSG.data) ? rawData.FCM_MSG.data : {};
+  const nav = {
+    pushTab: rawData.pushTab || fcmData.pushTab || '',
+    pushSubTab: rawData.pushSubTab || fcmData.pushSubTab || '',
+    pushDate: rawData.pushDate || fcmData.pushDate || '',
+    pushId: rawData.pushId || fcmData.pushId || ''
+  };
+
+  let targetUrl = rawData.url || fcmData.url || (rawData.FCM_MSG && rawData.FCM_MSG.fcmOptions && rawData.FCM_MSG.fcmOptions.link) || '/';
+  if (!targetUrl || targetUrl === '/') {
+    const qs = new URLSearchParams();
+    if (nav.pushTab) qs.set('pushTab', nav.pushTab);
+    if (nav.pushSubTab) qs.set('pushSubTab', nav.pushSubTab);
+    if (nav.pushDate) qs.set('pushDate', nav.pushDate);
+    if (nav.pushId) qs.set('pushId', nav.pushId);
+    const q = qs.toString();
+    targetUrl = q ? `/?${q}` : '/';
+  }
+
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ((client.url.includes(self.location.origin) || client.url.includes('minsok.vercel.app')) && 'focus' in client) {
+          try {
+            client.postMessage({
+              type: 'MINSOK_PUSH_NAVIGATE',
+              pushTab: nav.pushTab,
+              pushSubTab: nav.pushSubTab,
+              pushDate: nav.pushDate,
+              pushId: nav.pushId,
+              url: targetUrl
+            });
+          } catch (e) {}
+          return client.focus();
+        }
+      }
+      if (clients.openWindow) {
+        return clients.openWindow(targetUrl);
+      }
+    })
+  );
+});
+
 const messaging = firebase.messaging();
 
 // 중복 알림 방지: Firebase가 자동 표시하는 notification 메시지는 다시 띄우지 않음
 messaging.onBackgroundMessage((payload) => {
   if (payload.notification) return;
-  const title = payload.data?.title || '민속 알림';
+  const d = payload.data || {};
+  const title = d.title || '민속 알림';
   const options = {
-    body: payload.data?.body || '새로운 알림이 도착했습니다.',
+    body: d.body || '새로운 알림이 도착했습니다.',
     icon: '/logo.png',
-    badge: '/logo.png'
+    badge: '/logo.png',
+    tag: LATEST_PUSH_TAG,
+    renotify: true,
+    requireInteraction: false,
+    data: {
+      url: d.url || '/',
+      pushTab: d.pushTab || '',
+      pushSubTab: d.pushSubTab || '',
+      pushDate: d.pushDate || '',
+      pushId: d.pushId || ''
+    }
   };
-  self.registration.showNotification(title, options);
-});
-
-// 휴대폰에서 푸시 알림을 누르면 민속 알림 앱으로 바로 이동
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if (client.url.includes('minsok.vercel.app') && 'focus' in client) {
-          return client.focus();
-        }
-      }
-      if (clients.openWindow) {
-        return clients.openWindow('/');
-      }
-    })
-  );
+  self.registration.showNotification(title, options).then(() => {
+    setTimeout(() => {
+      self.registration.getNotifications({ tag: LATEST_PUSH_TAG }).then((list) => {
+        list.forEach((n) => n.close());
+      });
+    }, 5000);
+  });
 });

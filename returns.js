@@ -1196,7 +1196,11 @@
         render();
         b.showToast('반품 접수 내역이 등록되었습니다.');
         if (typeof b.sendFcmPushForReturnsOfficeAdmins === 'function') {
-          b.sendFcmPushForReturnsOfficeAdmins(`[반품접수] ${vendor} · ${product} (${payload.reason || '사유 확인'})`, user.name);
+          b.sendFcmPushForReturnsOfficeAdmins(
+            `[반품접수] ${vendor} · ${product} (${payload.reason || '사유 확인'})`,
+            user.name,
+            { subTab: 'office', dateKey: payload.dateKey, id: payload.id }
+          );
         }
       })
       .catch(function (err) {
@@ -1290,7 +1294,11 @@
         render();
         b.showToast('현장 반품 중량/사진이 등록되었습니다.');
         if (typeof b.sendFcmPushForReturnsOfficeAdmins === 'function') {
-          b.sendFcmPushForReturnsOfficeAdmins(`[현장 반품] ${vendor}${payload.weight ? ' (' + payload.weight + ')' : ''}${payload.reason ? ' · ' + payload.reason : ''} 사진 등록`, user.name);
+          b.sendFcmPushForReturnsOfficeAdmins(
+            `[현장 반품] ${vendor}${payload.weight ? ' (' + payload.weight + ')' : ''}${payload.reason ? ' · ' + payload.reason : ''} 사진 등록`,
+            user.name,
+            { subTab: 'field', dateKey: payload.dateKey, id: payload.id }
+          );
         }
       })
       .catch(function (err) {
@@ -1390,7 +1398,12 @@
         if (typeof b.sendFcmPushToAuthor === 'function') {
           const label = target.vendor ? ` · ${target.vendor}` : '';
           const pushBody = cmt.photoId ? (text ? `[사진] ${text}` : '[사진 첨부]') : text;
-          b.sendFcmPushToAuthor(target.authorName, `[반품 댓글] ${user.name}${label}`, pushBody, user.name);
+          b.sendFcmPushToAuthor(target.authorName, `[반품 댓글] ${user.name}${label}`, pushBody, user.name, {
+            tab: 'returns',
+            subTab: target.kind === 'field' ? 'field' : 'office',
+            dateKey: target.dateKey || retState.selectedDate,
+            id: target.id
+          });
         }
       })
       .catch(function (err) {

@@ -885,8 +885,8 @@
 
   <!-- 카테고리별 알림 설정 모달 -->
   <div id="notifySettingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="w-full max-w-[400px] bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+    <div class="w-full max-w-[420px] max-h-[90vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
         <div>
           <h3 class="text-base font-extrabold text-slate-900">카테고리별 알림 설정</h3>
           <p class="text-[11px] font-semibold text-slate-500 mt-0.5">수신할 푸시 알림 카테고리를 선택하세요.</p>
@@ -894,7 +894,7 @@
         <button id="closeNotifySettingsBtn" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer">✕</button>
       </div>
 
-      <div class="p-5 space-y-3">
+      <div class="p-5 space-y-3 overflow-y-auto">
         <!-- 현장 알림 ON/OFF -->
         <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
           <div class="min-w-0">
@@ -1013,6 +1013,22 @@
           >
             🔔 푸시 알림 연결하기 (현재 기기)
           </button>
+        </div>
+
+        <!-- 알림 동작 미리보기 테스트 (최신 1건 교체 · 5초 자동닫힘 · 클릭 시 해당 페이지 이동) -->
+        <div class="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-emerald-900">🧪 알림 미리보기 테스트</span>
+            <span class="text-[10px] font-bold text-emerald-700">최신 1건 · 5초 자동닫힘</span>
+          </div>
+          <p class="text-[11px] font-medium text-slate-600 leading-snug">
+            버튼을 연속으로 눌러 위로 쌓이지 않고 최신 1개만 뜨는지, 5초 뒤 자동으로 내려가는지, 클릭하면 해당 페이지로 이동하는지 바로 확인해 보세요.
+          </p>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" data-test-push-tab="field" class="py-2 px-2 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-200 text-[11px] font-extrabold text-slate-800 cursor-pointer transition">📢 알림</button>
+            <button type="button" data-test-push-tab="returns" class="py-2 px-2 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-200 text-[11px] font-extrabold text-slate-800 cursor-pointer transition">↩️ 반품</button>
+            <button type="button" data-test-push-tab="officeField" class="py-2 px-2 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-200 text-[11px] font-extrabold text-slate-800 cursor-pointer transition">🚚 배송</button>
+          </div>
         </div>
 
         <p class="text-[11px] font-medium text-slate-400 leading-relaxed pt-1">
@@ -1856,7 +1872,13 @@
       };
 
       const activeNotificationsMap = {};
+      let activeOsNotification = null;
+      let activeOsNotificationTimer = null;
+      let lastForegroundPushSig = '';
+      let lastForegroundPushAt = 0;
       let pushBannerTimer = null;
+      let pendingPushNav = null;
+      let pushNavListenersBound = false;
       let toastTimer = null;
       let audioCtx = null;
       let lastKnownTodayKey = todayInitial;
@@ -2454,19 +2476,32 @@
                     return;
                   }
                   const existingTokens = Array.isArray(user.fcmTokens) ? user.fcmTokens : [];
-                  if (user.fcmToken !== token || !existingTokens.includes(token)) {
-                    return db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update({
+                  let prevDeviceToken = '';
+                  try { prevDeviceToken = localStorage.getItem('minsok_device_fcm_token') || ''; } catch (e) {}
+                  const needsSwap = prevDeviceToken && prevDeviceToken !== token && existingTokens.includes(prevDeviceToken);
+                  if (user.fcmToken !== token || !existingTokens.includes(token) || needsSwap) {
+                    const userRef = db.collection(COLLECTIONS.users).doc(docIdFromName(user.name));
+                    const nextTokens = existingTokens
+                      .filter(function (t) { return t && t !== prevDeviceToken; });
+                    if (!nextTokens.includes(token)) nextTokens.push(token);
+                    // 기기당 과도한 유령 토큰 누적 방지 (최신 6개 기기까지 유지)
+                    const trimmedTokens = nextTokens.slice(-6);
+                    return userRef.update({
                       fcmToken: token,
-                      fcmTokens: firebase.firestore.FieldValue.arrayUnion(token)
+                      fcmTokens: trimmedTokens
                     }).then(function () {
+                      try { localStorage.setItem('minsok_device_fcm_token', token); } catch (e) {}
                       if (forcePrompt) {
                         showToast('현재 기기 푸시 알림 연결이 완료되었습니다!');
                         renderNotifySettingsModal();
                       }
                     });
-                  } else if (forcePrompt) {
-                    showToast('이미 현재 기기에 푸시 알림이 연결되어 있습니다.');
-                    renderNotifySettingsModal();
+                  } else {
+                    try { localStorage.setItem('minsok_device_fcm_token', token); } catch (e) {}
+                    if (forcePrompt) {
+                      showToast('이미 현재 기기에 푸시 알림이 연결되어 있습니다.');
+                      renderNotifySettingsModal();
+                    }
                   }
                 })
                 .catch(function () {
@@ -2517,6 +2552,34 @@
         });
       }
 
+      // 공통 푸시 API 호출 + 만료된 토큰 자동 정리 (중복·뒤죽박죽 발송 방지)
+      function dispatchFcmPushRequest(payloadObj) {
+        try {
+          if (!IS_PROD_HOST) return;
+          fetch('/api/send-push', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payloadObj)
+          })
+            .then(function (res) { return res.ok ? res.json() : null; })
+            .then(function (data) {
+              if (!data || !Array.isArray(data.invalidTokens) || data.invalidTokens.length === 0 || !db) return;
+              const deadSet = new Set(data.invalidTokens);
+              (state.users || []).forEach(function (u) {
+                if (!u || !u.name) return;
+                const list = Array.isArray(u.fcmTokens) ? u.fcmTokens : [];
+                const hasDead = deadSet.has(u.fcmToken) || list.some(function (t) { return deadSet.has(t); });
+                if (!hasDead) return;
+                const cleanList = list.filter(function (t) { return t && !deadSet.has(t); });
+                const upd = { fcmTokens: cleanList };
+                if (deadSet.has(u.fcmToken)) upd.fcmToken = cleanList[cleanList.length - 1] || '';
+                db.collection(COLLECTIONS.users).doc(docIdFromName(u.name)).update(upd).catch(function () {});
+              });
+            })
+            .catch(function () {});
+        } catch (e) {}
+      }
+
       // [현장] 탭 전파 시 푸시 발송 (근무 중 + notifyField ON 대상자, 다중 기기 지원)
       function sendFcmPushForNotice(notice, senderName) {
         try {
@@ -2544,17 +2607,20 @@
             const title = `[알림] ${notice.isUrgent ? '[긴급] ' : ''}${notice.authorName} · 민속 알림${targetSuffix}`;
             const body = notice.content || '';
 
-            fetch('/api/send-push', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ tokens: tokens, title: title, body: body })
-            }).catch(function () {});
+            dispatchFcmPushRequest({
+              tokens: tokens,
+              title: title,
+              body: body,
+              targetTab: 'field',
+              targetDate: notice.dateKey || getDateKey(),
+              targetId: notice.id || ''
+            });
           }).catch(function () {});
         } catch (e) {}
       }
 
       // [반품관리] 사무실 관리자 전용 푸시 발송
-      function sendFcmPushForReturnsOfficeAdmins(bodyText, senderName) {
+      function sendFcmPushForReturnsOfficeAdmins(bodyText, senderName, navOpts) {
         try {
           if (!IS_PROD_HOST) return;
           if (!db) return;
@@ -2572,15 +2638,16 @@
             const tokens = Array.from(tokenSet);
             if (tokens.length === 0) return;
 
-            fetch('/api/send-push', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                tokens: tokens,
-                title: '[반품관리] 업데이트',
-                body: (bodyText || '반품관리 내역이 업데이트되었습니다.').slice(0, 120)
-              })
-            }).catch(function () {});
+            const nav = navOpts || {};
+            dispatchFcmPushRequest({
+              tokens: tokens,
+              title: '[반품관리] 업데이트',
+              body: (bodyText || '반품관리 내역이 업데이트되었습니다.').slice(0, 120),
+              targetTab: 'returns',
+              targetSubTab: nav.subTab || '',
+              targetDate: nav.dateKey || getDateKey(),
+              targetId: nav.id || ''
+            });
           }).catch(function () {});
         } catch (e) {}
       }
@@ -2606,17 +2673,21 @@
             const title = `[배송스케쥴] ${post.authorName} (${postTypeLabel})`;
             const body = post.content || '';
 
-            fetch('/api/send-push', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ tokens: tokens, title: title, body: body })
-            }).catch(function () {});
+            dispatchFcmPushRequest({
+              tokens: tokens,
+              title: title,
+              body: body,
+              targetTab: 'officeField',
+              targetSubTab: postTypeLabel === '배송대기' ? 'delivery' : '',
+              targetDate: post.dateKey || '',
+              targetId: post.id || ''
+            });
           }).catch(function () {});
         } catch (e) {}
       }
 
       // [짝갈비 / 생고기] 공지/수정 시 푸시 발송 (근무 중인 전 직원 대상, 다중 기기 지원)
-      function sendFcmPushForRibs(bodyText, senderName, customTitle) {
+      function sendFcmPushForRibs(bodyText, senderName, customTitle, navOpts) {
         try {
           if (!IS_PROD_HOST) return;
           if (!db) return;
@@ -2634,18 +2705,23 @@
 
             const title = customTitle || '짝갈비 / 생고기 업데이트';
             const body = (bodyText || '짝갈비 / 생고기 내역이 업데이트되었습니다.').slice(0, 120);
+            const nav = navOpts || {};
 
-            fetch('/api/send-push', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ tokens: tokens, title: title, body: body })
-            }).catch(function () {});
+            dispatchFcmPushRequest({
+              tokens: tokens,
+              title: title,
+              body: body,
+              targetTab: 'ribs',
+              targetSubTab: nav.subTab || '',
+              targetDate: nav.dateKey || getDateKey(),
+              targetId: nav.id || ''
+            });
           }).catch(function () {});
         } catch (e) {}
       }
 
-        // [한우 스펙&발주] 작성/수정 시 푸시 발송 (근무 중인 관리자 + 한우정리 파트 대상)
-      function sendFcmPushForHanwooSpec(titleText, bodyText, senderName) {
+      // [한우 스펙&발주] 작성/수정 시 푸시 발송 (근무 중인 관리자 + 한우정리 파트 대상)
+      function sendFcmPushForHanwooSpec(titleText, bodyText, senderName, navOpts) {
         try {
           if (!IS_PROD_HOST) return;
           if (!db) return;
@@ -2665,18 +2741,23 @@
 
             const title = titleText || '[한우 스펙&발주] 업데이트';
             const body = (bodyText || '한우 스펙/발주 내역이 업데이트되었습니다.').slice(0, 120);
+            const nav = navOpts || {};
 
-            fetch('/api/send-push', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ tokens: tokens, title: title, body: body })
-            }).catch(function () {});
+            dispatchFcmPushRequest({
+              tokens: tokens,
+              title: title,
+              body: body,
+              targetTab: 'hanwooSpec',
+              targetSubTab: nav.subTab || '',
+              targetDate: nav.dateKey || getDateKey(),
+              targetId: nav.id || ''
+            });
           }).catch(function () {});
         } catch (e) {}
       }
 
       // [댓글 전용] 해당 글 작성자 1명에게만 푸시 발송 (본인 댓글·휴무자 제외, 읽기 0건)
-      function sendFcmPushToAuthor(authorName, titleText, bodyText, senderName) {
+      function sendFcmPushToAuthor(authorName, titleText, bodyText, senderName, navOpts) {
         try {
           if (!IS_PROD_HOST) return;
           if (!db || !authorName) return;
@@ -2692,15 +2773,16 @@
             const tokens = Array.from(tokenSet);
             if (tokens.length === 0) return;
 
-            fetch('/api/send-push', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                tokens: tokens,
-                title: String(titleText || '[댓글 알림]'),
-                body: String(bodyText || '').slice(0, 120)
-              })
-            }).catch(function () {});
+            const nav = navOpts || {};
+            dispatchFcmPushRequest({
+              tokens: tokens,
+              title: String(titleText || '[댓글 알림]'),
+              body: String(bodyText || '').slice(0, 120),
+              targetTab: nav.tab || '',
+              targetSubTab: nav.subTab || '',
+              targetDate: nav.dateKey || '',
+              targetId: nav.id || ''
+            });
           }).catch(function () {});
         } catch (e) {}
       }
@@ -3164,9 +3246,10 @@
         }, 2800);
       }
 
-      function showPushBanner(notice, category) {
+      function showPushBanner(notice, category, navOpts) {
         const cat = category || (notice && notice.category) || 'field';
-        if (!isCategoryNotificationEnabled(cat)) return;
+        const nav = navOpts || {};
+        if (!nav.forceShow && !isCategoryNotificationEnabled(cat)) return;
         const banner = document.getElementById('pushBanner');
         const avatar = document.getElementById('pushBannerAvatar');
         const urgentEl = document.getElementById('pushBannerUrgent');
@@ -3186,10 +3269,13 @@
           ribs: 'ribs',
           returns: 'returns'
         };
-        banner.dataset.noticeId = notice.id || '';
-        banner.dataset.targetTab = tabMap[cat] || 'field';
+        const resolvedTab = nav.pushTab || tabMap[cat] || 'field';
+        banner.dataset.noticeId = nav.pushId || notice.id || '';
+        banner.dataset.targetTab = resolvedTab;
+        banner.dataset.targetSubTab = nav.pushSubTab || '';
+        banner.dataset.targetDate = nav.pushDate || notice.dateKey || '';
         avatar.style.backgroundColor = color;
-        avatar.textContent = (notice.authorName || '').slice(0, 3);
+        avatar.textContent = (notice.authorName || '민속').slice(0, 3);
         urgentEl.classList.toggle('hidden', !notice.isUrgent);
 
         const targetPart = normalizePartName(notice.targetPart);
@@ -3202,7 +3288,7 @@
           returns: '[반품관리]'
         };
         const prefix = prefixMap[cat] || '[알림]';
-        titleEl.textContent = `${prefix} ${notice.authorName} · 민속 알림${targetSuffix}`;
+        titleEl.textContent = notice.customTitle || `${prefix} ${notice.authorName} · 민속 알림${targetSuffix}`;
         bodyEl.textContent = notice.content || '';
 
         banner.classList.remove('hidden', 'popup-animate');
@@ -3270,36 +3356,264 @@
         }
       }
 
-      function sendOsNotification(notice, category) {
+      function closeAllOsNotifications() {
+        try {
+          clearTimeout(activeOsNotificationTimer);
+          activeOsNotificationTimer = null;
+          if (activeOsNotification) {
+            activeOsNotification.close();
+            activeOsNotification = null;
+          }
+          Object.keys(activeNotificationsMap).forEach(function (k) {
+            try { activeNotificationsMap[k].close(); } catch (e) {}
+            delete activeNotificationsMap[k];
+          });
+        } catch (e) {}
+      }
+
+      // 푸시 알림 클릭 시 해당 탭·서브탭·날짜·항목으로 즉시 이동
+      function navigateFromPushPayload(nav) {
+        if (!nav) return;
+        const me = getCurrentUser();
+        if (!me) {
+          pendingPushNav = nav;
+          return;
+        }
+        const tab = nav.pushTab || '';
+        const subTab = nav.pushSubTab || '';
+        const dateKey = nav.pushDate || '';
+        const id = nav.pushId || '';
+
+        closeNotifySettingsModal();
+
+        if (tab === 'returns') {
+          state.activeTab = 'returns';
+          renderTabUI();
+          if (window.MinsokReturns && typeof window.MinsokReturns.jumpToItem === 'function') {
+            window.MinsokReturns.jumpToItem(dateKey || getDateKey(), subTab || 'office', id || null);
+          }
+          return;
+        }
+
+        if (tab === 'ribs') {
+          state.activeTab = 'ribs';
+          renderTabUI();
+          if (window.MinsokRibs && typeof window.MinsokRibs.jumpToItem === 'function') {
+            window.MinsokRibs.jumpToItem(dateKey || getDateKey(), subTab || 'notice', id || null);
+          }
+          return;
+        }
+
+        if (tab === 'hanwooSpec') {
+          state.activeTab = 'hanwooSpec';
+          renderTabUI();
+          if (window.MinsokHanwooSpec && typeof window.MinsokHanwooSpec.jumpToOrder === 'function') {
+            window.MinsokHanwooSpec.jumpToOrder(dateKey || getDateKey(), id || null);
+          }
+          return;
+        }
+
+        if (tab === 'frozen') {
+          state.activeTab = 'frozen';
+          renderTabUI();
+          return;
+        }
+
+        if (tab === 'officeField') {
+          state.activeTab = 'officeField';
+          if (dateKey && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+            const parts = dateKey.split('-').map(Number);
+            state.calViewYear = parts[0];
+            state.calViewMonth = parts[1] - 1;
+            state.selectedCalDate = dateKey;
+          }
+          renderTabUI();
+          renderOfficeFieldTab(me);
+          if (id || subTab === 'delivery') {
+            setTimeout(function () {
+              const el = (id && document.querySelector(`[data-delivery-card-id="${id}"]`)) || document.getElementById('fieldReportList');
+              if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.classList.add('ring-2', 'ring-amber-500', 'rounded-xl');
+                setTimeout(function () { el.classList.remove('ring-2', 'ring-amber-500', 'rounded-xl'); }, 2200);
+              }
+            }, 140);
+          }
+          return;
+        }
+
+        // 기본: [알림] 탭
+        state.activeTab = 'field';
+        state.selectedNoticeDate = (dateKey && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)) ? dateKey : getDateKey();
+        state.noticeFilter = 'all';
+        renderTabUI();
+        renderFieldTab(me);
+        if (id) {
+          setTimeout(function () { scrollToNoticeCard(id); }, 140);
+        }
+      }
+
+      function readPushNavFromUrl() {
+        try {
+          const params = new URLSearchParams(window.location.search || '');
+          const pushTab = params.get('pushTab') || '';
+          if (!pushTab) return null;
+          const nav = {
+            pushTab: pushTab,
+            pushSubTab: params.get('pushSubTab') || '',
+            pushDate: params.get('pushDate') || '',
+            pushId: params.get('pushId') || ''
+          };
+          if (window.history && typeof window.history.replaceState === 'function') {
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+          return nav;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function consumePendingPushNavigation() {
+        if (!pendingPushNav) {
+          const fromUrl = readPushNavFromUrl();
+          if (fromUrl) pendingPushNav = fromUrl;
+        }
+        if (pendingPushNav && getCurrentUser()) {
+          const nav = pendingPushNav;
+          pendingPushNav = null;
+          setTimeout(function () {
+            navigateFromPushPayload(nav);
+          }, 120);
+        }
+      }
+
+      function initPushDeepLinkAndForegroundListener() {
+        if (pushNavListenersBound) return;
+        pushNavListenersBound = true;
+
+        const urlNav = readPushNavFromUrl();
+        if (urlNav) pendingPushNav = urlNav;
+
+        // 서비스워커에서 알림 클릭 메시지를 받으면 즉시 해당 페이지로 이동
+        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+          navigator.serviceWorker.addEventListener('message', function (event) {
+            const msg = event && event.data;
+            if (msg && msg.type === 'MINSOK_PUSH_NAVIGATE') {
+              navigateFromPushPayload({
+                pushTab: msg.pushTab || '',
+                pushSubTab: msg.pushSubTab || '',
+                pushDate: msg.pushDate || '',
+                pushId: msg.pushId || ''
+              });
+            }
+          });
+        }
+
+        // 앱이 켜져 있을 때(포그라운드) 도착한 FCM 푸시도 중복 방지 + 최신 1건 + 5초 자동닫힘으로 통일
+        if (messaging && typeof messaging.onMessage === 'function') {
+          try {
+            messaging.onMessage(function (payload) {
+              const d = (payload && payload.data) || {};
+              const ntf = (payload && payload.notification) || {};
+              const title = d.title || ntf.title || '민속 알림';
+              const body = d.body || ntf.body || '';
+              const sig = title + '|' + body;
+              const nowTs = Date.now();
+              if (sig === lastForegroundPushSig && (nowTs - lastForegroundPushAt) < 4000) return;
+              lastForegroundPushSig = sig;
+              lastForegroundPushAt = nowTs;
+
+              const tabToCat = {
+                officeField: 'office',
+                field: 'field',
+                hanwooSpec: 'spec',
+                frozen: 'frozen',
+                ribs: 'ribs',
+                returns: 'returns'
+              };
+              const cat = tabToCat[d.pushTab] || 'field';
+              const fakeNotice = {
+                id: d.pushId || ('fcm_' + nowTs),
+                authorName: '민속',
+                customTitle: title,
+                content: body,
+                dateKey: d.pushDate || getDateKey()
+              };
+              const navOpts = {
+                pushTab: d.pushTab || 'field',
+                pushSubTab: d.pushSubTab || '',
+                pushDate: d.pushDate || '',
+                pushId: d.pushId || ''
+              };
+              showPushBanner(fakeNotice, cat, navOpts);
+              sendOsNotification(fakeNotice, cat, navOpts);
+            });
+          } catch (e) {}
+        }
+      }
+
+      function sendOsNotification(notice, category, navOpts) {
         const cat = category || (notice && notice.category) || 'field';
-        if (!isCategoryNotificationEnabled(cat)) return;
+        const nav = navOpts || {};
+        if (!nav.forceShow && !isCategoryNotificationEnabled(cat)) return;
         try {
           if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+          // PC 카톡 스타일: 이전 알림 닫고 항상 제일 최신 알림 1개만 표시 + 5초 뒤 자동 종료
+          closeAllOsNotifications();
+
           const iconUrl = getNotificationIconUrl();
-          const prefix = cat === 'office' ? '[사무실&현장]' : '[현장]';
-          const title = `${prefix} ${notice.isUrgent ? '[긴급] ' : ''}${notice.authorName} · 민속 알림`;
+          const prefixMap = {
+            office: '[배송스케쥴]',
+            spec: '[한우스펙&발주]',
+            frozen: '[냉동재고]',
+            ribs: '[짝갈비/생고기]',
+            returns: '[반품관리]'
+          };
+          const prefix = prefixMap[cat] || '[알림]';
+          const title = notice.customTitle || `${prefix} ${notice.isUrgent ? '[긴급] ' : ''}${notice.authorName} · 민속 알림`;
+
+          const sig = title + '|' + (notice.content || '');
+          lastForegroundPushSig = sig;
+          lastForegroundPushAt = Date.now();
+
           const n = new Notification(title, {
             body: notice.content || '',
             icon: iconUrl,
             badge: iconUrl,
-            tag: notice.id || 'minsok-notice',
-            requireInteraction: true
+            tag: 'minsok-latest',
+            renotify: true,
+            requireInteraction: false
           });
+          activeOsNotification = n;
           if (notice.id) {
             activeNotificationsMap[notice.id] = n;
           }
+          // X를 누르지 않아도 5초 뒤 자동으로 내려감
+          activeOsNotificationTimer = setTimeout(function () {
+            try { n.close(); } catch (e) {}
+            if (activeOsNotification === n) activeOsNotification = null;
+            if (notice.id && activeNotificationsMap[notice.id] === n) {
+              delete activeNotificationsMap[notice.id];
+            }
+          }, 5000);
+
+          const tabMap = {
+            office: 'officeField',
+            field: 'field',
+            spec: 'hanwooSpec',
+            frozen: 'frozen',
+            ribs: 'ribs',
+            returns: 'returns'
+          };
           n.onclick = function () {
             try { window.focus(); } catch (e) {}
-            if (notice.id) {
-              state.activeTab = cat === 'office' ? 'officeField' : 'field';
-              if (cat !== 'office') {
-                state.selectedNoticeDate = getDateKey();
-              }
-              renderMainApp();
-              if (cat !== 'office') {
-                scrollToNoticeCard(notice.id);
-              }
-            }
+            try { n.close(); } catch (e) {}
+            navigateFromPushPayload({
+              pushTab: nav.pushTab || tabMap[cat] || 'field',
+              pushSubTab: nav.pushSubTab || '',
+              pushDate: nav.pushDate || notice.dateKey || getDateKey(),
+              pushId: nav.pushId || notice.id || ''
+            });
           };
         } catch (e) {
           // 미리보기/iframe 보안 오류 방지
@@ -3454,6 +3768,7 @@
         authView.classList.add('hidden');
         appView.classList.remove('hidden');
         renderMainApp();
+        consumePendingPushNavigation();
         checkPendingPartOffAlerts();
         syncAutoLeaveStatusForCurrentUser();
         if (user.workStatus !== 'off') {
@@ -5936,6 +6251,60 @@
           closeLeaveModal();
         });
 
+        // --- 푸시 알림 미리보기 테스트 버튼 (최신 1건 교체 · 5초 자동닫힘 · 클릭 시 페이지 이동) ---
+        document.querySelectorAll('[data-test-push-tab]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const tab = btn.dataset.testPushTab || 'field';
+            const user = getCurrentUser();
+            const samples = {
+              field: {
+                cat: 'field',
+                title: '[알림] 미리보기 테스트 · 민속 알림',
+                body: '이 알림은 5초 뒤 자동으로 내려가며, 클릭하면 [알림] 탭으로 바로 이동합니다.',
+                subTab: ''
+              },
+              returns: {
+                cat: 'returns',
+                title: '[반품관리] 미리보기 테스트',
+                body: '연속으로 눌러도 위로 쌓이지 않고 최신 1건만 표시됩니다. 클릭하면 [반품관리]로 이동!',
+                subTab: 'field'
+              },
+              officeField: {
+                cat: 'office',
+                title: '[배송스케쥴] 미리보기 테스트 (배송대기)',
+                body: 'X를 누르지 않아도 5초 후 자동 종료됩니다. 클릭하면 [배송스케쥴]로 이동!',
+                subTab: 'delivery'
+              }
+            };
+            const s = samples[tab] || samples.field;
+            const nowStr = new Date().toTimeString().slice(0, 8);
+            const testNotice = {
+              id: 'test_' + Date.now(),
+              authorName: (user && user.name) || '테스트',
+              customTitle: `${s.title} (${nowStr})`,
+              content: s.body,
+              dateKey: getDateKey()
+            };
+            const navOpts = {
+              pushTab: tab,
+              pushSubTab: s.subTab,
+              pushDate: getDateKey(),
+              pushId: '',
+              forceShow: true
+            };
+
+            closeNotifySettingsModal();
+            showPushBanner(testNotice, s.cat, navOpts);
+            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+              sendOsNotification(testNotice, s.cat, navOpts);
+            } else if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+              Notification.requestPermission().then(function (perm) {
+                if (perm === 'granted') sendOsNotification(testNotice, s.cat, navOpts);
+              }).catch(function () {});
+            }
+          });
+        });
+
         document.getElementById('toggleNotifyFieldBtn').addEventListener('click', function () {
           const user = getCurrentUser();
           if (!user || !db) return;
@@ -7063,22 +7432,26 @@
           }
         });
 
-        // --- 푸시 배너 클릭 / 닫기 ---
+        // --- 푸시 배너 클릭 / 닫기 (한 번 클릭으로 바로 해당 페이지 이동) ---
         document.getElementById('pushBannerClose').addEventListener('click', function (e) {
           e.stopPropagation();
+          clearTimeout(pushBannerTimer);
           document.getElementById('pushBanner').classList.add('hidden');
         });
-        document.getElementById('pushBanner').addEventListener('dblclick', function () {
-          const id = this.dataset.noticeId;
+        document.getElementById('pushBanner').addEventListener('click', function (e) {
+          if (e.target.closest('#pushBannerClose')) return;
+          const id = this.dataset.noticeId || '';
           const targetTab = this.dataset.targetTab || 'field';
+          const targetSubTab = this.dataset.targetSubTab || '';
+          const targetDate = this.dataset.targetDate || '';
           clearTimeout(pushBannerTimer);
           this.classList.add('hidden');
-          if (getCurrentUser()) {
-            state.activeTab = targetTab;
-            if (targetTab === 'field') state.selectedNoticeDate = getDateKey();
-            renderMainApp();
-            if (id && targetTab === 'field') scrollToNoticeCard(id);
-          }
+          navigateFromPushPayload({
+            pushTab: targetTab,
+            pushSubTab: targetSubTab,
+            pushDate: targetDate,
+            pushId: id
+          });
         });
 
         // --- 공통 확인 모달 ---
@@ -7241,7 +7614,12 @@
               showToast(cmt.photoId ? '사진 댓글이 등록되었습니다. (24시간 보관)' : '댓글이 등록되었습니다.');
               const pushPrefix = scope === 'delivery' ? `[배송대기 댓글] ${user.name}` : `[알림 댓글] ${user.name}`;
               const pushBody = cmt.photoId ? (text ? `[사진] ${text}` : '[사진 첨부]') : text;
-              sendFcmPushToAuthor(target.authorName, pushPrefix, pushBody, user.name);
+              sendFcmPushToAuthor(target.authorName, pushPrefix, pushBody, user.name, {
+                tab: scope === 'delivery' ? 'officeField' : 'field',
+                subTab: scope === 'delivery' ? 'delivery' : '',
+                dateKey: target.dateKey || getDateKey(),
+                id: itemId
+              });
             })
             .catch(function (err) {
               console.error('댓글 저장 오류:', err);
@@ -7548,15 +7926,12 @@
             });
             const tokens = Array.from(tokenSet);
             if (tokens.length === 0) return;
-            fetch('/api/send-push', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                tokens: tokens,
-                title: '냉동 재고 현황',
-                body: '냉동 재고 최신화 되었습니다.'
-              })
-            }).catch(function () {});
+            dispatchFcmPushRequest({
+              tokens: tokens,
+              title: '냉동 재고 현황',
+              body: '냉동 재고 최신화 되었습니다.',
+              targetTab: 'frozen'
+            });
           }).catch(function () {});
         } catch (e) {}
       }
@@ -7764,6 +8139,7 @@
         if (headerLogo) headerLogo.innerHTML = createMinsokLogoSvg(54);
 
         bindEvents();
+        initPushDeepLinkAndForegroundListener();
         initFirestoreListeners();
         if (window.MinsokInventory && typeof window.MinsokInventory.init === 'function') {
           window.MinsokInventory.init();

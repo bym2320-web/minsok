@@ -375,7 +375,7 @@
     }).then(function () {
       if (toastMsg) b.showToast(toastMsg);
       if (pushBody && user && typeof b.sendFcmPushForRibs === 'function') {
-        b.sendFcmPushForRibs(pushBody, user.name);
+        b.sendFcmPushForRibs(pushBody, user.name, null, { subTab: 'order', dateKey: ribsState.selectedDate || getTodayKey() });
       }
     }).catch(function (err) {
       console.error('짝갈비 발주 저장 오류:', err);
@@ -442,7 +442,7 @@
       b.showToast(isEdit ? '짝갈비 배송 공지가 수정되었습니다.' : '짝갈비 배송 공지가 등록되었습니다.');
       if (typeof b.sendFcmPushForRibs === 'function') {
         const previewLine = formatted.split('\n').filter(Boolean).slice(0, 2).join(' / ');
-        b.sendFcmPushForRibs(previewLine, user.name);
+        b.sendFcmPushForRibs(previewLine, user.name, null, { subTab: 'notice', dateKey: ribsState.selectedDate || getTodayKey() });
       }
       render();
     }).catch(function (err) {
@@ -509,7 +509,7 @@
       b.showToast(isEdit ? '생고기 공지가 수정되었습니다.' : '생고기 공지가 등록되었습니다.');
       if (typeof b.sendFcmPushForRibs === 'function') {
         const previewLine = raw.split('\n').filter(Boolean).slice(0, 2).join(' / ');
-        b.sendFcmPushForRibs(previewLine, user.name, '생고기 공지 업데이트');
+        b.sendFcmPushForRibs(previewLine, user.name, '생고기 공지 업데이트', { subTab: 'rawMeat', dateKey: ribsState.selectedDate || getTodayKey() });
       }
       render();
     }).catch(function (err) {
@@ -660,7 +660,12 @@
         if (typeof b.sendFcmPushToAuthor === 'function') {
           const pushTitle = isRaw ? `[생고기 공지 댓글] ${user.name}` : `[짝갈비 공지 댓글] ${user.name}`;
           const pushBody = cmt.photoId ? (text ? `[사진] ${text}` : '[사진 첨부]') : text;
-          b.sendFcmPushToAuthor(target.authorName, pushTitle, pushBody, user.name);
+          b.sendFcmPushToAuthor(target.authorName, pushTitle, pushBody, user.name, {
+            tab: 'ribs',
+            subTab: isRaw ? 'rawMeat' : 'notice',
+            dateKey: target.dateKey || ribsState.selectedDate || getTodayKey(),
+            id: target.id
+          });
         }
       })
       .catch(function (err) {

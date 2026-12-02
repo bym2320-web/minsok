@@ -348,7 +348,7 @@
       .then(function () {
         if (toastMsg) b.showToast(toastMsg);
         if (pushTitle && typeof b.sendFcmPushForHanwooSpec === 'function') {
-          b.sendFcmPushForHanwooSpec(pushTitle, pushBody, user.name);
+          b.sendFcmPushForHanwooSpec(pushTitle, pushBody, user.name, { dateKey: hsState.selectedDate });
         }
       })
       .catch(function (err) {
@@ -406,7 +406,8 @@
           b.sendFcmPushForHanwooSpec(
             '[등급판정서] 등록',
             `${formatDateKo(hsState.selectedDate)} 등급판정서 ${results.length}장이 등록되었습니다.`,
-            user.name
+            user.name,
+            { subTab: 'grading', dateKey: hsState.selectedDate }
           );
         }
         render();
@@ -1061,7 +1062,11 @@
         if (typeof b.sendFcmPushToAuthor === 'function') {
           const vendorTag = target.vendor ? ` · ${target.vendor}` : '';
           const pushBody = cmt.photoId ? (text ? `[사진] ${text}` : '[사진 첨부]') : text;
-          b.sendFcmPushToAuthor(target.authorName, `[당일발주 댓글] ${user.name}${vendorTag}`, pushBody, user.name);
+          b.sendFcmPushToAuthor(target.authorName, `[당일발주 댓글] ${user.name}${vendorTag}`, pushBody, user.name, {
+            tab: 'hanwooSpec',
+            dateKey: hsState.selectedDate,
+            id: target.id
+          });
         }
       })
       .catch(function (err) {
