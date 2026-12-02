@@ -122,20 +122,6 @@ module.exports = async (req, res) => {
     const html = decodeEucKr(buf);
     const { hanwoo, handon } = extractFrozenSections(html);
 
-    if (req.query && req.query.debug === '1') {
-      return res.status(200).json({
-        ok: true,
-        httpStatus: response.status,
-        finalUrl: response.url,
-        contentType: response.headers.get('content-type') || '',
-        byteLength: buf.byteLength,
-        hasFrozenWord: html.includes('냉동'),
-        snippet: html.slice(0, 600),
-        hanwooCount: hanwoo.length,
-        handonCount: handon.length,
-      });
-    }
-
     return res.status(200).json({
       ok: true,
       fetchedAt: Date.now(),

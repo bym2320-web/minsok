@@ -457,45 +457,52 @@
     return false;
   }
 
-  function fetchShopStock(force, silent) {
-    if (invState.shopStockLoading) return;
-    const now = Date.now();
-    if (!force && invState.shopStock && (now - invState.shopStock.fetchedAt) < 30000) return;
-    if (!force && (now - invState.shopStockLastTryAt) < 15000) return;
+  function parseShopStockDocData(d) {
+    if (!d) return null;
+    let hw = [];
+    let hd = [];
+    try {
+      if (Array.isArray(d.hanwoo)) hw = d.hanwoo;
+      else if (typeof d.hanwooJson === 'string' && d.hanwooJson) hw = JSON.parse(d.hanwooJson);
+    } catch (e) {}
+    try {
+      if (Array.isArray(d.handon)) hd = d.handon;
+      else if (typeof d.handonJson === 'string' && d.handonJson) hd = JSON.parse(d.handonJson);
+    } catch (e) {}
+    return {
+      fetchedAt: Number(d.fetchedAt || Date.now()),
+      hanwoo: Array.isArray(hw) ? hw : [],
+      handon: Array.isArray(hd) ? hd : []
+    };
+  }
+
+  function fetchShopStock(force) {
+    if (!force) return;
+    const b = getBridge();
+    const db = b ? b.getDb() : null;
+    if (!db || invState.shopStockLoading) return;
 
     invState.shopStockLoading = true;
     invState.shopStockError = '';
-    invState.shopStockLastTryAt = now;
-    if (!silent) {
-      render();
-    }
+    render();
 
-    fetch('/api/shop-stock?t=' + now, { cache: 'no-store' })
-      .then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then(function (json) {
-        if (!json || !json.ok) {
-          throw new Error((json && json.error) || '데이터 형식 오류');
+    db.collection(COLLECTION).doc('shopStock').get()
+      .then(function (doc) {
+        if (doc.exists) {
+          invState.shopStock = parseShopStockDocData(doc.data());
+          invState.shopStockError = '';
+          if (b) b.showToast('쇼핑몰 최신 재고를 불러왔습니다.');
+        } else {
+          invState.shopStockError = '회사 PC 자동 동기화 대기 중입니다.';
         }
-        invState.shopStock = {
-          fetchedAt: json.fetchedAt || Date.now(),
-          hanwoo: Array.isArray(json.hanwoo) ? json.hanwoo : [],
-          handon: Array.isArray(json.handon) ? json.handon : []
-        };
-        invState.shopStockError = '';
       })
       .catch(function (err) {
-        console.warn('온라인 재고 비교 조회 실패:', err);
-        invState.shopStockError = '쇼핑몰 재고를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.';
+        console.warn('쇼핑몰 재고 조회 오류:', err);
+        invState.shopStockError = '쇼핑몰 재고를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
       })
       .finally(function () {
         invState.shopStockLoading = false;
-        // 사용자가 입력/수정 중일 때는 커서가 튕기지 않도록 화면 덮어쓰기 보류
-        if (!silent || !isUserEditingFrozenPanel()) {
-          render();
-        }
+        render();
       });
   }
 
@@ -664,6 +671,21 @@
       render();
     }, function (err) {
       console.error('frozenInventory/handon onSnapshot 오류:', err);
+    });
+
+    // 회사 PC가 5분마다 자동 동기화하는 쇼핑몰 냉동재고 실시간 구독 (문서 1개 ~2KB)
+    db.collection(COLLECTION).doc('shopStock').onSnapshot(function (doc) {
+      if (doc.exists) {
+        invState.shopStock = parseShopStockDocData(doc.data());
+        invState.shopStockError = '';
+      } else {
+        invState.shopStock = null;
+      }
+      if (!isUserEditingFrozenPanel()) {
+        render();
+      }
+    }, function (err) {
+      console.warn('frozenInventory/shopStock onSnapshot 오류:', err);
     });
   }
 
@@ -1086,11 +1108,6 @@
     const container = document.getElementById('frozenTabPanel');
     if (!container) return;
 
-    // 냉동재고 탭이 실제로 화면에 보일 때 실시간 온라인 재고 자동 조회 (30초 캐시 · Firebase 0건)
-    if (!container.classList.contains('hidden') && !isUserEditingFrozenPanel()) {
-      fetchShopStock(false, !!invState.shopStock);
-    }
-
     const editable = canEditFrozenInventory();
     const isHanwoo = invState.subTab === 'hanwoo';
     const hwComp = evaluateHanwooComparison();
@@ -1380,16 +1397,6 @@
     invState.initialized = true;
     bindContainerEvents();
     initFirestoreSync();
-    // 앱 시작 시 미리 쇼핑몰 실시간 재고를 한 번 자동 연동해 두고,
-    // 냉동재고 탭을 보고 있는 동안(입력·수정 중 아닐 때만) 60초마다 자동으로 최신화 (Firebase 0건)
-    fetchShopStock(false, true);
-    setInterval(function () {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      const panel = document.getElementById('frozenTabPanel');
-      if (!panel || panel.classList.contains('hidden')) return;
-      if (isUserEditingFrozenPanel()) return;
-      fetchShopStock(true, true);
-    }, 60000);
     render();
   }
 
