@@ -87,9 +87,471 @@
     handonReorderMode: false,
     handonMoveSourceId: null,
     dragSourceId: null,
+    // 온라인 사이트(minsokmeat.com/shopin) 실시간 냉동재고 비교 상태 (Firebase 사용량 0건)
+    shopStock: null, // { fetchedAt, hanwoo: [], handon: [] }
+    shopStockLoading: false,
+    shopStockError: '',
+    shopStockLastTryAt: 0,
     initialized: false,
     listenersBound: false
   };
+
+  // =========================================================
+  // 온라인 사이트(minsokmeat.com/shopin) 실시간 냉동재고 매칭 로직
+  // =========================================================
+  function parseStockQty(val) {
+    const s = String(val == null ? '' : val).trim();
+    if (!s || /^[-xX없음품절]+$/.test(s)) return 0;
+    if (s.includes('+')) {
+      return s.split('+').reduce(function (acc, part) {
+        const m = part.match(/\d+(?:\.\d+)?/);
+        return acc + (m ? Number(m[0]) : 0);
+      }, 0);
+    }
+    const m = s.match(/\d+(?:\.\d+)?/);
+    return m ? Number(m[0]) : 0;
+  }
+
+  function normStockName(name) {
+    return String(name || '')
+      .replace(/-(sale|new)\s*$/i, '')
+      .replace(/\s+/g, '')
+      .toLowerCase();
+  }
+
+  function formatStockNum(n) {
+    if (!Number.isFinite(n)) return '0';
+    return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10);
+  }
+
+  function formatClockOnly(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+  }
+
+  function findWebItem(list, keywordsOrExact) {
+    if (!Array.isArray(list) || list.length === 0) return null;
+    const targets = Array.isArray(keywordsOrExact) ? keywordsOrExact : [keywordsOrExact];
+    for (let i = 0; i < targets.length; i++) {
+      const want = normStockName(targets[i]);
+      if (!want) continue;
+      const exact = list.find(function (it) { return normStockName(it.name) === want || normStockName(it.rawName) === want; });
+      if (exact) return exact;
+    }
+    for (let i = 0; i < targets.length; i++) {
+      const want = normStockName(targets[i]);
+      if (!want) continue;
+      const partial = list.find(function (it) { return normStockName(it.name).includes(want); });
+      if (partial) return partial;
+    }
+    return null;
+  }
+
+  // 한돈 '삼겹살(냉동/진공)' 합산 그룹 판별: 삼겹(암) + 정삼겹(삼겹/진공) + B삼겹 (+ 기본 삼겹살(냉동/진공))
+  function isHandonSamgyeopGroupItem(itemName) {
+    const n = normStockName(itemName);
+    if (!n) return false;
+    if (n.includes('꽃삼겹') || n.includes('미박삼겹') || n.includes('뼈삼겹') || n.includes('갈비삼겹')) return false;
+    return (
+      n.includes('삼겹(암)') ||
+      n.includes('암삼겹') ||
+      n.includes('정삼겹') ||
+      n.includes('b삼겹') ||
+      n === normStockName('삼겹살(냉동/진공)')
+    );
+  }
+
+  // 한돈 '뼈삼겹(냉동/미박/박피)' 합산 그룹 판별: 박피 갈비삼겹(냉동) + 미박 갈비삼겹(냉동) (+ 기본 뼈삼겹)
+  function isHandonBoneSamgyeopGroupItem(itemName) {
+    const n = normStockName(itemName);
+    if (!n) return false;
+    return (
+      n.includes('갈비삼겹') ||
+      n.includes('뼈삼겹')
+    );
+  }
+
+  // 한우 앱 재고 vs 온라인 웹 재고 비교표 생성 (기준: 앱 재고 > 0 이고 쇼핑몰 재고 15 미만이면 표시)
+  const DEFAULT_LOW_STOCK_THRESHOLD = 15;
+  const HANDON_SAMGYEOP_THRESHOLD = 55;
+
+  function evaluateHanwooComparison() {
+    const webList = invState.shopStock && Array.isArray(invState.shopStock.hanwoo)
+      ? invState.shopStock.hanwoo
+      : null;
+    if (!webList) return { byKey: {}, alerts: [] };
+
+    const data = invState.hanwoo;
+    const byKey = {};
+    const alerts = [];
+
+    // 1. 냉동부산물 (절단/비절단)
+    const cutWebMap = {
+      '사골': { webNames: ['사골'], mode: 'sum' },
+      '잡뼈': { webNames: ['잡뼈'], mode: 'sum' },
+      '우족': { webNames: ['우족'], mode: 'sum' },
+      '꼬리': { webNames: ['반골꼬리'], mode: 'sum' },
+      '반골': { webNames: ['절단 반골뼈(알꼬리제외)', '절단반골뼈'], mode: 'cutOnly' },
+      '마구리': { webNames: ['한우갈비 마구리(냉동)', '마구리'], mode: 'sum' }
+    };
+
+    HANWOO_BYPRODUCT_CUT_ITEMS.forEach(function (name) {
+      const cfg = cutWebMap[name];
+      if (!cfg) return;
+      const webItem = findWebItem(webList, cfg.webNames);
+      if (!webItem) return;
+      const row = (data.cut && data.cut[name]) || { uncut: '', cut: '' };
+      const uncutN = parseStockQty(row.uncut);
+      const cutN = parseStockQty(row.cut);
+      const appQty = cfg.mode === 'cutOnly' ? cutN : (uncutN + cutN);
+      const threshold = DEFAULT_LOW_STOCK_THRESHOLD;
+      const needUpload = appQty > 0 && webItem.qty < threshold;
+      const info = {
+        appQty: appQty,
+        webQty: webItem.qty,
+        webName: webItem.name,
+        threshold: threshold,
+        needUpload: needUpload,
+        isZero: webItem.qty <= 0
+      };
+      byKey['cut:' + name] = info;
+      if (needUpload) {
+        alerts.push({
+          label: cfg.mode === 'cutOnly' ? `${name}(절단)` : name,
+          appQty: appQty,
+          webName: webItem.name,
+          webQty: webItem.qty,
+          threshold: threshold
+        });
+      }
+    });
+
+    // 2. 냉동부산물 (박스) — 택배머리, 골발우설X는 비교 제외 / 4각머리(두)+우설X머리 합산 매칭
+    const somuriWeb = findWebItem(webList, ['한우거세 소머리(택배불가)(23kg이상/4각절단)1두분', '4각절단']);
+    if (somuriWeb) {
+      const q1 = parseStockQty(data.box && data.box['4각머리(두)']);
+      const q2 = parseStockQty(data.box && data.box['우설X머리']);
+      const sumQ = q1 + q2;
+      const threshold = DEFAULT_LOW_STOCK_THRESHOLD;
+      const needUpload = sumQ > 0 && somuriWeb.qty < threshold;
+      const sharedInfo = {
+        appQty: sumQ,
+        webQty: somuriWeb.qty,
+        webName: '소머리(4각절단)',
+        threshold: threshold,
+        needUpload: needUpload,
+        isZero: somuriWeb.qty <= 0
+      };
+      byKey['box:4각머리(두)'] = sharedInfo;
+      byKey['box:우설X머리'] = sharedInfo;
+      if (needUpload) {
+        alerts.push({
+          label: '4각머리(두) + 우설X머리',
+          appQty: sumQ,
+          webName: '소머리(4각절단)',
+          webQty: somuriWeb.qty,
+          threshold: threshold
+        });
+      }
+    }
+
+    const boxSingleMap = {
+      '우지방': ['우지방(두태지방)', '우지방'],
+      '골발머리': ['한우머리 골발(머리뼈 없음)1두분', '한우머리 골발'],
+      '알꼬리': ['알꼬리(등급무관)', '알꼬리']
+    };
+    Object.keys(boxSingleMap).forEach(function (name) {
+      const webItem = findWebItem(webList, boxSingleMap[name]);
+      if (!webItem) return;
+      const appQty = parseStockQty(data.box && data.box[name]);
+      const threshold = DEFAULT_LOW_STOCK_THRESHOLD;
+      const needUpload = appQty > 0 && webItem.qty < threshold;
+      byKey['box:' + name] = {
+        appQty: appQty,
+        webQty: webItem.qty,
+        webName: webItem.name,
+        threshold: threshold,
+        needUpload: needUpload,
+        isZero: webItem.qty <= 0
+      };
+      if (needUpload) {
+        alerts.push({
+          label: name,
+          appQty: appQty,
+          webName: webItem.name,
+          webQty: webItem.qty,
+          threshold: threshold
+        });
+      }
+    });
+
+    // 3. 냉동정육 (등급별 합계) — 냉동양지는 비교 제외
+    const meatWebMap = {
+      '냉동우둔': ['냉동우둔'],
+      '냉동사태': ['냉동사태'],
+      '냉동목심': ['냉동목심'],
+      '냉동설도': ['냉동설도'],
+      '냉동앞다리': ['냉동앞다리'],
+      '냉동통사태': ['통사태(냉동)(뼈있음)', '통사태'],
+      '냉동차돌박이': ['차돌박이(냉동)', '차돌박이']
+    };
+    Object.keys(meatWebMap).forEach(function (name) {
+      const webItem = findWebItem(webList, meatWebMap[name]);
+      if (!webItem) return;
+      const row = (data.meat && data.meat[name]) || {};
+      const appQty = HANWOO_GRADES.reduce(function (acc, g) {
+        return acc + parseStockQty(row[g]);
+      }, 0);
+      const threshold = DEFAULT_LOW_STOCK_THRESHOLD;
+      const needUpload = appQty > 0 && webItem.qty < threshold;
+      byKey['meat:' + name] = {
+        appQty: appQty,
+        webQty: webItem.qty,
+        webName: webItem.name,
+        threshold: threshold,
+        needUpload: needUpload,
+        isZero: webItem.qty <= 0
+      };
+      if (needUpload) {
+        alerts.push({
+          label: name,
+          appQty: appQty,
+          webName: webItem.name,
+          webQty: webItem.qty,
+          threshold: threshold
+        });
+      }
+    });
+
+    return { byKey: byKey, alerts: alerts };
+  }
+
+  // 한돈 앱 재고 vs 온라인 웹 재고 비교표 생성 (일반 15 미만 / 삼겹살 55 미만 표시)
+  function evaluateHandonComparison() {
+    const webList = invState.shopStock && Array.isArray(invState.shopStock.handon)
+      ? invState.shopStock.handon
+      : null;
+    if (!webList) return { byId: {}, alerts: [] };
+
+    const items = (invState.handon && invState.handon.items) || [];
+    const byId = {};
+    const alerts = [];
+
+    // 삼겹살(냉동/진공) 3종 합산 그룹 계산 (기준: 55개 미만)
+    const samgyeopWeb = findWebItem(webList, ['삼겹살(냉동/진공)']);
+    const samgyeopItems = items.filter(function (it) { return isHandonSamgyeopGroupItem(it.name); });
+    if (samgyeopWeb && samgyeopItems.length > 0) {
+      const sumQ = samgyeopItems.reduce(function (acc, it) {
+        return acc + parseStockQty(it.qty);
+      }, 0);
+      const threshold = HANDON_SAMGYEOP_THRESHOLD;
+      const needUpload = sumQ > 0 && samgyeopWeb.qty < threshold;
+      const groupNames = samgyeopItems.map(function (it) { return it.name; }).join(' + ');
+      const info = {
+        appQty: sumQ,
+        webQty: samgyeopWeb.qty,
+        webName: samgyeopWeb.name,
+        threshold: threshold,
+        needUpload: needUpload,
+        isZero: samgyeopWeb.qty <= 0
+      };
+      samgyeopItems.forEach(function (it) {
+        byId[it.id] = info;
+      });
+      if (needUpload) {
+        alerts.push({
+          label: samgyeopItems.length > 1 ? `삼겹살 합계 (${groupNames})` : samgyeopItems[0].name,
+          appQty: sumQ,
+          webName: samgyeopWeb.name,
+          webQty: samgyeopWeb.qty,
+          threshold: threshold
+        });
+      }
+    }
+
+    // 뼈삼겹(냉동/미박/박피) 합산 그룹 계산: 박피 갈비삼겹(냉동) + 미박 갈비삼겹(냉동) (기준: 15개 미만)
+    const boneSamgyeopWeb = findWebItem(webList, ['뼈삼겹(냉동/미박/박피)', '뼈삼겹']);
+    const boneSamgyeopItems = items.filter(function (it) { return !byId[it.id] && isHandonBoneSamgyeopGroupItem(it.name); });
+    if (boneSamgyeopWeb && boneSamgyeopItems.length > 0) {
+      const sumQ = boneSamgyeopItems.reduce(function (acc, it) {
+        return acc + parseStockQty(it.qty);
+      }, 0);
+      const threshold = DEFAULT_LOW_STOCK_THRESHOLD;
+      const needUpload = sumQ > 0 && boneSamgyeopWeb.qty < threshold;
+      const groupNames = boneSamgyeopItems.map(function (it) { return it.name; }).join(' + ');
+      const info = {
+        appQty: sumQ,
+        webQty: boneSamgyeopWeb.qty,
+        webName: boneSamgyeopWeb.name,
+        threshold: threshold,
+        needUpload: needUpload,
+        isZero: boneSamgyeopWeb.qty <= 0
+      };
+      boneSamgyeopItems.forEach(function (it) {
+        byId[it.id] = info;
+      });
+      if (needUpload) {
+        alerts.push({
+          label: boneSamgyeopItems.length > 1 ? `뼈삼겹 합계 (${groupNames})` : boneSamgyeopItems[0].name,
+          appQty: sumQ,
+          webName: boneSamgyeopWeb.name,
+          webQty: boneSamgyeopWeb.qty,
+          threshold: threshold
+        });
+      }
+    }
+
+    // 나머지 한돈 품목 1:1 매칭 (기준: 15개 미만)
+    items.forEach(function (it) {
+      if (byId[it.id]) return;
+      const webItem = findWebItem(webList, [it.name]);
+      if (!webItem) return;
+      const appQty = parseStockQty(it.qty);
+      const threshold = DEFAULT_LOW_STOCK_THRESHOLD;
+      const needUpload = appQty > 0 && webItem.qty < threshold;
+      byId[it.id] = {
+        appQty: appQty,
+        webQty: webItem.qty,
+        webName: webItem.name,
+        threshold: threshold,
+        needUpload: needUpload,
+        isZero: webItem.qty <= 0
+      };
+      if (needUpload) {
+        alerts.push({
+          label: it.name,
+          appQty: appQty,
+          webName: webItem.name,
+          webQty: webItem.qty,
+          threshold: threshold
+        });
+      }
+    });
+
+    return { byId: byId, alerts: alerts };
+  }
+
+  function renderInlineWebBadge(info) {
+    if (!info) return '';
+    if (info.needUpload) {
+      const label = info.isZero
+        ? '쇼핑몰 등록필요 (0)'
+        : `쇼핑몰 부족 (${formatStockNum(info.webQty)})`;
+      const cls = info.isZero
+        ? 'bg-red-600 text-white'
+        : 'bg-rose-100 border border-rose-300 text-[#B30E2A]';
+      return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md ${cls} text-[10px] font-extrabold whitespace-nowrap" title="재고 ${formatStockNum(info.appQty)} / 쇼핑몰(${esc(info.webName)}) ${formatStockNum(info.webQty)} (기준 ${info.threshold} 미만)">${label}</span>`;
+    }
+    return `<span class="inline-flex items-center px-1.5 py-0.5 rounded-md border bg-slate-100 border-slate-200 text-slate-600 text-[10px] font-bold whitespace-nowrap" title="쇼핑몰(${esc(info.webName)}): ${formatStockNum(info.webQty)} / 재고: ${formatStockNum(info.appQty)}">쇼핑몰 ${formatStockNum(info.webQty)}</span>`;
+  }
+
+  function isUserEditingFrozenPanel() {
+    const panel = document.getElementById('frozenTabPanel');
+    if (!panel) return false;
+    if (invState.hanwooDirty || invState.handonDirty || invState.handonReorderMode) return true;
+    const active = document.activeElement;
+    if (active && panel.contains(active) && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+      return true;
+    }
+    return false;
+  }
+
+  function fetchShopStock(force, silent) {
+    if (invState.shopStockLoading) return;
+    const now = Date.now();
+    if (!force && invState.shopStock && (now - invState.shopStock.fetchedAt) < 30000) return;
+    if (!force && (now - invState.shopStockLastTryAt) < 15000) return;
+
+    invState.shopStockLoading = true;
+    invState.shopStockError = '';
+    invState.shopStockLastTryAt = now;
+    if (!silent) {
+      render();
+    }
+
+    fetch('/api/shop-stock?t=' + now, { cache: 'no-store' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (json) {
+        if (!json || !json.ok) {
+          throw new Error((json && json.error) || '데이터 형식 오류');
+        }
+        invState.shopStock = {
+          fetchedAt: json.fetchedAt || Date.now(),
+          hanwoo: Array.isArray(json.hanwoo) ? json.hanwoo : [],
+          handon: Array.isArray(json.handon) ? json.handon : []
+        };
+        invState.shopStockError = '';
+      })
+      .catch(function (err) {
+        console.warn('온라인 재고 비교 조회 실패:', err);
+        invState.shopStockError = '쇼핑몰 재고를 불러오지 못했습니다. 새로고침을 눌러 다시 시도해 주세요.';
+      })
+      .finally(function () {
+        invState.shopStockLoading = false;
+        // 사용자가 입력/수정 중일 때는 커서가 튕기지 않도록 화면 덮어쓰기 보류
+        if (!silent || !isUserEditingFrozenPanel()) {
+          render();
+        }
+      });
+  }
+
+  function renderShopSyncBanner(alerts, kindLabel) {
+    const loading = invState.shopStockLoading;
+    const stock = invState.shopStock;
+    const err = invState.shopStockError;
+    const count = alerts.length;
+
+    let bodyHtml = '';
+    if (loading && !stock) {
+      bodyHtml = '<p class="text-xs font-bold text-slate-500">쇼핑몰 실시간 냉동재고를 자동으로 불러오는 중...</p>';
+    } else if (err && !stock) {
+      bodyHtml = `<p class="text-xs font-bold text-red-600">${esc(err)}</p>`;
+    } else if (stock) {
+      if (count > 0) {
+        const chips = alerts.map(function (a) {
+          return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-red-300 text-red-700 text-[11px] font-extrabold shadow-2xs"><span>${esc(a.label)}</span><span class="text-slate-500 font-bold">(재고 ${formatStockNum(a.appQty)} · 쇼핑몰 ${formatStockNum(a.webQty)})</span></span>`;
+        }).join('');
+        bodyHtml = `
+          <div class="rounded-xl bg-red-50 border border-red-200 p-3 space-y-2">
+            <p class="text-xs font-extrabold text-[#B30E2A]">쇼핑몰 재고 보충 필요 · ${esc(kindLabel)} (${count}건 · 일반 15 미만 / 삼겹 55 미만)</p>
+            <div class="flex flex-wrap gap-1.5">${chips}</div>
+          </div>
+        `;
+      } else {
+        bodyHtml = `
+          <div class="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-extrabold text-emerald-800">
+            재고가 있는 ${esc(kindLabel)} 품목의 쇼핑몰 재고가 모두 기준 이상입니다.
+          </div>
+        `;
+      }
+    }
+
+    return `
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 flex-wrap min-w-0">
+            <span class="text-xs font-extrabold text-slate-900">쇼핑몰 실시간 재고 비교</span>
+            ${stock ? `<span class="text-[11px] font-semibold text-slate-400">${esc(formatClockOnly(stock.fetchedAt))} 자동 연동</span>` : ''}
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-inv-refresh-shop="1"
+              ${loading ? 'disabled' : ''}
+              class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-extrabold cursor-pointer transition disabled:opacity-50"
+            >
+              ${loading ? '조회 중...' : '새로고침'}
+            </button>
+          </div>
+        </div>
+        ${bodyHtml}
+      </div>
+    `;
+  }
 
   function getBridge() {
     return window.MinsokBridge || null;
@@ -280,8 +742,10 @@
       });
   }
 
-  function renderHanwooHtml(editable) {
+  function renderHanwooHtml(editable, hwComp) {
     const data = invState.hanwoo;
+    const byKey = (hwComp && hwComp.byKey) || {};
+    const alerts = (hwComp && hwComp.alerts) || [];
     const inputBaseCls = editable
       ? 'w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-center text-xs sm:text-sm font-bold text-slate-900'
       : 'w-full px-2 py-1.5 rounded-lg bg-slate-50 text-center text-xs sm:text-sm font-bold text-slate-800';
@@ -289,9 +753,16 @@
     // 표 1: 냉동부산물 (절단/비절단)
     const cutRows = HANWOO_BYPRODUCT_CUT_ITEMS.map(function (name) {
       const row = data.cut[name] || { uncut: '', cut: '' };
+      const cmp = byKey['cut:' + name];
+      const rowBg = cmp && cmp.needUpload ? 'bg-red-50/60' : '';
       return `
-        <tr class="border-t border-slate-100">
-          <td class="px-3 py-2 text-xs sm:text-sm font-extrabold text-slate-800 bg-slate-50/70 whitespace-nowrap">${esc(name)}</td>
+        <tr class="border-t border-slate-100 ${rowBg}">
+          <td class="px-3 py-2 text-xs sm:text-sm font-extrabold text-slate-800 ${cmp && cmp.needUpload ? 'bg-red-50' : 'bg-slate-50/70'} whitespace-nowrap">
+            <div class="flex flex-col gap-1 items-start">
+              <span>${esc(name)}</span>
+              ${renderInlineWebBadge(cmp)}
+            </div>
+          </td>
           <td class="px-2 py-1.5">
             ${editable
               ? `<input type="text" data-hw-group="cut" data-hw-item="${esc(name)}" data-hw-field="uncut" value="${esc(row.uncut)}" placeholder="-" class="${inputBaseCls}" />`
@@ -309,9 +780,16 @@
     // 표 2: 냉동부산물 (박스)
     const boxRows = HANWOO_BYPRODUCT_BOX_ITEMS.map(function (name) {
       const val = data.box[name] || '';
+      const cmp = byKey['box:' + name];
+      const rowBg = cmp && cmp.needUpload ? 'bg-red-50/60' : '';
       return `
-        <tr class="border-t border-slate-100">
-          <td class="px-3 py-2 text-xs sm:text-sm font-extrabold text-slate-800 bg-slate-50/70 whitespace-nowrap">${esc(name)}</td>
+        <tr class="border-t border-slate-100 ${rowBg}">
+          <td class="px-3 py-2 text-xs sm:text-sm font-extrabold text-slate-800 ${cmp && cmp.needUpload ? 'bg-red-50' : 'bg-slate-50/70'} whitespace-nowrap">
+            <div class="flex flex-col gap-1 items-start">
+              <span>${esc(name)}</span>
+              ${renderInlineWebBadge(cmp)}
+            </div>
+          </td>
           <td class="px-2 py-1.5">
             ${editable
               ? `<input type="text" data-hw-group="box" data-hw-item="${esc(name)}" value="${esc(val)}" placeholder="-" class="${inputBaseCls}" />`
@@ -324,6 +802,8 @@
     // 표 3: 냉동정육 (등급별)
     const meatRows = HANWOO_MEAT_ITEMS.map(function (name) {
       const row = data.meat[name] || {};
+      const cmp = byKey['meat:' + name];
+      const rowBg = cmp && cmp.needUpload ? 'bg-red-50/60' : '';
       const gradeCells = HANWOO_GRADES.map(function (g) {
         const val = row[g] || '';
         return `
@@ -336,14 +816,21 @@
       }).join('');
 
       return `
-        <tr class="border-t border-slate-100">
-          <td class="px-2.5 py-2 text-xs sm:text-sm font-extrabold text-slate-800 bg-slate-50/70 whitespace-nowrap sticky left-0 z-10 border-r border-slate-100">${esc(name)}</td>
+        <tr class="border-t border-slate-100 ${rowBg}">
+          <td class="px-2.5 py-2 text-xs sm:text-sm font-extrabold text-slate-800 ${cmp && cmp.needUpload ? 'bg-red-50' : 'bg-slate-50/70'} whitespace-nowrap sticky left-0 z-10 border-r border-slate-100">
+            <div class="flex flex-col gap-1 items-start">
+              <span>${esc(name)}</span>
+              ${renderInlineWebBadge(cmp)}
+            </div>
+          </td>
           ${gradeCells}
         </tr>
       `;
     }).join('');
 
     return `
+      ${renderShopSyncBanner(alerts, '한우')}
+
       <!-- 상단 상태/저장 바 -->
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
         <div class="min-w-0">
@@ -436,9 +923,11 @@
     return true;
   }
 
-  function renderHandonHtml(editable) {
+  function renderHandonHtml(editable, hdComp) {
     const data = invState.handon;
     const items = data.items || [];
+    const byId = (hdComp && hdComp.byId) || {};
+    const alerts = (hdComp && hdComp.alerts) || [];
     const isReorder = editable && invState.handonReorderMode;
     const moveSourceItem = isReorder && invState.handonMoveSourceId
       ? items.find(function (x) { return x.id === invState.handonMoveSourceId; })
@@ -492,9 +981,17 @@
         `;
       }
 
+      const cmp = byId[it.id];
+      const needCls = cmp && cmp.needUpload
+        ? 'bg-red-50/80 border-red-300 ring-1 ring-red-200'
+        : 'bg-slate-50/80 border-slate-200/80';
+
       return `
-        <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50/80 border border-slate-200/80">
-          <span class="text-xs sm:text-sm font-extrabold text-slate-800 break-keep leading-snug flex-1 min-w-0">${esc(it.name)}</span>
+        <div class="flex items-center justify-between gap-2 p-3 rounded-xl border ${needCls}">
+          <div class="flex flex-col gap-1 min-w-0 flex-1 items-start">
+            <span class="text-xs sm:text-sm font-extrabold text-slate-800 break-keep leading-snug">${esc(it.name)}</span>
+            ${renderInlineWebBadge(cmp)}
+          </div>
           <div class="flex items-center gap-1.5 shrink-0">
             ${editable
               ? `<input type="text" data-hd-qty="${esc(it.id)}" value="${esc(it.qty)}" placeholder="수량" class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-center text-xs sm:text-sm font-extrabold text-slate-900" />`
@@ -523,6 +1020,8 @@
       : '';
 
     return `
+      ${renderShopSyncBanner(alerts, '한돈')}
+
       <!-- 상단 상태/저장 바 -->
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
         <div class="min-w-0">
@@ -587,8 +1086,17 @@
     const container = document.getElementById('frozenTabPanel');
     if (!container) return;
 
+    // 냉동재고 탭이 실제로 화면에 보일 때 실시간 온라인 재고 자동 조회 (30초 캐시 · Firebase 0건)
+    if (!container.classList.contains('hidden') && !isUserEditingFrozenPanel()) {
+      fetchShopStock(false, !!invState.shopStock);
+    }
+
     const editable = canEditFrozenInventory();
     const isHanwoo = invState.subTab === 'hanwoo';
+    const hwComp = evaluateHanwooComparison();
+    const hdComp = evaluateHandonComparison();
+    const hwAlertCnt = hwComp.alerts.length;
+    const hdAlertCnt = hdComp.alerts.length;
 
     const headerHtml = `
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 flex items-center justify-between gap-2 flex-wrap">
@@ -596,16 +1104,18 @@
           <button
             type="button"
             data-inv-subtab="hanwoo"
-            class="px-4 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHanwoo ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHanwoo ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
           >
-            🐄 한우
+            <span>🐄 한우</span>
+            ${hwAlertCnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isHanwoo ? 'bg-white text-[#B30E2A]' : 'bg-red-600 text-white'}">${hwAlertCnt}</span>` : ''}
           </button>
           <button
             type="button"
             data-inv-subtab="handon"
-            class="px-4 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${!isHanwoo ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${!isHanwoo ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
           >
-            🐷 한돈
+            <span>🐷 한돈</span>
+            ${hdAlertCnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${!isHanwoo ? 'bg-white text-[#B30E2A]' : 'bg-red-600 text-white'}">${hdAlertCnt}</span>` : ''}
           </button>
         </div>
 
@@ -615,7 +1125,7 @@
       </div>
     `;
 
-    container.innerHTML = headerHtml + (isHanwoo ? renderHanwooHtml(editable) : renderHandonHtml(editable));
+    container.innerHTML = headerHtml + (isHanwoo ? renderHanwooHtml(editable, hwComp) : renderHandonHtml(editable, hdComp));
   }
 
   function bindContainerEvents() {
@@ -624,6 +1134,11 @@
     invState.listenersBound = true;
 
     container.addEventListener('click', function (e) {
+      if (e.target.closest('[data-inv-refresh-shop]')) {
+        fetchShopStock(true);
+        return;
+      }
+
       const subBtn = e.target.closest('[data-inv-subtab]');
       if (subBtn) {
         invState.subTab = subBtn.dataset.invSubtab;
@@ -865,6 +1380,16 @@
     invState.initialized = true;
     bindContainerEvents();
     initFirestoreSync();
+    // 앱 시작 시 미리 쇼핑몰 실시간 재고를 한 번 자동 연동해 두고,
+    // 냉동재고 탭을 보고 있는 동안(입력·수정 중 아닐 때만) 60초마다 자동으로 최신화 (Firebase 0건)
+    fetchShopStock(false, true);
+    setInterval(function () {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const panel = document.getElementById('frozenTabPanel');
+      if (!panel || panel.classList.contains('hidden')) return;
+      if (isUserEditingFrozenPanel()) return;
+      fetchShopStock(true, true);
+    }, 60000);
     render();
   }
 

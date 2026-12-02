@@ -2,16 +2,21 @@
   'use strict';
 
   // 새 기능을 배포할 때마다 VERSION 날짜/번호를 올리면, 아직 안 본 이용자에게 최초 1회 자동 안내 팝업이 뜹니다.
-  const LATEST_VERSION = '2026-12-02-v1';
+  const LATEST_VERSION = '2026-12-02-v2';
   const STORAGE_KEY = 'minsok_seen_update_version';
 
   const UPDATE_RELEASES = [
     {
-      version: '2026-12-02-v1',
+      version: '2026-12-02-v2',
       date: '2026.12.02',
       badge: 'NEW',
-      title: '편의 기능 및 알림·반품 대폭 개선',
+      title: '편의 기능 및 알림·반품·냉동재고 대폭 개선',
       items: [
+        {
+          icon: '❄️',
+          head: '냉동재고 ↔ 쇼핑몰 실시간 재고 자동 비교',
+          desc: '냉동재고(한우·한돈)에 재고가 있는데 쇼핑몰 재고가 15개 미만(한돈 삼겹은 55개 미만)이면 자동으로 보충 필요 품목을 알려줍니다.'
+        },
         {
           icon: '🚚',
           head: '배송대기 배차완료 확인 + 캘린더 일정 자동 등록',
@@ -185,3 +190,4 @@
     checkAutoOpen: checkAutoOpen
   };
 })();
+
