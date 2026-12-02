@@ -706,9 +706,9 @@
             <button
               id="unreadBannerConfirmBtn"
               type="button"
-              class="px-3 py-2 rounded-xl bg-white text-[#B30E2A] hover:bg-red-50 text-xs font-extrabold shadow-sm shrink-0 whitespace-nowrap cursor-pointer transition"
+              class="px-3 py-2 rounded-xl bg-amber-400 text-slate-900 hover:bg-amber-300 text-xs font-extrabold shadow-sm shrink-0 whitespace-nowrap cursor-pointer transition"
             >
-              확인했습니다
+              업무완료
             </button>
           </div>
         </div>
@@ -2370,12 +2370,8 @@
 
       function isNoticePendingForUser(user, notice) {
         if (!user || !notice) return false;
-        const confirmed = Array.isArray(notice.confirmedBy) ? notice.confirmedBy : [];
-        const needsConfirm = isUserRequiredToConfirm(user, notice);
-        if (needsConfirm && !confirmed.includes(user.name)) return true;
-        // 확인했습니다를 눌렀더라도 업무수행이 미완료이면 상단 고정 및 미확인 분류에 계속 표시
-        if (!notice.handledBy && (needsConfirm || canUserPerformNoticeTask(user, notice))) return true;
-        return false;
+        if (notice.handledBy) return false;
+        return isUserRequiredToConfirm(user, notice) || canUserPerformNoticeTask(user, notice);
       }
 
       // =========================================================
@@ -4835,15 +4831,12 @@
           `;
         }).join('');
 
-        // 2. 오늘 기준 미확인/업무미완료 개수 계산 (이월 포함 · 배지 + 상단 고정 배너)
+        // 2. 오늘 기준 업무 미완료 개수 계산 (이월 포함 · 배지 + 상단 고정 배너)
         const todayNotices = getNoticesForDateView(todayKey, todayKey);
         const unreadToday = todayNotices.filter(function (n) {
           return isNoticePendingForUser(user, n);
         });
         unreadToday.sort(function (a, b) {
-          const aUnconf = isUserRequiredToConfirm(user, a) && !(Array.isArray(a.confirmedBy) && a.confirmedBy.includes(user.name)) ? 0 : 1;
-          const bUnconf = isUserRequiredToConfirm(user, b) && !(Array.isArray(b.confirmedBy) && b.confirmedBy.includes(user.name)) ? 0 : 1;
-          if (aUnconf !== bUnconf) return aUnconf - bUnconf;
           return (b.createdAt || 0) - (a.createdAt || 0);
         });
 
@@ -4861,28 +4854,19 @@
         const bannerActionBtn = document.getElementById('unreadBannerConfirmBtn');
         if (unreadToday.length > 0 && isViewingToday) {
           const firstUnread = unreadToday[0];
-          const firstConfirmed = Array.isArray(firstUnread.confirmedBy) && firstUnread.confirmedBy.includes(user.name);
-          const firstNeedsConfirm = isUserRequiredToConfirm(user, firstUnread) && !firstConfirmed;
           const firstCanPerform = canUserPerformNoticeTask(user, firstUnread);
 
           stickyBanner.classList.remove('hidden');
           stickyBanner.dataset.noticeId = firstUnread.id;
-          document.getElementById('unreadBannerCount').textContent = firstNeedsConfirm
-            ? `미확인 ${unreadToday.length}건`
-            : `업무 미완료 ${unreadToday.length}건`;
+          document.getElementById('unreadBannerCount').textContent = `업무 미완료 ${unreadToday.length}건`;
           document.getElementById('unreadBannerSender').textContent = firstUnread.authorName;
           document.getElementById('unreadBannerText').textContent = firstUnread.content;
 
           if (bannerActionBtn) {
-            if (firstNeedsConfirm) {
-              bannerActionBtn.classList.remove('hidden');
-              bannerActionBtn.dataset.action = 'confirm';
-              bannerActionBtn.textContent = '확인했습니다';
-              bannerActionBtn.className = 'px-3 py-2 rounded-xl bg-white text-[#B30E2A] hover:bg-red-50 text-xs font-extrabold shadow-sm shrink-0 whitespace-nowrap cursor-pointer transition';
-            } else if (!firstUnread.handledBy && firstCanPerform) {
+            if (!firstUnread.handledBy && firstCanPerform) {
               bannerActionBtn.classList.remove('hidden');
               bannerActionBtn.dataset.action = 'handle';
-              bannerActionBtn.textContent = '업무 수행';
+              bannerActionBtn.textContent = '업무완료';
               bannerActionBtn.className = 'px-3 py-2 rounded-xl bg-amber-400 text-slate-900 hover:bg-amber-300 text-xs font-extrabold shadow-sm shrink-0 whitespace-nowrap cursor-pointer transition';
             } else {
               bannerActionBtn.classList.add('hidden');
@@ -4957,11 +4941,7 @@
         });
 
         function getNoticeSortRank(n) {
-          const confirmed = Array.isArray(n.confirmedBy) ? n.confirmedBy : [];
-          const needsConfirm = isUserRequiredToConfirm(user, n);
-          if (needsConfirm && !confirmed.includes(user.name)) return 0; // 미확인 최상단 고정
-          if (!n.handledBy) return 1; // 확인했더라도 업무수행 미완료 시 상단 고정
-          return 2; // 확인 + 업무수행 완료 하단 정렬
+          return n.handledBy ? 1 : 0; // 미완료 상단 고정 -> 처리완료 하단 정렬
         }
 
         filtered.sort(function (a, b) {
@@ -5010,14 +4990,14 @@
 
           const handledBadgeHtml = item.handledBy
             ? `
-              <div class="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">
-                <span>처리 완료: ${escapeHtml(item.handledBy)}</span>
+              <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">
+                <span>처리완료: ${escapeHtml(item.handledBy)}</span>
                 ${renderPartBadgeHtml(handlerPart)}
               </div>
             `
             : '';
 
-          // [업무 수행] 버튼 (확인했습니다 버튼 바로 왼쪽)
+          // [업무완료] / [처리완료] 버튼
           let taskBtnHtml = '';
           if (item.handledBy) {
             taskBtnHtml = `
@@ -5026,7 +5006,7 @@
                 disabled
                 class="px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 text-xs font-extrabold cursor-not-allowed whitespace-nowrap"
               >
-                처리 완료
+                처리완료
               </button>
             `;
           } else if (!isViewingToday) {
@@ -5036,9 +5016,9 @@
               <button
                 type="button"
                 data-handle-notice="${escapeHtml(item.id)}"
-                class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap"
+                class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap"
               >
-                업무 수행
+                업무완료
               </button>
             `;
           } else {
@@ -5048,76 +5028,10 @@
                 disabled
                 class="px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 text-xs font-bold cursor-not-allowed whitespace-nowrap"
               >
-                업무 수행 (${escapeHtml(targetPart)} 전용)
+                업무완료 (${escapeHtml(targetPart)} 전용)
               </button>
             `;
           }
-
-          // [확인했습니다] / [확인 완료] 버튼
-          let confirmBtnHtml = '';
-          if (needsConfirmByMe && !isConfirmedByMe && isViewingToday) {
-            confirmBtnHtml = `
-              <button
-                type="button"
-                data-confirm-notice="${escapeHtml(item.id)}"
-                class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap"
-              >
-                확인했습니다
-              </button>
-            `;
-          } else if (isConfirmedByMe) {
-            confirmBtnHtml = `
-              <span class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold whitespace-nowrap">
-                ✓ 확인 완료
-              </span>
-            `;
-          } else if (!needsConfirmByMe) {
-            confirmBtnHtml = `
-              <span class="inline-flex items-center px-2.5 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-500 text-[11px] font-bold whitespace-nowrap">
-                ${escapeHtml(getBroadcastScopeLabel(itemScope))} 확인 대상 전용
-              </span>
-            `;
-          }
-
-          // 확인 현황 펼치기 내용 (선택된 전파 대상 기준)
-          const confirmedUsers = confirmedTargetUsers;
-          const unconfirmedUsers = unconfirmedTargetUsers;
-          const canRemind = isViewingToday && unconfirmedUsers.length > 0 && (isMeAuthor || user.isAdmin);
-          const scopeBadgeLabel = itemScope === 'field'
-            ? '현장 확인'
-            : (itemScope === 'office' ? '사무실 확인' : '전원 확인');
-
-          const expandedHtml = isExpanded
-            ? `
-              <div class="mt-3 pt-3 border-t border-slate-200/70 space-y-2.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-extrabold text-slate-600">확인 완료 (${confirmedUsers.length}/${targetTotalCount}명 · ${escapeHtml(scopeBadgeLabel)})</span>
-                  ${canRemind ? `
-                    <button
-                      type="button"
-                      data-remind-notice="${escapeHtml(item.id)}"
-                      class="px-2.5 py-1 rounded-lg border border-[#B30E2A] bg-white hover:bg-red-50 text-[#B30E2A] text-[11px] font-extrabold cursor-pointer transition"
-                    >
-                      🔔 미확인자 재알림
-                    </button>
-                  ` : ''}
-                </div>
-                <div class="flex flex-wrap gap-1.5">
-                  ${confirmedUsers.length > 0
-                    ? confirmedUsers.map((u) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-slate-700"><span class="w-2 h-2 rounded-full" style="background-color:${escapeHtml(u.color)};"></span>${escapeHtml(u.name)}${renderPartBadgeHtml(u.part)}</span>`).join('')
-                    : '<span class="text-xs text-slate-400">없음</span>'}
-                </div>
-                <div>
-                  <span class="block text-[11px] font-extrabold text-slate-400 mb-1.5">미확인 (${unconfirmedUsers.length}명)</span>
-                  <div class="flex flex-wrap gap-1.5">
-                    ${unconfirmedUsers.length > 0
-                      ? unconfirmedUsers.map((u) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200/80 text-[11px] font-semibold text-slate-500"><span class="w-2 h-2 rounded-full opacity-60" style="background-color:${escapeHtml(u.color)};"></span>${escapeHtml(u.name)}${renderPartBadgeHtml(u.part)}${u.workStatus === 'off' ? '<span class="text-[9px] text-slate-400">(휴무)</span>' : ''}</span>`).join('')
-                      : '<span class="text-xs font-bold text-emerald-600">확인 대상 전원 확인 완료!</span>'}
-                  </div>
-                </div>
-              </div>
-            `
-            : '';
 
           const isCarryover = isViewingToday && item.dateKey && item.dateKey < todayKey;
           const carryoverBadgeHtml = isCarryover
@@ -5166,25 +5080,14 @@
               ${item.content ? `<p class="text-sm font-medium text-slate-800 whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(item.content)}</p>` : ''}
               ${item.photoId ? renderEphemeralPhotoBlock(item.photoId, item.photoCount || 1, item.photoExpiresAt, false, '알림사진') : ''}
 
-              <!-- 업무 처리 완료 표시 -->
-              ${handledBadgeHtml}
-
-              <!-- 하단 액션 행 -->
+              <!-- 하단 액션 행 (업무완료 / 처리완료 전용) -->
               <div class="mt-3.5 pt-3 border-t border-slate-200/60 flex items-center justify-between gap-2 flex-wrap">
-                <button
-                  type="button"
-                  data-toggle-confirm-list="${escapeHtml(item.id)}"
-                  class="text-xs font-extrabold text-slate-600 hover:text-slate-900 cursor-pointer py-1 transition"
-                >
-                  ${escapeHtml(scopeBadgeLabel)} ${confirmedUsers.length}/${targetTotalCount}명 ${isExpanded ? '▴' : '▾'}
-                </button>
-                <div class="flex items-center gap-1.5 flex-wrap justify-end">
+                <div class="min-w-0">${handledBadgeHtml}</div>
+                <div class="flex items-center gap-1.5 flex-wrap justify-end ml-auto">
                   ${taskBtnHtml}
-                  ${confirmBtnHtml}
                 </div>
               </div>
 
-              ${expandedHtml}
               ${renderCommentsHtml(item.comments, { scope: 'notice', itemId: item.id, isOpen: state.openCommentKeys.has('notice:' + item.id) })}
             </article>
           `;
@@ -5934,9 +5837,9 @@
         }
 
         openConfirmModal({
-          title: '업무 수행 완료',
-          message: '완료 처리하시겠습니까?',
-          okText: '확인',
+          title: '업무완료 처리',
+          message: '업무완료 처리하시겠습니까?',
+          okText: '업무완료',
           cancelText: '취소',
           onConfirm: function () {
             const docRef = db.collection(COLLECTIONS.broadcasts).doc(noticeId);
@@ -5947,10 +5850,10 @@
               confirmedBy: firebase.firestore.FieldValue.arrayUnion(user.name)
             }).then(function () {
               closeOsNotification(noticeId);
-              showToast(`업무 수행 등록 완료: ${user.name}`);
+              showToast(`업무완료 처리되었습니다: ${user.name}`);
             }).catch(function (err) {
-              console.error('업무 수행 처리 오류:', err);
-              showToast('업무 수행 처리 중 오류가 발생했습니다.');
+              console.error('업무완료 처리 오류:', err);
+              showToast('업무완료 처리 중 오류가 발생했습니다.');
             });
           }
         });
@@ -7295,11 +7198,7 @@
         document.getElementById('unreadBannerConfirmBtn').addEventListener('click', function () {
           const banner = document.getElementById('unreadStickyBanner');
           if (!banner || !banner.dataset.noticeId) return;
-          if (this.dataset.action === 'handle') {
-            handleNoticeByCurrentUser(banner.dataset.noticeId);
-          } else {
-            confirmNoticeByCurrentUser(banner.dataset.noticeId);
-          }
+          handleNoticeByCurrentUser(banner.dataset.noticeId);
         });
 
         document.getElementById('typeNormalBtn').addEventListener('click', function () {
