@@ -1,0 +1,187 @@
+(function () {
+  'use strict';
+
+  // 새 기능을 배포할 때마다 VERSION 날짜/번호를 올리면, 아직 안 본 이용자에게 최초 1회 자동 안내 팝업이 뜹니다.
+  const LATEST_VERSION = '2026-12-02-v1';
+  const STORAGE_KEY = 'minsok_seen_update_version';
+
+  const UPDATE_RELEASES = [
+    {
+      version: '2026-12-02-v1',
+      date: '2026.12.02',
+      badge: 'NEW',
+      title: '편의 기능 및 알림·반품 대폭 개선',
+      items: [
+        {
+          icon: '🚚',
+          head: '배송대기 배차완료 확인 + 캘린더 일정 자동 등록',
+          desc: '배차완료 버튼을 누르면 선택한 내용을 한 번 더 확인하고 바로 캘린더 일정을 등록할 수 있습니다. 배차 취소 시 등록된 일정도 함께 삭제됩니다.'
+        },
+        {
+          icon: '↩️',
+          head: '반품관리 한우·한돈 선택 & 엑셀(사진 포함) 변환',
+          desc: '반품 접수·현장 반품처리에 한우/한돈 버튼이 추가되었고, 현장 반품 카드에서 사진이 포함된 고객불만접수 처리대장 엑셀(.xlsx)을 바로 내려받을 수 있습니다.'
+        },
+        {
+          icon: '🔔',
+          head: 'PC·스마트폰 알림 푸시 개선',
+          desc: 'PC 알림이 위로 쌓이지 않고 최신 1건만 5초 뒤 자동으로 내려가며, PC·스마트폰에서 알림을 누르면 해당 페이지로 바로 이동합니다.'
+        },
+        {
+          icon: '💬',
+          head: '댓글 삭제 확인 팝업 & 민속마감 창 확대',
+          desc: '댓글 X 버튼을 실수로 눌러 바로 지워지지 않도록 확인창을 추가했고, 배송스케쥴 민속마감 팝업을 한눈에 보기 쉽게 키웠습니다.'
+        }
+      ]
+    },
+    {
+      version: '2026-12-01',
+      date: '2026.12.01',
+      badge: '이전',
+      title: '사진 첨부 · 요약 바 · 통합 검색 추가',
+      items: [
+        {
+          icon: '📷',
+          head: '알림·댓글 24시간 사진 첨부 및 사진 저장 버튼',
+          desc: '알림과 6개 카드 댓글에 사진을 올릴 수 있고, 사진 확대 화면에서 바로 저장할 수 있습니다.'
+        },
+        {
+          icon: '🔍',
+          head: '출근 요약 바 · 전체 통합 검색 · 한줄 댓글',
+          desc: '상단에서 미확인 알림·미완료 반품·오늘 휴무를 한눈에 보고, 전체 업무를 키워드로 빠르게 검색할 수 있습니다.'
+        },
+        {
+          icon: '📌',
+          head: '공지 이월/고정/확인 팝업 & 보관기간 60일 확대',
+          desc: '중요 공지를 놓치지 않게 상단 고정·확인 팝업을 추가하고 주요 기록 보관 기간을 60일로 늘렸습니다.'
+        }
+      ]
+    }
+  ];
+
+  let autoOpenedThisSession = false;
+
+  function hasUnreadUpdate() {
+    try {
+      return localStorage.getItem(STORAGE_KEY) !== LATEST_VERSION;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function markUpdateSeen() {
+    try {
+      localStorage.setItem(STORAGE_KEY, LATEST_VERSION);
+    } catch (e) {}
+    syncHeaderBadge();
+  }
+
+  function syncHeaderBadge() {
+    const dot = document.getElementById('updatesUnreadDot');
+    if (dot) {
+      dot.classList.toggle('hidden', !hasUnreadUpdate());
+    }
+  }
+
+  function ensureModal() {
+    let modal = document.getElementById('appUpdatesModal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'appUpdatesModal';
+    modal.className = 'hidden fixed inset-0 z-[75] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4';
+
+    const sectionsHtml = UPDATE_RELEASES.map(function (rel, idx) {
+      const isLatest = idx === 0;
+      const itemsHtml = rel.items.map(function (it) {
+        return `
+          <div class="rounded-2xl border ${isLatest ? 'border-slate-200 bg-white' : 'border-slate-100 bg-slate-50/70'} p-3 flex items-start gap-2.5">
+            <span class="text-base leading-none mt-0.5 shrink-0">${it.icon}</span>
+            <div class="min-w-0 space-y-0.5">
+              <p class="text-xs sm:text-[13px] font-extrabold text-slate-900">${it.head}</p>
+              <p class="text-[11px] sm:text-xs font-medium text-slate-600 leading-relaxed">${it.desc}</p>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="space-y-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isLatest ? 'bg-[#B30E2A] text-white' : 'bg-slate-200 text-slate-600'}">${rel.badge}</span>
+            <span class="text-xs font-extrabold text-slate-500">${rel.date}</span>
+            <span class="text-xs sm:text-sm font-extrabold text-slate-900">${rel.title}</span>
+          </div>
+          <div class="space-y-2">${itemsHtml}</div>
+        </div>
+      `;
+    }).join('<hr class="border-slate-100 my-1" />');
+
+    modal.innerHTML = `
+      <div class="w-full max-w-[520px] max-h-[88vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-2 shrink-0 bg-gradient-to-r from-rose-50/70 to-white">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">🎉 민속 알림 업데이트 소식</h3>
+            <p class="text-[11px] font-semibold text-slate-500 mt-0.5">새로 추가되거나 편리해진 기능을 쉽게 정리해 드립니다.</p>
+          </div>
+          <button type="button" id="appUpdatesCloseX" class="w-8 h-8 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-bold cursor-pointer shrink-0">✕</button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          ${sectionsHtml}
+        </div>
+
+        <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2 shrink-0">
+          <span class="text-[11px] font-semibold text-slate-400">상단 '🆕 업데이트' 버튼으로 언제든 다시 볼 수 있어요.</span>
+          <button type="button" id="appUpdatesConfirmBtn" class="px-4 py-2 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] text-white text-xs font-extrabold shadow-sm cursor-pointer transition shrink-0">확인했어요</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const closeAndMark = function () {
+      markUpdateSeen();
+      modal.classList.add('hidden');
+    };
+    modal.querySelector('#appUpdatesCloseX').addEventListener('click', closeAndMark);
+    modal.querySelector('#appUpdatesConfirmBtn').addEventListener('click', closeAndMark);
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal) closeAndMark();
+    });
+    return modal;
+  }
+
+  function openModal() {
+    const modal = ensureModal();
+    markUpdateSeen();
+    modal.classList.remove('hidden');
+  }
+
+  function checkAutoOpen() {
+    syncHeaderBadge();
+    if (autoOpenedThisSession) return;
+    if (!hasUnreadUpdate()) return;
+    autoOpenedThisSession = true;
+    setTimeout(function () {
+      const confirmModal = document.getElementById('confirmModal');
+      if (confirmModal && !confirmModal.classList.contains('hidden')) return;
+      openModal();
+    }, 450);
+  }
+
+  function init() {
+    const btn = document.getElementById('openUpdatesModalBtn');
+    if (btn && !btn.dataset.bound) {
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', openModal);
+    }
+    syncHeaderBadge();
+  }
+
+  window.MinsokUpdates = {
+    init: init,
+    open: openModal,
+    checkAutoOpen: checkAutoOpen
+  };
+})();

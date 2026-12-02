@@ -1426,16 +1426,32 @@
       b.showToast('본인이 작성한 댓글 또는 관리자만 삭제할 수 있습니다.');
       return;
     }
-    if (found.photoId && typeof b.deleteEphemeralPhoto === 'function') {
-      b.deleteEphemeralPhoto(found.photoId);
-    }
-    const next = list.filter(function (c) { return c.id !== cid; });
-    db.collection(COLLECTION).doc(itemId).update({ comments: next })
-      .then(function () { b.showToast('댓글이 삭제되었습니다.'); })
-      .catch(function (err) {
-        console.error('반품 댓글 삭제 오류:', err);
-        b.showToast('댓글 삭제 중 오류가 발생했습니다.');
+    const preview = found.text
+      ? found.text.slice(0, 40) + (found.text.length > 40 ? '...' : '')
+      : (found.photoId ? '[사진 댓글]' : '댓글');
+    const doDelete = function () {
+      if (found.photoId && typeof b.deleteEphemeralPhoto === 'function') {
+        b.deleteEphemeralPhoto(found.photoId);
+      }
+      const next = list.filter(function (c) { return c.id !== cid; });
+      db.collection(COLLECTION).doc(itemId).update({ comments: next })
+        .then(function () { b.showToast('댓글이 삭제되었습니다.'); })
+        .catch(function (err) {
+          console.error('반품 댓글 삭제 오류:', err);
+          b.showToast('댓글 삭제 중 오류가 발생했습니다.');
+        });
+    };
+    if (typeof b.openConfirmModal === 'function') {
+      b.openConfirmModal({
+        title: '댓글 삭제',
+        message: `"${preview}"\n이 댓글을 삭제하시겠습니까?`,
+        okText: '삭제',
+        cancelText: '취소',
+        onConfirm: doDelete
       });
+    } else {
+      doDelete();
+    }
   }
 
   function renderPhotoThumbs(photos, removeAttrName, photoMeta) {
