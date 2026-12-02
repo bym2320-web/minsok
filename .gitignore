@@ -1,4 +1,6 @@
-﻿_backup_*/
+_backup_*/
 .shop_sync_state.json
+.shop_sync_last.log
+
 
 
