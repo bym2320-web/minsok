@@ -1278,6 +1278,114 @@
     </form>
   </div>
 
+  <!-- 배송대기 배차완료 확인 + 캘린더 일정 등록 팝업 -->
+  <div id="dispatchCompleteModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <form id="dispatchCompleteForm" class="w-full max-w-[460px] max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 space-y-3.5" novalidate>
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">🚚 배차완료 확인 및 일정 등록</h3>
+          <p class="text-[11px] font-semibold text-slate-500 mt-0.5">선택한 배송대기 내용을 다시 확인한 뒤 배차완료와 캘린더 일정을 등록합니다.</p>
+        </div>
+        <button id="dispatchCompleteCloseX" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer shrink-0">✕</button>
+      </div>
+
+      <!-- 선택한 배송대기 원문 확인 영역 (오클릭 방지) -->
+      <div class="rounded-2xl bg-amber-50/90 border border-amber-200 p-3.5 space-y-1.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10.5px] font-extrabold">선택한 배송대기</span>
+          <span id="dispatchDeliveryMeta" class="text-[11px] font-bold text-amber-800/80"></span>
+        </div>
+        <p id="dispatchDeliveryPreview" class="text-sm font-extrabold text-slate-900 whitespace-pre-wrap break-words leading-relaxed"></p>
+      </div>
+
+      <!-- 캘린더 일정 함께 등록 여부 -->
+      <label class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-blue-50/70 border border-blue-200/80 cursor-pointer select-none">
+        <span class="flex items-center gap-2 text-xs font-extrabold text-blue-900">
+          <input id="dispatchAddCalendarCheck" type="checkbox" checked class="w-4 h-4 rounded accent-blue-600 cursor-pointer" />
+          <span>📅 캘린더에 배차 일정 함께 등록</span>
+        </span>
+        <span class="text-[10.5px] font-bold text-blue-600">권장</span>
+      </label>
+
+      <!-- 캘린더 일정 입력 폼 -->
+      <div id="dispatchScheduleFields" class="space-y-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="dispatchScheduleDateInput" class="block text-xs font-bold text-slate-700">배차 날짜</label>
+              <div class="flex items-center gap-1">
+                <button id="dispatchDateTodayBtn" type="button" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-blue-100 text-[10px] font-extrabold text-slate-600 hover:text-blue-700 cursor-pointer transition">오늘</button>
+                <button id="dispatchDateTomorrowBtn" type="button" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-blue-100 text-[10px] font-extrabold text-slate-600 hover:text-blue-700 cursor-pointer transition">내일</button>
+              </div>
+            </div>
+            <input
+              id="dispatchScheduleDateInput"
+              type="date"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-xs font-bold"
+            />
+          </div>
+          <div>
+            <label for="dispatchScheduleTimeInput" class="block text-xs font-bold text-slate-700 mb-1">시간 <span class="text-slate-400 font-normal">(선택)</span></label>
+            <input
+              id="dispatchScheduleTimeInput"
+              type="time"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-xs font-bold"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="dispatchScheduleTitleInput" class="block text-xs font-bold text-slate-700 mb-1">캘린더 일정 제목</label>
+          <input
+            id="dispatchScheduleTitleInput"
+            type="text"
+            placeholder="캘린더에 표시될 일정 제목을 입력하세요"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-sm font-medium"
+          />
+        </div>
+
+        <div>
+          <label for="dispatchScheduleMemoInput" class="block text-xs font-bold text-slate-700 mb-1">메모 <span class="text-slate-400 font-normal">(선택 · 기사님/차량 등)</span></label>
+          <textarea
+            id="dispatchScheduleMemoInput"
+            rows="2"
+            placeholder="상세 메모를 입력하세요 (선택)"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-sm font-medium resize-none"
+          ></textarea>
+        </div>
+
+        <div>
+          <label for="dispatchScheduleActorInput" class="block text-xs font-bold text-slate-700 mb-1">작성자</label>
+          <input
+            id="dispatchScheduleActorInput"
+            type="text"
+            placeholder="이름 입력"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-sm font-bold"
+          />
+        </div>
+      </div>
+
+      <p id="dispatchCompleteError" class="hidden text-xs font-bold text-red-600"></p>
+
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button
+          id="dispatchCompleteCancelBtn"
+          type="button"
+          class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-extrabold cursor-pointer transition"
+        >
+          취소
+        </button>
+        <button
+          id="dispatchCompleteSubmitBtn"
+          type="submit"
+          class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm cursor-pointer transition"
+        >
+          배차완료 + 일정 등록
+        </button>
+      </div>
+    </form>
+  </div>
+
   <!-- 민속마감 인수인계 모달 -->
   <div id="minsokClosingModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3">
     <div class="w-full max-w-[540px] max-h-[88vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
@@ -1734,6 +1842,7 @@
 
         // 확인 모달 콜백 및 2중 잠금 텍스트
         editingDeliveryId: null,
+        completingDelivery: null,
         openCommentKeys: new Set(),
         globalSearchQuery: '',
         globalSearchFilter: 'all',
@@ -4238,6 +4347,15 @@
                       ${renderPartBadgeHtml(donePart)}
                       <span class="text-emerald-600/80 font-medium">${escapeHtml(item.doneAtText || '')}</span>
                     </div>
+                    ${item.linkedScheduleDate ? `
+                      <button
+                        type="button"
+                        data-jump-cal-date="${escapeHtml(item.linkedScheduleDate)}"
+                        class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-extrabold cursor-pointer transition"
+                      >
+                        📅 ${escapeHtml(item.linkedScheduleDate.slice(5).replace('-', '/'))} 일정
+                      </button>
+                    ` : ''}
                     <button
                       type="button"
                       data-undo-delivery="${escapeHtml(item.id)}"
@@ -5241,6 +5359,63 @@
       function closeScheduleFormModal() {
         document.getElementById('scheduleFormModal').classList.add('hidden');
         state.editingSchedule = null;
+      }
+
+      function syncDispatchCalendarFieldsUI() {
+        const chk = document.getElementById('dispatchAddCalendarCheck');
+        const fields = document.getElementById('dispatchScheduleFields');
+        const submitBtn = document.getElementById('dispatchCompleteSubmitBtn');
+        const checked = chk ? chk.checked : true;
+        if (fields) fields.classList.toggle('hidden', !checked);
+        if (submitBtn) submitBtn.textContent = checked ? '배차완료 + 일정 등록' : '배차완료 처리';
+      }
+
+      function openDispatchCompleteModal(delivery) {
+        if (!delivery) return;
+        const user = getCurrentUser();
+        state.completingDelivery = delivery;
+
+        const errEl = document.getElementById('dispatchCompleteError');
+        if (errEl) {
+          errEl.textContent = '';
+          errEl.classList.add('hidden');
+        }
+
+        const metaEl = document.getElementById('dispatchDeliveryMeta');
+        if (metaEl) {
+          metaEl.textContent = `작성: ${delivery.authorName || '-'} · ${formatMonthDayTime(delivery.createdAt)}`;
+        }
+        const previewEl = document.getElementById('dispatchDeliveryPreview');
+        if (previewEl) {
+          previewEl.textContent = delivery.content || '';
+        }
+
+        const lines = String(delivery.content || '')
+          .split(/\r?\n/)
+          .map(function (l) { return l.trim(); })
+          .filter(Boolean);
+        const defaultTitle = lines[0] || '';
+        const defaultMemo = lines.length > 1 ? lines.slice(1).join('\n') : '';
+
+        const chk = document.getElementById('dispatchAddCalendarCheck');
+        if (chk) chk.checked = true;
+        document.getElementById('dispatchScheduleDateInput').value = state.selectedCalDate || getDateKey();
+        document.getElementById('dispatchScheduleTimeInput').value = '';
+        document.getElementById('dispatchScheduleTitleInput').value = defaultTitle;
+        document.getElementById('dispatchScheduleMemoInput').value = defaultMemo;
+        document.getElementById('dispatchScheduleActorInput').value = user ? user.name : '';
+
+        const submitBtn = document.getElementById('dispatchCompleteSubmitBtn');
+        if (submitBtn) submitBtn.disabled = false;
+        syncDispatchCalendarFieldsUI();
+
+        document.getElementById('dispatchCompleteModal').classList.remove('hidden');
+      }
+
+      function closeDispatchCompleteModal() {
+        const modal = document.getElementById('dispatchCompleteModal');
+        if (modal) modal.classList.add('hidden');
+        state.completingDelivery = null;
       }
 
       function goCalendarToday() {
@@ -6399,6 +6574,120 @@
           });
         });
 
+        // --- 배송대기 배차완료 확인 + 캘린더 일정 등록 모달 ---
+        const dispatchCancelBtn = document.getElementById('dispatchCompleteCancelBtn');
+        if (dispatchCancelBtn) dispatchCancelBtn.addEventListener('click', closeDispatchCompleteModal);
+        const dispatchCloseX = document.getElementById('dispatchCompleteCloseX');
+        if (dispatchCloseX) dispatchCloseX.addEventListener('click', closeDispatchCompleteModal);
+        const dispatchModalEl = document.getElementById('dispatchCompleteModal');
+        if (dispatchModalEl) {
+          dispatchModalEl.addEventListener('click', function (e) {
+            if (e.target === this) closeDispatchCompleteModal();
+          });
+        }
+        const dispatchAddCalChk = document.getElementById('dispatchAddCalendarCheck');
+        if (dispatchAddCalChk) {
+          dispatchAddCalChk.addEventListener('change', function () {
+            const errEl = document.getElementById('dispatchCompleteError');
+            if (errEl) errEl.classList.add('hidden');
+            syncDispatchCalendarFieldsUI();
+          });
+        }
+        const dispatchTodayBtn = document.getElementById('dispatchDateTodayBtn');
+        if (dispatchTodayBtn) {
+          dispatchTodayBtn.addEventListener('click', function () {
+            document.getElementById('dispatchScheduleDateInput').value = getDateKey(new Date());
+          });
+        }
+        const dispatchTomorrowBtn = document.getElementById('dispatchDateTomorrowBtn');
+        if (dispatchTomorrowBtn) {
+          dispatchTomorrowBtn.addEventListener('click', function () {
+            const tm = new Date();
+            tm.setDate(tm.getDate() + 1);
+            document.getElementById('dispatchScheduleDateInput').value = getDateKey(tm);
+          });
+        }
+        const dispatchForm = document.getElementById('dispatchCompleteForm');
+        if (dispatchForm) {
+          dispatchForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            if (!db || !state.completingDelivery) return;
+            const user = getCurrentUser();
+            if (!user) return;
+
+            const target = state.completingDelivery;
+            const addCalendar = document.getElementById('dispatchAddCalendarCheck').checked;
+            const dateVal = document.getElementById('dispatchScheduleDateInput').value;
+            const timeVal = document.getElementById('dispatchScheduleTimeInput').value;
+            const titleVal = document.getElementById('dispatchScheduleTitleInput').value.trim();
+            const memoVal = document.getElementById('dispatchScheduleMemoInput').value.trim();
+            const actorVal = document.getElementById('dispatchScheduleActorInput').value.trim();
+            const errEl = document.getElementById('dispatchCompleteError');
+            const submitBtn = document.getElementById('dispatchCompleteSubmitBtn');
+
+            if (addCalendar && (!dateVal || !titleVal)) {
+              errEl.textContent = '배차 날짜와 캘린더 일정 제목을 입력해 주세요.';
+              errEl.classList.remove('hidden');
+              return;
+            }
+            errEl.classList.add('hidden');
+            if (submitBtn) submitBtn.disabled = true;
+
+            const nowTs = Date.now();
+            const finalActor = actorVal || user.name;
+            const newSchId = addCalendar ? ('sch_' + nowTs + '_' + Math.random().toString(36).slice(2, 6)) : null;
+
+            const deliveryUpdate = {
+              done: true,
+              doneBy: user.name,
+              doneAt: nowTs,
+              doneAtText: formatMonthDayTime(nowTs),
+              linkedScheduleId: newSchId,
+              linkedScheduleDate: addCalendar ? dateVal : ''
+            };
+
+            const tasks = [
+              db.collection(COLLECTIONS.pendingDeliveries).doc(target.id).update(deliveryUpdate)
+            ];
+
+            if (addCalendar) {
+              tasks.push(
+                db.collection(COLLECTIONS.calendarEvents).doc(newSchId).set({
+                  id: newSchId,
+                  dateKey: dateVal,
+                  time: timeVal || '',
+                  title: titleVal,
+                  memo: memoVal,
+                  createdBy: finalActor,
+                  createdAt: nowTs,
+                  updatedBy: null,
+                  updatedAt: null,
+                  sourceDeliveryId: target.id
+                })
+              );
+            }
+
+            Promise.all(tasks).then(function () {
+              if (addCalendar) {
+                state.selectedCalDate = dateVal;
+                const d = parseDateKey(dateVal);
+                state.calViewYear = d.getFullYear();
+                state.calViewMonth = d.getMonth();
+              }
+              closeDispatchCompleteModal();
+              renderOfficeFieldTab(user);
+              showToast(addCalendar
+                ? `배차완료 및 캘린더 일정이 등록되었습니다. (${dateVal})`
+                : `배차완료 처리되었습니다. (${user.name})`);
+            }).catch(function (err) {
+              console.error('배차완료/일정 등록 오류:', err);
+              errEl.textContent = '처리 중 오류가 발생했습니다. 다시 시도해 주세요.';
+              errEl.classList.remove('hidden');
+              if (submitBtn) submitBtn.disabled = false;
+            });
+          });
+        }
+
         // --- 우측 [일정] 추가 버튼 및 [배송대기] 등록/완료/삭제 ---
         const sideAddSchBtn = document.getElementById('sideAddScheduleBtn');
         if (sideAddSchBtn) {
@@ -6436,7 +6725,7 @@
             return;
           }
 
-          // [배송대기] 배차완료 버튼 클릭 (실수 방지 확인 팝업)
+          // [배송대기] 배차완료 버튼 클릭 -> 선택한 내용 확인 + 캘린더 일정 등록 팝업 열기
           const completeDeliveryBtn = e.target.closest('[data-complete-delivery]');
           if (completeDeliveryBtn) {
             if (!db) return;
@@ -6445,31 +6734,27 @@
             if (!user) return;
             const target = (state.pendingDeliveries || []).find(function (d) { return d.id === id; });
             if (target && !target.done) {
-              openConfirmModal({
-                title: '배차완료 처리',
-                message: '배차완료 처리하시겠습니까?',
-                okText: '확인',
-                cancelText: '취소',
-                onConfirm: function () {
-                  const nowTs = Date.now();
-                  db.collection(COLLECTIONS.pendingDeliveries).doc(id).update({
-                    done: true,
-                    doneBy: user.name,
-                    doneAt: nowTs,
-                    doneAtText: formatMonthDayTime(nowTs)
-                  }).then(function () {
-                    showToast(`배차완료 처리되었습니다. (${user.name})`);
-                  }).catch(function (err) {
-                    console.error('배차완료 처리 오류:', err);
-                    showToast('처리 중 오류가 발생했습니다.');
-                  });
-                }
-              });
+              openDispatchCompleteModal(target);
             }
             return;
           }
 
-          // [배송대기] 배차 취소 (배송대기 상태로 되돌리기)
+          // [배송대기] 완료 카드의 캘린더 일정 날짜 배지 클릭 -> 해당 날짜로 이동
+          const jumpCalDateBtn = e.target.closest('[data-jump-cal-date]');
+          if (jumpCalDateBtn) {
+            const targetDate = jumpCalDateBtn.dataset.jumpCalDate;
+            const user = getCurrentUser();
+            if (targetDate) {
+              state.selectedCalDate = targetDate;
+              const d = parseDateKey(targetDate);
+              state.calViewYear = d.getFullYear();
+              state.calViewMonth = d.getMonth();
+              if (user) renderOfficeFieldTab(user);
+            }
+            return;
+          }
+
+          // [배송대기] 배차 취소 (배송대기 상태로 되돌리기 + 연동된 캘린더 일정 함께 삭제)
           const undoDeliveryBtn = e.target.closest('[data-undo-delivery]');
           if (undoDeliveryBtn) {
             if (!db) return;
@@ -6478,19 +6763,36 @@
             if (!user) return;
             const target = (state.pendingDeliveries || []).find(function (d) { return d.id === id; });
             if (target && target.done) {
+              const previewText = String(target.content || '').trim();
+              const linkedSchId = target.linkedScheduleId || null;
+              const calNote = linkedSchId
+                ? '\n(캘린더에 함께 등록된 일정도 같이 삭제됩니다.)'
+                : '';
               openConfirmModal({
                 title: '배차완료 취소',
-                message: '배차완료를 취소하고 배송대기로 되돌리시겠습니까?',
+                message: `[${previewText}]\n배차완료를 취소하고 배송대기로 되돌리시겠습니까?${calNote}`,
                 okText: '되돌리기',
                 cancelText: '취소',
                 onConfirm: function () {
-                  db.collection(COLLECTIONS.pendingDeliveries).doc(id).update({
-                    done: false,
-                    doneBy: null,
-                    doneAt: null,
-                    doneAtText: ''
-                  }).then(function () {
-                    showToast('배송대기 상태로 되돌렸습니다.');
+                  const undoTasks = [
+                    db.collection(COLLECTIONS.pendingDeliveries).doc(id).update({
+                      done: false,
+                      doneBy: null,
+                      doneAt: null,
+                      doneAtText: '',
+                      linkedScheduleId: null,
+                      linkedScheduleDate: ''
+                    })
+                  ];
+                  if (linkedSchId) {
+                    undoTasks.push(
+                      db.collection(COLLECTIONS.calendarEvents).doc(linkedSchId).delete()
+                    );
+                  }
+                  Promise.all(undoTasks).then(function () {
+                    showToast(linkedSchId
+                      ? '배차완료가 취소되고 캘린더 일정도 함께 삭제되었습니다.'
+                      : '배송대기 상태로 되돌렸습니다.');
                   }).catch(function (err) {
                     console.error('배차 취소 오류:', err);
                     showToast('처리 중 오류가 발생했습니다.');
