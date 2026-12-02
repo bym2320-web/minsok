@@ -70,17 +70,6 @@ try {
   $signature = "$hanwooJson|$handonJson"
   $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 
-  if (Test-Path $StateFile) {
-    try {
-      $prev = Get-Content $StateFile -Raw -Encoding UTF8 | ConvertFrom-Json
-      if ($prev.signature -eq $signature -and ($nowMs - [int64]$prev.uploadedAt) -lt 3600000) {
-        Write-SyncLog "NO_CHANGE: hw=$($hw.Count) hd=$($hd.Count)"
-        Write-Output "NO_CHANGE: hw=$($hw.Count) hd=$($hd.Count)"
-        exit 0
-      }
-    } catch {}
-  }
-
   $firestoreBody = @{
     fields = @{
       fetchedAt  = @{ integerValue = [string]$nowMs }
