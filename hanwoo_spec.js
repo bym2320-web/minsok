@@ -116,6 +116,7 @@
     },
 
     // 발주 입력 폼 상태
+    orderFormOpen: false,
     editingOrderId: null,
     formVendor: '',
     formItems: [createEmptyOrderItem()],
@@ -1246,25 +1247,12 @@
           `;
         }).join('');
 
-    return `
-      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-xs font-extrabold text-slate-700">거래처 발주 ${hsState.orders.length}건</span>
-          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 2달(60일) 후 자동 삭제</span>
-        </div>
-        <button
-          type="button"
-          data-hs-copy-order="1"
-          class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-900 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
-        >
-          💬 발주 카톡 복사
-        </button>
-      </div>
-
-      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-3">
+    const showOrderForm = hsState.orderFormOpen || isEditing;
+    const orderFormHtml = !showOrderForm ? '' : `
+      <section id="hsOrderFormSection" class="bg-white rounded-2xl border ${isEditing ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200/80'} shadow-sm p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <h3 class="text-sm font-extrabold text-slate-900">${isEditing ? '✏️ 거래처 발주 수정' : '➕ 거래처 발주 추가'}</h3>
-          ${isEditing ? `<button type="button" data-hs-cancel-order="1" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold cursor-pointer">수정 취소</button>` : ''}
+          <h3 class="text-sm font-extrabold ${isEditing ? 'text-blue-700' : 'text-slate-900'}">${isEditing ? '✏️ 거래처 발주 수정' : '➕ 거래처 발주 추가'}</h3>
+          <button type="button" data-hs-cancel-order="1" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-extrabold cursor-pointer transition">${isEditing ? '수정 취소' : '접기 ✕'}</button>
         </div>
 
         <div>
@@ -1297,6 +1285,33 @@
           </button>
         </div>
       </section>
+    `;
+
+    return `
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs font-extrabold text-slate-700">거래처 발주 ${hsState.orders.length}건</span>
+          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 2달(60일) 후 자동 삭제</span>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            data-hs-toggle-order-form="1"
+            class="px-3.5 py-1.5 rounded-xl ${showOrderForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+          >
+            ${showOrderForm ? '입력창 접기' : '+ 발주 추가'}
+          </button>
+          <button
+            type="button"
+            data-hs-copy-order="1"
+            class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-900 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+          >
+            💬 발주 카톡 복사
+          </button>
+        </div>
+      </div>
+
+      ${orderFormHtml}
 
       <div class="space-y-3">${orderCardsHtml}</div>
     `;
@@ -1865,7 +1880,27 @@
         return;
       }
 
+      if (e.target.closest('[data-hs-toggle-order-form]')) {
+        if (hsState.orderFormOpen || hsState.editingOrderId) {
+          hsState.orderFormOpen = false;
+          hsState.editingOrderId = null;
+          hsState.formVendor = '';
+          hsState.formItems = [createEmptyOrderItem()];
+        } else {
+          hsState.orderFormOpen = true;
+        }
+        render();
+        if (hsState.orderFormOpen) {
+          setTimeout(function () {
+            const inp = document.getElementById('hsFormVendorInput');
+            if (inp) inp.focus();
+          }, 40);
+        }
+        return;
+      }
+
       if (e.target.closest('[data-hs-cancel-order]')) {
+        hsState.orderFormOpen = false;
         hsState.editingOrderId = null;
         hsState.formVendor = '';
         hsState.formItems = [createEmptyOrderItem()];
@@ -1918,6 +1953,7 @@
           });
         }
 
+        hsState.orderFormOpen = false;
         hsState.editingOrderId = null;
         hsState.formVendor = '';
         hsState.formItems = [createEmptyOrderItem()];
@@ -1939,6 +1975,7 @@
         const id = editOrderBtn.dataset.hsEditOrder;
         const found = hsState.orders.find(function (o) { return o.id === id; });
         if (!found) return;
+        hsState.orderFormOpen = true;
         hsState.editingOrderId = found.id;
         hsState.formVendor = found.vendor || '';
         hsState.formItems = (found.items || []).map(function (x) { return Object.assign({}, x); });

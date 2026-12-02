@@ -60,6 +60,7 @@
     editingRawMeatId: null,
 
     // 짝갈비 발주 입력 폼 상태
+    orderFormOpen: false,
     editingOrderId: null,
     orderVendor: '',
     orderDays: '',
@@ -519,6 +520,7 @@
   }
 
   function resetOrderForm() {
+    ribsState.orderFormOpen = false;
     ribsState.editingOrderId = null;
     ribsState.orderVendor = '';
     ribsState.orderDays = '';
@@ -1095,14 +1097,13 @@
       `;
     }).join('');
 
-    // 발주 입력 폼 카드 (관리자 또는 사무실 소속만 표시)
-    const orderFormHtml = !allowEdit ? '' : `
-      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-3">
+    // 발주 입력 폼 카드 (관리자 또는 사무실 소속만 · 기본 접힘, 버튼 클릭 또는 수정 시 펼침)
+    const showOrderForm = allowEdit && (ribsState.orderFormOpen || isEditing);
+    const orderFormHtml = !showOrderForm ? '' : `
+      <section id="ribOrderFormSection" class="bg-white rounded-2xl border ${isEditing ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200/80'} shadow-sm p-3.5 sm:p-4 space-y-3">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <h2 class="text-sm font-extrabold text-slate-900">${isEditing ? '✏️ 짝갈비 발주 수정' : '📝 짝갈비 발주 입력'}</h2>
-          ${isEditing ? `
-            <button type="button" data-rib-order-cancel="1" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-extrabold cursor-pointer">수정 취소</button>
-          ` : ''}
+          <h2 class="text-sm font-extrabold ${isEditing ? 'text-blue-700' : 'text-slate-900'}">${isEditing ? '✏️ 짝갈비 발주 수정' : '📝 짝갈비 발주 입력'}</h2>
+          <button type="button" data-rib-order-cancel="1" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-extrabold cursor-pointer transition">${isEditing ? '수정 취소' : '접기 ✕'}</button>
         </div>
 
         <!-- 1. 업체명 (직접 입력 + 등록 업체 선택) -->
@@ -1199,13 +1200,24 @@
           ${doneCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-extrabold">완료 ${doneCount}건</span>` : ''}
           ${!allowEdit ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자 · 사무실)</span>' : ''}
         </div>
-        <button
-          type="button"
-          data-rib-order-copy-all="1"
-          class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-900 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
-        >
-          💬 전체 발주 카톡 복사
-        </button>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          ${allowEdit ? `
+            <button
+              type="button"
+              data-rib-toggle-order-form="1"
+              class="px-3.5 py-1.5 rounded-xl ${showOrderForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+            >
+              ${showOrderForm ? '입력창 접기' : '+ 발주 추가'}
+            </button>
+          ` : ''}
+          <button
+            type="button"
+            data-rib-order-copy-all="1"
+            class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-900 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+          >
+            💬 전체 발주 카톡 복사
+          </button>
+        </div>
       </div>
     `;
 
@@ -1265,7 +1277,7 @@
           `;
         }).join('');
 
-    return orderFormHtml + listToolbarHtml + `<div class="space-y-2.5">${orderCardsHtml}</div>`;
+    return listToolbarHtml + orderFormHtml + `<div class="space-y-2.5">${orderCardsHtml}</div>`;
   }
 
   function render() {
@@ -1581,6 +1593,23 @@
         return;
       }
 
+      // 발주 입력창 접기/펼치기
+      if (e.target.closest('[data-rib-toggle-order-form]')) {
+        if (ribsState.orderFormOpen || ribsState.editingOrderId) {
+          resetOrderForm();
+        } else {
+          ribsState.orderFormOpen = true;
+        }
+        render();
+        if (ribsState.orderFormOpen) {
+          setTimeout(function () {
+            const inp = document.getElementById('ribOrderVendorInput');
+            if (inp) inp.focus();
+          }, 40);
+        }
+        return;
+      }
+
       // 발주 수정 취소
       if (e.target.closest('[data-rib-order-cancel]')) {
         resetOrderForm();
@@ -1614,6 +1643,7 @@
         const id = editOrderBtn.dataset.ribOrderEdit;
         const found = ribsState.orders.find(function (o) { return o.id === id; });
         if (!found) return;
+        ribsState.orderFormOpen = true;
         ribsState.editingOrderId = found.id;
         ribsState.orderVendor = found.vendor || '';
         ribsState.orderDays = found.days || '';

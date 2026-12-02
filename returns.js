@@ -102,6 +102,7 @@
     fieldItems: [],
 
     // 사무실 반품접수 폼
+    officeFormOpen: false,
     editingOfficeId: null,
     channel: '카카오채널', // '카카오채널' | '전화'
     meatType: '한우', // '한우' | '한돈'
@@ -114,6 +115,7 @@
     officeCompressing: false,
 
     // 현장 저울/무게 등록 폼
+    fieldFormOpen: false,
     editingFieldId: null,
     fieldMeatType: '한우', // '한우' | '한돈'
     fieldVendor: '',
@@ -167,32 +169,74 @@
     return !!(u && u.isAdmin === true);
   }
 
+  // 반품 사진 전체 화면 확대 뷰어 상태 (등급판정서와 동일한 확대·드래그 + 두 손가락 핀치 줌 지원)
+  const retViewerState = {
+    scale: 1,
+    tx: 0,
+    ty: 0,
+    dragging: false,
+    startX: 0,
+    startY: 0,
+    lastTap: 0,
+    pinchStartDist: 0,
+    pinchStartScale: 1
+  };
+
   function openPhotoViewer(title, src) {
     let modal = document.getElementById('retPhotoZoomModal');
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'retPhotoZoomModal';
-      modal.style.backgroundColor = 'rgba(2, 6, 23, 0.94)';
-      modal.className = 'hidden fixed inset-0 z-[85] flex flex-col';
+      modal.style.backgroundColor = 'rgba(2, 6, 23, 0.95)';
+      modal.className = 'hidden fixed inset-0 z-[85] flex flex-col select-none';
       modal.innerHTML = `
-        <div class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
-          <p id="retZoomTitle" class="text-xs sm:text-sm font-extrabold text-white truncate">반품 사진</p>
-          <div class="flex items-center gap-2 shrink-0">
-            <button type="button" id="retZoomSaveBtn" class="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap">💾 사진 저장</button>
-            <button type="button" id="retZoomCloseBtn" class="px-3 py-1.5 rounded-lg bg-[#B30E2A] text-white text-xs font-extrabold cursor-pointer whitespace-nowrap">닫기 ✕</button>
+        <div class="px-3 sm:px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 flex-wrap shrink-0">
+          <div class="min-w-0">
+            <p id="retZoomTitle" class="text-xs sm:text-sm font-extrabold text-white truncate">반품 사진</p>
+            <p class="text-[10.5px] font-medium text-slate-400">더블 탭 · 두 손가락 · 버튼으로 확대 (최대 400%) · 드래그 이동</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+            <button type="button" id="retZoomOutBtn" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-sm font-extrabold cursor-pointer">−</button>
+            <span id="retZoomPct" class="text-xs font-extrabold text-slate-200 min-w-[42px] text-center">100%</span>
+            <button type="button" id="retZoomInBtn" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-sm font-extrabold cursor-pointer">+</button>
+            <button type="button" id="retZoomResetBtn" class="px-2.5 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold cursor-pointer">원본</button>
+            <button type="button" id="retZoomSaveBtn" class="px-3 h-8 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap">💾 저장</button>
+            <button type="button" id="retZoomCloseBtn" class="w-8 h-8 rounded-lg bg-[#B30E2A] hover:bg-[#960B22] text-white text-sm font-extrabold cursor-pointer">✕</button>
           </div>
         </div>
-        <div class="flex-1 overflow-auto flex items-center justify-center p-3">
-          <img id="retZoomImg" src="" alt="반품 사진 확대" class="max-w-full max-h-full object-contain rounded-xl" />
+        <div id="retZoomStage" class="flex-1 overflow-hidden flex items-center justify-center touch-none cursor-grab active:cursor-grabbing p-2">
+          <img id="retZoomImg" src="" alt="반품 사진 확대" class="max-w-full max-h-full object-contain transition-transform duration-75" draggable="false" />
         </div>
         <div class="px-4 py-2 text-center border-t border-slate-800 shrink-0">
-          <p class="text-[11px] font-semibold text-white/65">PC·안드로이드: '💾 사진 저장' 클릭 · 아이폰: '💾 사진 저장' 후 이미지 저장 또는 사진 꾹 누르기</p>
+          <p class="text-[11px] font-semibold text-white/65">PC: 마우스 휠·버튼 확대 · 스마트폰: 두 손가락 벌리기 또는 더블 탭 확대</p>
         </div>
       `;
       document.body.appendChild(modal);
+
+      const img = modal.querySelector('#retZoomImg');
+      const stage = modal.querySelector('#retZoomStage');
+      const pct = modal.querySelector('#retZoomPct');
+
+      function applyTransform() {
+        img.style.transform = `translate(${retViewerState.tx}px, ${retViewerState.ty}px) scale(${retViewerState.scale})`;
+        pct.textContent = `${Math.round(retViewerState.scale * 100)}%`;
+      }
+
+      function setScale(next) {
+        retViewerState.scale = Math.max(1, Math.min(4, next));
+        if (retViewerState.scale <= 1) {
+          retViewerState.tx = 0;
+          retViewerState.ty = 0;
+        }
+        applyTransform();
+      }
+
+      modal.querySelector('#retZoomInBtn').addEventListener('click', function () { setScale(retViewerState.scale + 0.5); });
+      modal.querySelector('#retZoomOutBtn').addEventListener('click', function () { setScale(retViewerState.scale - 0.5); });
+      modal.querySelector('#retZoomResetBtn').addEventListener('click', function () { setScale(1); });
       modal.querySelector('#retZoomSaveBtn').addEventListener('click', function () {
         const b = getBridge();
-        const imgSrc = modal.querySelector('#retZoomImg').src;
+        const imgSrc = img.src;
         const t = modal.querySelector('#retZoomTitle').textContent || '반품사진';
         if (b && typeof b.saveDataUrlImage === 'function') {
           b.saveDataUrlImage(imgSrc, t);
@@ -201,12 +245,78 @@
       modal.querySelector('#retZoomCloseBtn').addEventListener('click', function () {
         modal.classList.add('hidden');
       });
-      modal.addEventListener('click', function (e) {
-        if (e.target === modal) modal.classList.add('hidden');
+
+      // 두 손가락 핀치 줌 (스마트폰)
+      function getTouchDist(touches) {
+        const dx = touches[0].clientX - touches[1].clientX;
+        const dy = touches[0].clientY - touches[1].clientY;
+        return Math.sqrt(dx * dx + dy * dy);
+      }
+      stage.addEventListener('touchstart', function (e) {
+        if (e.touches.length === 2) {
+          retViewerState.dragging = false;
+          retViewerState.pinchStartDist = getTouchDist(e.touches);
+          retViewerState.pinchStartScale = retViewerState.scale;
+        }
+      }, { passive: true });
+      stage.addEventListener('touchmove', function (e) {
+        if (e.touches.length === 2 && retViewerState.pinchStartDist > 0) {
+          e.preventDefault();
+          const dist = getTouchDist(e.touches);
+          setScale(retViewerState.pinchStartScale * (dist / retViewerState.pinchStartDist));
+        }
+      }, { passive: false });
+      stage.addEventListener('touchend', function (e) {
+        if (e.touches.length < 2) {
+          retViewerState.pinchStartDist = 0;
+        }
       });
+
+      // 더블 탭 확대 & 확대 상태 드래그 이동
+      stage.addEventListener('pointerdown', function (e) {
+        if (retViewerState.pinchStartDist > 0) return;
+        const now = Date.now();
+        if (now - retViewerState.lastTap < 280) {
+          setScale(retViewerState.scale > 1.2 ? 1 : 2.2);
+          retViewerState.lastTap = 0;
+          return;
+        }
+        retViewerState.lastTap = now;
+        if (retViewerState.scale <= 1) return;
+        retViewerState.dragging = true;
+        retViewerState.startX = e.clientX - retViewerState.tx;
+        retViewerState.startY = e.clientY - retViewerState.ty;
+        if (stage.setPointerCapture) stage.setPointerCapture(e.pointerId);
+      });
+
+      stage.addEventListener('pointermove', function (e) {
+        if (!retViewerState.dragging || retViewerState.pinchStartDist > 0) return;
+        retViewerState.tx = e.clientX - retViewerState.startX;
+        retViewerState.ty = e.clientY - retViewerState.startY;
+        applyTransform();
+      });
+
+      stage.addEventListener('pointerup', function () { retViewerState.dragging = false; });
+      stage.addEventListener('pointercancel', function () { retViewerState.dragging = false; });
+
+      stage.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        setScale(retViewerState.scale + (e.deltaY < 0 ? 0.35 : -0.35));
+      }, { passive: false });
+
+      modal._applyReset = function () {
+        retViewerState.scale = 1;
+        retViewerState.tx = 0;
+        retViewerState.ty = 0;
+        retViewerState.dragging = false;
+        retViewerState.pinchStartDist = 0;
+        applyTransform();
+      };
     }
+
     modal.querySelector('#retZoomTitle').textContent = title || '반품 사진';
     modal.querySelector('#retZoomImg').src = src;
+    if (typeof modal._applyReset === 'function') modal._applyReset();
     modal.classList.remove('hidden');
   }
 
@@ -1080,6 +1190,7 @@
   }
 
   function resetOfficeForm() {
+    retState.officeFormOpen = false;
     retState.editingOfficeId = null;
     retState.channel = '카카오채널';
     retState.meatType = '한우';
@@ -1092,6 +1203,7 @@
   }
 
   function resetFieldForm() {
+    retState.fieldFormOpen = false;
     retState.editingFieldId = null;
     retState.fieldMeatType = '한우';
     retState.fieldVendor = '';
@@ -1488,7 +1600,26 @@
     const isToday = retState.selectedDate === getTodayKey();
 
     const isEditingOffice = !!retState.editingOfficeId;
-    const formHtml = `
+    const showOfficeForm = (isToday && retState.officeFormOpen) || isEditingOffice;
+    const officeToggleBarHtml = isToday
+      ? `
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-extrabold text-slate-800">📞 반품 접수 현황</span>
+            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-extrabold">${retState.officeItems.length}건</span>
+          </div>
+          <button
+            type="button"
+            data-ret-toggle-office-form="1"
+            class="px-3.5 py-1.5 rounded-xl ${showOfficeForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+          >
+            ${showOfficeForm ? '입력창 접기' : '+ 반품 접수 등록'}
+          </button>
+        </div>
+      `
+      : '';
+
+    const formHtml = !showOfficeForm ? '' : `
       <section id="retOfficeFormSection" class="bg-white rounded-2xl border ${isEditingOffice ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200/80'} shadow-sm p-3.5 sm:p-4 space-y-3">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <h3 class="text-sm font-extrabold ${isEditingOffice ? 'text-blue-700' : 'text-slate-900'}">${isEditingOffice ? '✏️ 반품 접수 내역 수정 중' : '📞 반품 접수 등록 (업체 사진 · 양식)'}</h3>
@@ -1498,6 +1629,7 @@
               <button type="button" data-ret-channel="카카오채널" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${retState.channel === '카카오채널' ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600'}">&lt;카카오채널&gt;</button>
               <button type="button" data-ret-channel="전화" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${retState.channel === '전화' ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600'}">&lt;전화&gt;</button>
             </div>
+            <button type="button" data-ret-cancel-edit-off="1" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-extrabold cursor-pointer transition">${isEditingOffice ? '취소' : '접기 ✕'}</button>
           </div>
         </div>
 
@@ -1586,7 +1718,7 @@
           `;
         }).join('');
 
-    return ((isToday || isEditingOffice) ? formHtml : '') + `<div class="space-y-3">${listHtml}</div>`;
+    return officeToggleBarHtml + formHtml + `<div class="space-y-3">${listHtml}</div>`;
   }
 
   function renderFieldTabHtml() {
@@ -1595,14 +1727,36 @@
     const isToday = retState.selectedDate === getTodayKey();
 
     const isEditingField = !!retState.editingFieldId;
-    const formHtml = `
+    const showFieldForm = (isToday && retState.fieldFormOpen) || isEditingField;
+    const fieldToggleBarHtml = isToday
+      ? `
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-extrabold text-slate-800">⚖️ 현장 반품처리 현황</span>
+            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-extrabold">${retState.fieldItems.length}건</span>
+          </div>
+          <button
+            type="button"
+            data-ret-toggle-field-form="1"
+            class="px-3.5 py-1.5 rounded-xl ${showFieldForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+          >
+            ${showFieldForm ? '입력창 접기' : '+ 현장 반품 등록'}
+          </button>
+        </div>
+      `
+      : '';
+
+    const formHtml = !showFieldForm ? '' : `
       <section id="retFieldFormSection" class="bg-white rounded-2xl border ${isEditingField ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200/80'} shadow-sm p-3.5 sm:p-4 space-y-3">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-2 flex-wrap">
             <h3 class="text-sm font-extrabold ${isEditingField ? 'text-blue-700' : 'text-slate-900'}">${isEditingField ? '✏️ 현장 반품 내역 수정 중' : '⚖️ 현장 반품 중량 측정 및 사진 등록'}</h3>
             <span class="text-[11px] font-bold text-slate-400">중량(kg) 숫자가 보이게 촬영</span>
           </div>
-          ${renderMeatTypeSelector('data-ret-meat-fld', retState.fieldMeatType)}
+          <div class="flex items-center gap-1.5 flex-wrap">
+            ${renderMeatTypeSelector('data-ret-meat-fld', retState.fieldMeatType)}
+            <button type="button" data-ret-cancel-edit-field="1" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-extrabold cursor-pointer transition">${isEditingField ? '취소' : '접기 ✕'}</button>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1744,7 +1898,7 @@
           `;
         }).join('');
 
-    return ((isToday || isEditingField) ? formHtml : '') + `<div class="space-y-3">${listHtml}</div>`;
+    return fieldToggleBarHtml + formHtml + `<div class="space-y-3">${listHtml}</div>`;
   }
 
   function render() {
@@ -1936,6 +2090,38 @@
         return;
       }
 
+      if (e.target.closest('[data-ret-toggle-office-form]')) {
+        if (retState.officeFormOpen || retState.editingOfficeId) {
+          resetOfficeForm();
+        } else {
+          retState.officeFormOpen = true;
+        }
+        render();
+        if (retState.officeFormOpen) {
+          setTimeout(function () {
+            const inp = document.getElementById('retVendorInput');
+            if (inp) inp.focus();
+          }, 40);
+        }
+        return;
+      }
+
+      if (e.target.closest('[data-ret-toggle-field-form]')) {
+        if (retState.fieldFormOpen || retState.editingFieldId) {
+          resetFieldForm();
+        } else {
+          retState.fieldFormOpen = true;
+        }
+        render();
+        if (retState.fieldFormOpen) {
+          setTimeout(function () {
+            const inp = document.getElementById('retFieldVendorInput');
+            if (inp) inp.focus();
+          }, 40);
+        }
+        return;
+      }
+
       const chBtn = e.target.closest('[data-ret-channel]');
       if (chBtn) {
         retState.channel = chBtn.dataset.retChannel;
@@ -2042,6 +2228,7 @@
         const found = retState.officeItems.find(function (x) { return x.id === editOffBtn.dataset.retEditOff; });
         if (found) {
           const openOfficeEdit = function (photoList, metaList) {
+            retState.officeFormOpen = true;
             retState.editingOfficeId = found.id;
             retState.channel = found.channel || '카카오채널';
             retState.meatType = found.meatType === '한돈' ? '한돈' : '한우';
@@ -2098,6 +2285,7 @@
         const found = retState.fieldItems.find(function (x) { return x.id === editFldBtn.dataset.retEditField; });
         if (found) {
           const openFieldEdit = function (photoList, metaList) {
+            retState.fieldFormOpen = true;
             retState.editingFieldId = found.id;
             retState.fieldMeatType = found.meatType === '한돈' ? '한돈' : '한우';
             retState.fieldVendor = found.vendor || '';
