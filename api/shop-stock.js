@@ -1,17 +1,19 @@
 // 회사 온라인 쇼핑몰(minsokmeat.com/shopin)의 냉동 한우·한돈 실시간 재고만 추출하는 Vercel API
 // (냉장 및 주문현황은 읽지 않으며, Firebase 읽기·쓰기를 전혀 사용하지 않음)
 
+const iconv = require('iconv-lite');
+
 const SHOP_STOCK_URL = 'https://minsokmeat.com/shopin/delivery_list_2.php';
 
 function decodeEucKr(arrayBuffer) {
-  const bytes = new Uint8Array(arrayBuffer);
+  const nodeBuf = Buffer.from(arrayBuffer);
   try {
-    return new TextDecoder('euc-kr').decode(bytes);
-  } catch (e1) {
+    return iconv.decode(nodeBuf, 'cp949');
+  } catch (e0) {
     try {
-      return new TextDecoder('ks_c_5601-1987').decode(bytes);
-    } catch (e2) {
-      return new TextDecoder('utf-8').decode(bytes);
+      return new TextDecoder('euc-kr').decode(new Uint8Array(arrayBuffer));
+    } catch (e1) {
+      return nodeBuf.toString('utf8');
     }
   }
 }
