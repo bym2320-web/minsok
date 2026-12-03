@@ -111,7 +111,7 @@
   ];
 
   const invState = {
-    subTab: 'hanwoo', // 'hanwoo' | 'handon' | 'chilled'
+    subTab: 'chilled', // 'chilled' | 'hanwoo' | 'handon'
     chilledFilter: 'all', // 'all' | 'hasStock' | 'shortage'
     hanwoo: createDefaultHanwooData(),
     handon: createDefaultHandonData(),
@@ -717,7 +717,11 @@
 
   function canEditFrozenInventory() {
     const b = getBridge();
-    if (!b || typeof b.getCurrentUser !== 'function') return false;
+    if (!b) return false;
+    if (typeof b.canEditCategory === 'function') {
+      return b.canEditCategory('frozen');
+    }
+    if (typeof b.getCurrentUser !== 'function') return false;
     const user = b.getCurrentUser();
     if (!user) return false;
     const part = typeof b.normalizePartName === 'function' ? b.normalizePartName(user.part) : (user.part || '');
@@ -1454,6 +1458,12 @@
     const container = document.getElementById('frozenTabPanel');
     if (!container) return;
 
+    const b = getBridge();
+    if (b && typeof b.canViewCategory === 'function' && !b.canViewCategory('frozen')) {
+      container.innerHTML = '';
+      return;
+    }
+
     const editable = canEditFrozenInventory();
     const isHanwoo = invState.subTab === 'hanwoo';
     const isHandon = invState.subTab === 'handon';
@@ -1470,6 +1480,14 @@
         <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1 flex-wrap">
           <button
             type="button"
+            data-inv-subtab="chilled"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isChilled ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+          >
+            <span>🥩 냉장한돈</span>
+            ${chAlertCnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isChilled ? 'bg-white text-[#B30E2A]' : 'bg-red-600 text-white'}">${chAlertCnt}</span>` : ''}
+          </button>
+          <button
+            type="button"
             data-inv-subtab="hanwoo"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHanwoo ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
           >
@@ -1484,19 +1502,11 @@
             <span>🐷 냉동한돈</span>
             ${hdAlertCnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isHandon ? 'bg-white text-[#B30E2A]' : 'bg-red-600 text-white'}">${hdAlertCnt}</span>` : ''}
           </button>
-          <button
-            type="button"
-            data-inv-subtab="chilled"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isChilled ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
-          >
-            <span>🥩 냉장한돈</span>
-            ${chAlertCnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isChilled ? 'bg-white text-[#B30E2A]' : 'bg-red-600 text-white'}">${chAlertCnt}</span>` : ''}
-          </button>
         </div>
 
         ${isChilled
           ? '<span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border bg-slate-50 text-slate-600 border-slate-200">5분 자동 연동 (엑셀 · 쇼핑몰)</span>'
-          : `<span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border ${editable ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-slate-50 text-slate-500 border-slate-200'}">${editable ? '✏️ 수정 가능 (관리자 · 냉동)' : '👀 열람 전용'}</span>`
+          : `<span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border ${editable ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-slate-50 text-slate-500 border-slate-200'}">${editable ? '✏️ 수정 가능' : '👀 열람 전용'}</span>`
         }
       </div>
     `;

@@ -95,12 +95,20 @@
     return wp === 'office';
   }
 
+  function canEditCategoryRibs() {
+    const b = getBridge();
+    if (b && typeof b.canEditCategory === 'function') {
+      return b.canEditCategory('ribs');
+    }
+    return isAdminUser() || isOfficeUser();
+  }
+
   function canEditNotice() {
-    return isAdminUser();
+    return isAdminUser() && canEditCategoryRibs();
   }
 
   function canEditOrder() {
-    return isAdminUser() || isOfficeUser();
+    return canEditCategoryRibs();
   }
 
   function esc(val) {
@@ -330,7 +338,7 @@
           db.collection(COLLECTION).doc('orders').set({
             list: cleanedList,
             updatedAt: Date.now()
-          }).catch(function () {});
+          }).catch(function () { });
         }
       } else {
         ribsState.orders = [];
@@ -611,12 +619,17 @@
     return b.renderCommentsHtml(item.comments, {
       scope: scope,
       itemId: item.id,
-      isOpen: ribsState.openCommentKeys.has(scope + ':' + item.id)
+      isOpen: ribsState.openCommentKeys.has(scope + ':' + item.id),
+      readOnly: !canEditCategoryRibs()
     });
   }
 
   function submitRibsComment(scope, itemId) {
     const b = getBridge();
+    if (!canEditCategoryRibs()) {
+      if (b) b.showToast('짝갈비/생고기 열람 전용 권한입니다.');
+      return;
+    }
     const db = b ? b.getDb() : null;
     const user = b ? b.getCurrentUser() : null;
     if (!db || !user || !itemId) return;
@@ -688,6 +701,10 @@
     const db = b ? b.getDb() : null;
     const user = b ? b.getCurrentUser() : null;
     if (!db || !user || !itemId || !cid) return;
+    if (!canEditCategoryRibs()) {
+      b.showToast('짝갈비/생고기 열람 전용 권한입니다.');
+      return;
+    }
     const isRaw = scope === 'rawNotice';
     const sourceList = isRaw ? ribsState.rawMeatNotices : ribsState.notices;
     const target = (sourceList || []).find(function (x) { return x.id === itemId; });
@@ -945,10 +962,10 @@
         </div>
       `
       : dailyNotices.map(function (item) {
-          const metaText = item.updatedAt
-            ? `${formatDateTime(item.createdAt)} · 수정 ${item.updatedBy || ''} (${formatDateTime(item.updatedAt)})`
-            : formatDateTime(item.createdAt);
-          return `
+        const metaText = item.updatedAt
+          ? `${formatDateTime(item.createdAt)} · 수정 ${item.updatedBy || ''} (${formatDateTime(item.updatedAt)})`
+          : formatDateTime(item.createdAt);
+        return `
             <article data-rib-card-id="${esc(item.id)}" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 space-y-2.5">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 min-w-0">
@@ -968,7 +985,7 @@
               ${renderRibsComments('ribNotice', item)}
             </article>
           `;
-        }).join('');
+      }).join('');
 
     return composerHtml + `<div class="space-y-3">${noticesHtml}</div>`;
   }
@@ -1033,10 +1050,10 @@
         </div>
       `
       : dailyRawNotices.map(function (item) {
-          const metaText = item.updatedAt
-            ? `${formatDateTime(item.createdAt)} · 수정 ${item.updatedBy || ''} (${formatDateTime(item.updatedAt)})`
-            : formatDateTime(item.createdAt);
-          return `
+        const metaText = item.updatedAt
+          ? `${formatDateTime(item.createdAt)} · 수정 ${item.updatedBy || ''} (${formatDateTime(item.updatedAt)})`
+          : formatDateTime(item.createdAt);
+        return `
             <article data-rib-card-id="${esc(item.id)}" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3.5 sm:p-4 space-y-2.5">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 min-w-0">
@@ -1056,7 +1073,7 @@
               ${renderRibsComments('rawNotice', item)}
             </article>
           `;
-        }).join('');
+      }).join('');
 
     return composerHtml + `<div class="space-y-3">${listHtml}</div>`;
   }
@@ -1236,13 +1253,13 @@
         </div>
       `
       : sortedOrders.map(function (ord) {
-          const isDone = !!ord.done;
-          return `
+        const isDone = !!ord.done;
+        return `
             <article class="rounded-2xl border shadow-sm p-3.5 sm:p-4 space-y-2.5 transition ${isDone ? 'bg-slate-50/90 border-slate-200/80 opacity-65' : 'bg-white border-slate-200/90'}">
               <!-- 카드 상단: 배정완료 체크 + 업체명(지역) + 배송요일 배지 + 복사/수정/삭제 -->
               <div class="flex items-start justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 flex-wrap min-w-0">
-                  <label class="inline-flex items-center gap-1.5 ${allowEdit ? 'cursor-pointer' : 'cursor-not-allowed'} select-none shrink-0" title="${allowEdit ? '배정 완료 체크' : '관리자·사무실만 체크 가능'}">
+                  <label class="inline-flex items-center gap-1.5 ${allowEdit ? 'cursor-pointer' : 'cursor-not-allowed'} select-none shrink-0" title="${allowEdit ? '배정 완료 체크' : '열람 전용 권한입니다'}">
                     <input
                       type="checkbox"
                       data-rib-order-toggle-done="${esc(ord.id)}"
@@ -1282,7 +1299,7 @@
               ` : ''}
             </article>
           `;
-        }).join('');
+      }).join('');
 
     return listToolbarHtml + orderFormHtml + `<div class="space-y-2.5">${orderCardsHtml}</div>`;
   }
@@ -1290,6 +1307,12 @@
   function render() {
     const container = document.getElementById('ribsTabPanel');
     if (!container) return;
+
+    const b = getBridge();
+    if (b && typeof b.canViewCategory === 'function' && !b.canViewCategory('ribs')) {
+      container.innerHTML = '';
+      return;
+    }
 
     const topHtml = renderTopHeaderHtml();
     let bodyHtml = '';

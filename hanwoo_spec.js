@@ -158,7 +158,9 @@
 
   function hasViewAccess() {
     const b = getBridge();
-    if (!b || typeof b.getCurrentUser !== 'function') return false;
+    if (!b) return false;
+    if (typeof b.canViewCategory === 'function') return b.canViewCategory('spec');
+    if (typeof b.getCurrentUser !== 'function') return false;
     return !!b.getCurrentUser();
   }
 
@@ -167,6 +169,13 @@
     if (!b || typeof b.getCurrentUser !== 'function') return false;
     const u = b.getCurrentUser();
     return !!(u && u.isAdmin === true);
+  }
+
+  function canEditSpec() {
+    const b = getBridge();
+    if (!b) return false;
+    if (typeof b.canEditCategory === 'function') return b.canEditCategory('spec');
+    return isAdminUser();
   }
 
   function formatDateKo(dateKey) {
@@ -327,8 +336,8 @@
   function saveDoc(nextSpecs, nextHeadSpecs, nextOrders, toastMsg, pushTitle, pushBody, requireAdmin) {
     const b = getBridge();
     if (!b || !hasViewAccess()) return;
-    if (requireAdmin !== false && !isAdminUser()) {
-      b.showToast('관리자만 수정할 수 있습니다.');
+    if (!canEditSpec()) {
+      b.showToast('한우스펙&발주 열람 전용 권한입니다.');
       return;
     }
     const db = b.getDb();
@@ -360,8 +369,8 @@
 
   function handleGradingFileUpload(files) {
     const b = getBridge();
-    if (!b || !isAdminUser()) {
-      if (b) b.showToast('관리자만 등급판정서를 등록할 수 있습니다.');
+    if (!b || !canEditSpec()) {
+      if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.');
       return;
     }
     const db = b.getDb();
@@ -615,7 +624,7 @@
   // =========================================================
   function renderGradeTabHtml() {
     const sheets = hsState.gradingSheets || [];
-    const canAdmin = isAdminUser();
+    const canAdmin = canEditSpec();
 
     const uploadCardHtml = `
       <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-2.5">
@@ -726,7 +735,7 @@
   // 탭 2: [당일 가공 스펙] (15개 고정 부위)
   // =========================================================
   function renderSpecTabHtml() {
-    const canAdmin = isAdminUser();
+    const canAdmin = canEditSpec();
     const specialCount = FIXED_CUTS.filter(function (c) { return isSpecialSpec(hsState.specs[c]); }).length;
 
     const cardsHtml = FIXED_CUTS.map(function (cut) {
@@ -856,7 +865,7 @@
   // 탭 3: [당일 소머리 스펙] (친한우 / 한우매입 분리 + 5개 빠른 버튼)
   // =========================================================
   function renderHeadTabHtml() {
-    const canAdmin = isAdminUser();
+    const canAdmin = canEditSpec();
     const chinTotal = sumHeadQty(hsState.headSpecs.chinhanwoo);
     const purTotal = sumHeadQty(hsState.headSpecs.purchase);
     const grandTotal = chinTotal + purTotal;
@@ -1009,12 +1018,17 @@
     return b.renderCommentsHtml(ord.comments, {
       scope: 'specOrder',
       itemId: ord.id,
-      isOpen: hsState.openCommentIds.has(ord.id)
+      isOpen: hsState.openCommentIds.has(ord.id),
+      readOnly: !canEditSpec()
     });
   }
 
   function submitOrderComment(orderId) {
     const b = getBridge();
+    if (!canEditSpec()) {
+      if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.');
+      return;
+    }
     const user = b ? b.getCurrentUser() : null;
     if (!b || !user || !orderId) return;
     const target = (hsState.orders || []).find(function (o) { return o.id === orderId; });
@@ -1078,6 +1092,10 @@
 
   function deleteOrderComment(orderId, cid) {
     const b = getBridge();
+    if (!canEditSpec()) {
+      if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.');
+      return;
+    }
     const user = b ? b.getCurrentUser() : null;
     if (!b || !user || !orderId || !cid) return;
     const target = (hsState.orders || []).find(function (o) { return o.id === orderId; });
@@ -1118,7 +1136,8 @@
   }
 
   function renderOrderTabHtml() {
-    const isEditing = !!hsState.editingOrderId;
+    const canEdit = canEditSpec();
+    const isEditing = canEdit && !!hsState.editingOrderId;
 
     const formRowsHtml = hsState.formItems.map(function (it, idx) {
       const gradeOpts = GRADES.map(function (g) {
@@ -1174,14 +1193,15 @@
 
           const itemsHtml = items.map(function (it) {
             return `
-              <label class="flex items-start gap-2.5 p-2.5 rounded-xl border transition cursor-pointer ${it.done ? 'bg-slate-50 border-slate-200/60 opacity-55' : 'bg-white border-slate-200 hover:bg-slate-50/70'}">
+              <label class="flex items-start gap-2.5 p-2.5 rounded-xl border transition ${canEdit ? 'cursor-pointer' : 'cursor-default'} ${it.done ? 'bg-slate-50 border-slate-200/60 opacity-55' : 'bg-white border-slate-200 hover:bg-slate-50/70'}">
                 <input
                   type="checkbox"
                   data-hs-toggle-item-done="1"
                   data-hs-order-id="${esc(ord.id)}"
                   data-hs-item-id="${esc(it.id)}"
                   ${it.done ? 'checked' : ''}
-                  class="mt-0.5 w-4 h-4 rounded accent-emerald-600 cursor-pointer shrink-0"
+                  ${canEdit ? '' : 'disabled'}
+                  class="mt-0.5 w-4 h-4 rounded accent-emerald-600 ${canEdit ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'} shrink-0"
                 />
                 <div class="flex-1 min-w-0 ${it.done ? 'line-through text-slate-400' : 'text-slate-800'}">
                   <div class="flex items-center gap-1.5 flex-wrap">
@@ -1203,11 +1223,13 @@
                   ${ord.authorName ? `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10.5px] font-bold">작성: ${esc(ord.authorName)}</span>` : ''}
                   ${allDone ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">작업 완료</span>' : ''}
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <button type="button" data-hs-open-rollover="${esc(ord.id)}" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-extrabold cursor-pointer">이월</button>
-                  <button type="button" data-hs-edit-order="${esc(ord.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-extrabold cursor-pointer">수정</button>
-                  <button type="button" data-hs-del-order="${esc(ord.id)}" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer">삭제</button>
-                </div>
+                ${canEdit ? `
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" data-hs-open-rollover="${esc(ord.id)}" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-extrabold cursor-pointer">이월</button>
+                    <button type="button" data-hs-edit-order="${esc(ord.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-extrabold cursor-pointer">수정</button>
+                    <button type="button" data-hs-del-order="${esc(ord.id)}" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer">삭제</button>
+                  </div>
+                ` : ''}
               </div>
               ${ord.rolloverInfo ? `<div class="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-extrabold text-amber-900">↪️ ${esc(ord.rolloverInfo)}</div>` : ''}
               <div class="space-y-1.5">${itemsHtml}</div>
@@ -1247,7 +1269,7 @@
           `;
         }).join('');
 
-    const showOrderForm = hsState.orderFormOpen || isEditing;
+    const showOrderForm = canEdit && (hsState.orderFormOpen || isEditing);
     const orderFormHtml = !showOrderForm ? '' : `
       <section id="hsOrderFormSection" class="bg-white rounded-2xl border ${isEditing ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200/80'} shadow-sm p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
@@ -1294,13 +1316,15 @@
           <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 2달(60일) 후 자동 삭제</span>
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
-          <button
-            type="button"
-            data-hs-toggle-order-form="1"
-            class="px-3.5 py-1.5 rounded-xl ${showOrderForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
-          >
-            ${showOrderForm ? '입력창 접기' : '+ 발주 추가'}
-          </button>
+          ${canEdit ? `
+            <button
+              type="button"
+              data-hs-toggle-order-form="1"
+              class="px-3.5 py-1.5 rounded-xl ${showOrderForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+            >
+              ${showOrderForm ? '입력창 접기' : '+ 발주 추가'}
+            </button>
+          ` : ''}
           <button
             type="button"
             data-hs-copy-order="1"
@@ -1337,7 +1361,7 @@
       ensureSubscribed();
     }
 
-    const canAdmin = isAdminUser();
+    const canAdmin = canEditSpec();
     const isGrade = hsState.subTab === 'grade';
     const isSpec = hsState.subTab === 'spec';
     const isHead = hsState.subTab === 'head';
@@ -1482,8 +1506,8 @@
       const delGradeBtn = e.target.closest('[data-hs-del-grade]');
       if (delGradeBtn) {
         const b = getBridge();
-        if (!isAdminUser()) {
-          if (b) b.showToast('관리자만 삭제할 수 있습니다.');
+        if (!canEditSpec()) {
+          if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.');
           return;
         }
         const id = delGradeBtn.dataset.hsDelGrade;
@@ -1518,7 +1542,7 @@
       // =================================================
       const editCutBtn = e.target.closest('[data-hs-edit-cut]');
       if (editCutBtn) {
-        if (!isAdminUser()) return;
+        if (!canEditSpec()) return;
         const cut = editCutBtn.dataset.hsEditCut;
         hsState.editingCut = cut;
         const cur = (hsState.specs[cut] || '정상').trim();
@@ -1574,8 +1598,8 @@
 
       if (e.target.closest('[data-hs-reset-all]')) {
         const b = getBridge();
-        if (!isAdminUser()) {
-          if (b) b.showToast('관리자만 초기화할 수 있습니다.');
+        if (!canEditSpec()) {
+          if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.');
           return;
         }
         const doReset = function () {
@@ -1625,8 +1649,8 @@
       const addHeadBtn = e.target.closest('[data-hs-add-head]');
       if (addHeadBtn) {
         const b = getBridge();
-        if (!isAdminUser()) {
-          if (b) b.showToast('관리자만 소머리 스펙을 수정할 수 있습니다.');
+        if (!canEditSpec()) {
+          if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.');
           return;
         }
         const grpKey = addHeadBtn.dataset.hsAddHead;
@@ -1669,7 +1693,7 @@
 
       const delHeadBtn = e.target.closest('[data-hs-del-head]');
       if (delHeadBtn) {
-        if (!isAdminUser()) return;
+        if (!canEditSpec()) return;
         const grpKey = delHeadBtn.dataset.hsHeadGroup;
         const id = delHeadBtn.dataset.hsDelHead;
         const nextHeadSpecs = {
@@ -1688,8 +1712,8 @@
 
       if (e.target.closest('[data-hs-reset-head]')) {
         const b = getBridge();
-        if (!isAdminUser()) {
-          if (b) b.showToast('관리자만 초기화할 수 있습니다.');
+        if (!canEditSpec()) {
+          if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.');
           return;
         }
         const doResetHead = function () {
@@ -1726,8 +1750,8 @@
 
       if (e.target.closest('[data-hs-save-grade-memo]')) {
         const b = getBridge();
-        if (!isAdminUser()) {
-          if (b) b.showToast('관리자만 비고를 저장할 수 있습니다.');
+        if (!canEditSpec()) {
+          if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.');
           return;
         }
         const ta = document.getElementById('hsGradeMemoInput');
@@ -1759,6 +1783,7 @@
 
       const openRoBtn = e.target.closest('[data-hs-open-rollover]');
       if (openRoBtn) {
+        if (!canEditSpec()) { const b = getBridge(); if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.'); return; }
         const id = openRoBtn.dataset.hsOpenRollover;
         const found = hsState.orders.find(function (o) { return o.id === id; });
         if (!found) return;
@@ -1793,6 +1818,7 @@
       const confirmRoBtn = e.target.closest('[data-hs-confirm-rollover]');
       if (confirmRoBtn) {
         const b = getBridge();
+        if (!canEditSpec()) { if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.'); return; }
         const db = b ? b.getDb() : null;
         const user = b ? b.getCurrentUser() : null;
         if (!db || !user) return;
@@ -1881,6 +1907,7 @@
       }
 
       if (e.target.closest('[data-hs-toggle-order-form]')) {
+        if (!canEditSpec()) { const b = getBridge(); if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.'); return; }
         if (hsState.orderFormOpen || hsState.editingOrderId) {
           hsState.orderFormOpen = false;
           hsState.editingOrderId = null;
@@ -1910,6 +1937,7 @@
 
       if (e.target.closest('[data-hs-submit-order]')) {
         const b = getBridge();
+        if (!canEditSpec()) { if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.'); return; }
         const user = b ? b.getCurrentUser() : null;
         const vendor = (hsState.formVendor || '').trim();
         if (!vendor) {
@@ -1972,6 +2000,7 @@
 
       const editOrderBtn = e.target.closest('[data-hs-edit-order]');
       if (editOrderBtn) {
+        if (!canEditSpec()) { const b = getBridge(); if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.'); return; }
         const id = editOrderBtn.dataset.hsEditOrder;
         const found = hsState.orders.find(function (o) { return o.id === id; });
         if (!found) return;
@@ -2015,6 +2044,7 @@
 
       const delOrderBtn = e.target.closest('[data-hs-del-order]');
       if (delOrderBtn) {
+        if (!canEditSpec()) { const b = getBridge(); if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.'); return; }
         const id = delOrderBtn.dataset.hsDelOrder;
         const found = hsState.orders.find(function (o) { return o.id === id; });
         if (!found) return;
@@ -2059,6 +2089,12 @@
       }
 
       if (e.target && e.target.dataset.hsToggleItemDone) {
+        if (!canEditSpec()) {
+          e.target.checked = !e.target.checked;
+          const b = getBridge();
+          if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.');
+          return;
+        }
         const orderId = e.target.dataset.hsOrderId;
         const itemId = e.target.dataset.hsItemId;
         const checked = !!e.target.checked;

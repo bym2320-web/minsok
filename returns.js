@@ -169,6 +169,13 @@
     return !!(u && u.isAdmin === true);
   }
 
+  function canEditReturns() {
+    const b = getBridge();
+    if (!b) return false;
+    if (typeof b.canEditCategory === 'function') return b.canEditCategory('returns');
+    return !!(typeof b.getCurrentUser === 'function' && b.getCurrentUser());
+  }
+
   // 반품 사진 전체 화면 확대 뷰어 상태 (등급판정서와 동일한 확대·드래그 + 두 손가락 핀치 줌 지원)
   const retViewerState = {
     scale: 1,
@@ -1456,7 +1463,8 @@
     return b.renderCommentsHtml(it.comments, {
       scope: 'return',
       itemId: it.id,
-      isOpen: retState.openCommentIds.has(it.id)
+      isOpen: retState.openCommentIds.has(it.id),
+      readOnly: !canEditReturns()
     });
   }
 
@@ -1468,6 +1476,10 @@
 
   function submitReturnComment(itemId) {
     const b = getBridge();
+    if (!canEditReturns()) {
+      if (b) b.showToast('반품관리 열람 전용 권한입니다.');
+      return;
+    }
     const db = b ? b.getDb() : null;
     const user = b ? b.getCurrentUser() : null;
     if (!db || !user || !itemId) return;
@@ -1526,6 +1538,10 @@
 
   function deleteReturnComment(itemId, cid) {
     const b = getBridge();
+    if (!canEditReturns()) {
+      if (b) b.showToast('반품관리 열람 전용 권한입니다.');
+      return;
+    }
     const db = b ? b.getDb() : null;
     const user = b ? b.getCurrentUser() : null;
     if (!db || !user || !itemId || !cid) return;
@@ -1597,11 +1613,12 @@
   function renderOfficeTabHtml() {
     const b = getBridge();
     const curUser = b && typeof b.getCurrentUser === 'function' ? b.getCurrentUser() : null;
+    const canEdit = canEditReturns();
     const isToday = retState.selectedDate === getTodayKey();
 
-    const isEditingOffice = !!retState.editingOfficeId;
-    const showOfficeForm = (isToday && retState.officeFormOpen) || isEditingOffice;
-    const officeToggleBarHtml = isToday
+    const isEditingOffice = canEdit && !!retState.editingOfficeId;
+    const showOfficeForm = canEdit && ((isToday && retState.officeFormOpen) || isEditingOffice);
+    const officeToggleBarHtml = isToday && canEdit
       ? `
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-2">
@@ -1682,10 +1699,10 @@
     const listHtml = retState.officeItems.length === 0
       ? `<div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center text-xs font-bold text-slate-400">${esc(formatDateKo(retState.selectedDate))}에 등록된 반품 접수 내역이 없습니다.</div>`
       : retState.officeItems.map(function (it) {
-          const canDel = (curUser && it.authorName === curUser.name) || isAdminUser();
+          const canDel = canEdit && ((curUser && it.authorName === curUser.name) || isAdminUser());
           const isEditingThis = retState.editingOfficeId === it.id;
           return `
-            <article data-ret-card-id="${esc(it.id)}" class="bg-white rounded-2xl border ${isEditingThis ? 'border-blue-400 ring-2 ring-blue-100' : (it.done ? 'border-emerald-300 bg-emerald-50/20 opacity-75' : 'border-slate-200/90')} shadow-sm p-3.5 sm:p-4 space-y-2.5 transition">
+            <article data-ret-card-id="${esc(it.id)}" class="bg-white rounded-2xl border ${isEditingThis ? 'border-blue-400 ring-2 ring-blue-100' : (it.done ? 'border-emerald-300 bg-emerald-50/20 opacity-80' : 'border-slate-200/90')} shadow-sm p-3.5 sm:p-4 space-y-2.5 transition">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-1.5 flex-wrap min-w-0">
                   <span class="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-extrabold">&lt;${esc(it.channel || '카카오채널')}&gt;</span>
@@ -1697,8 +1714,10 @@
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
                   <button type="button" data-ret-copy-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-500 text-slate-900 text-[11px] font-extrabold cursor-pointer">복사</button>
-                  <button type="button" data-ret-edit-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-extrabold cursor-pointer">수정</button>
-                  ${!it.done ? `<button type="button" data-ret-done-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold cursor-pointer">처리완료</button>` : ''}
+                  ${canEdit ? `<button type="button" data-ret-edit-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-extrabold cursor-pointer">수정</button>` : ''}
+                  ${canEdit ? (!it.done
+                    ? `<button type="button" data-ret-done-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold cursor-pointer">처리완료</button>`
+                    : `<button type="button" data-ret-undo-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-extrabold cursor-pointer">완료 취소</button>`) : ''}
                   ${canDel ? `<button type="button" data-ret-del="${esc(it.id)}" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer">삭제</button>` : ''}
                 </div>
               </div>
@@ -1724,15 +1743,16 @@
   function renderFieldTabHtml() {
     const b = getBridge();
     const curUser = b && typeof b.getCurrentUser === 'function' ? b.getCurrentUser() : null;
+    const canEdit = canEditReturns();
     const isToday = retState.selectedDate === getTodayKey();
 
-    const isEditingField = !!retState.editingFieldId;
-    const showFieldForm = (isToday && retState.fieldFormOpen) || isEditingField;
-    const fieldToggleBarHtml = isToday
+    const isEditingField = canEdit && !!retState.editingFieldId;
+    const showFieldForm = canEdit && ((isToday && retState.fieldFormOpen) || isEditingField);
+    const fieldToggleBarHtml = isToday && canEdit
       ? `
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-2">
-            <span class="text-xs font-extrabold text-slate-800">⚖️ 현장 반품처리 현황</span>
+            <span class="text-xs font-extrabold text-slate-800">⚖️ 반품처리 현황</span>
             <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-extrabold">${retState.fieldItems.length}건</span>
           </div>
           <button
@@ -1799,12 +1819,12 @@
     `;
 
     const listHtml = retState.fieldItems.length === 0
-      ? `<div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center text-xs font-bold text-slate-400">${esc(formatDateKo(retState.selectedDate))}에 등록된 현장 반품처리 내역이 없습니다.</div>`
+      ? `<div class="bg-white rounded-2xl border border-slate-200/80 py-10 px-4 text-center text-xs font-bold text-slate-400">${esc(formatDateKo(retState.selectedDate))}에 등록된 반품처리 내역이 없습니다.</div>`
       : retState.fieldItems.map(function (it) {
-          const canDel = (curUser && it.authorName === curUser.name) || isAdminUser();
+          const canDel = canEdit && ((curUser && it.authorName === curUser.name) || isAdminUser());
           const draftComment = retState.officeCommentDrafts[it.id] != null ? retState.officeCommentDrafts[it.id] : (it.officeComment || '');
-          const isEditingThisField = retState.editingFieldId === it.id;
-          const isEditingComment = !!retState.editingFieldComments[it.id];
+          const isEditingThisField = canEdit && retState.editingFieldId === it.id;
+          const isEditingComment = canEdit && !!retState.editingFieldComments[it.id];
 
           return `
             <article data-ret-card-id="${esc(it.id)}" class="bg-white rounded-2xl border ${isEditingThisField ? 'border-blue-400 ring-2 ring-blue-100' : (it.done ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200/90')} shadow-sm p-3.5 sm:p-4 space-y-2.5 transition">
@@ -1819,7 +1839,7 @@
                 <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
                   <span class="text-[11px] font-bold text-slate-500">등록: ${esc(it.authorName || '-')} (${esc(formatDateTime(it.createdAt))})</span>
                   <button type="button" data-ret-excel-field="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold cursor-pointer transition">📊 엑셀 변환</button>
-                  <button type="button" data-ret-edit-field="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-extrabold cursor-pointer">수정</button>
+                  ${canEdit ? `<button type="button" data-ret-edit-field="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-extrabold cursor-pointer">수정</button>` : ''}
                   ${canDel ? `<button type="button" data-ret-del="${esc(it.id)}" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer">삭제</button>` : ''}
                 </div>
               </div>
@@ -1864,17 +1884,28 @@
                   <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 space-y-1">
                     <div class="flex items-center justify-between gap-2 flex-wrap">
                       <span class="text-xs font-extrabold text-emerald-800">✅ 사무실 처리완료 · ${esc(it.doneBy || '')} (${esc(formatDateTime(it.doneAt))})</span>
-                      <button
-                        type="button"
-                        data-ret-edit-fld-comment="${esc(it.id)}"
-                        class="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold cursor-pointer transition"
-                      >
-                        수정
-                      </button>
+                      ${canEdit ? `
+                        <div class="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            data-ret-edit-fld-comment="${esc(it.id)}"
+                            class="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold cursor-pointer transition"
+                          >
+                            수정
+                          </button>
+                          <button
+                            type="button"
+                            data-ret-undo-field="${esc(it.id)}"
+                            class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-extrabold cursor-pointer transition"
+                          >
+                            완료 취소
+                          </button>
+                        </div>
+                      ` : ''}
                     </div>
                     ${it.officeComment ? `<p class="text-xs sm:text-sm font-extrabold text-slate-900">처리 지시: ${esc(it.officeComment)}</p>` : ''}
                   </div>
-                `) : `
+                `) : (canEdit ? `
                   <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
                     <input
                       type="text"
@@ -1891,7 +1922,7 @@
                       코멘트 저장 · 처리완료
                     </button>
                   </div>
-                `}
+                ` : '<p class="text-[11px] font-semibold text-slate-400">👀 열람 전용 권한입니다.</p>')}
               </div>
               ${renderReturnComments(it)}
             </article>
@@ -1905,6 +1936,12 @@
     const container = document.getElementById('returnsTabPanel');
     if (!container) return;
 
+    const b = getBridge();
+    if (b && typeof b.canViewCategory === 'function' && !b.canViewCategory('returns')) {
+      container.innerHTML = '';
+      return;
+    }
+
     const isOffice = retState.subTab === 'office';
     const isToday = retState.selectedDate === getTodayKey();
     const pendingFieldCount = (retState.fieldItems || []).filter(function (x) { return !x.done; }).length;
@@ -1912,9 +1949,10 @@
     const headerHtml = `
       <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 space-y-3">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
             <h2 class="text-sm font-extrabold text-slate-900">↩️ 반품관리</h2>
             <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 등록 후 1개월(30일) 자동 삭제</span>
+            ${!canEditReturns() ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-slate-200 text-[10.5px] font-extrabold">👀 열람 전용</span>' : ''}
           </div>
           <div class="flex items-center gap-1.5">
             <button type="button" data-ret-date-prev="1" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-bold cursor-pointer">‹</button>
@@ -1930,7 +1968,7 @@
               📞 반품 접수 (${retState.officeItems.length})
             </button>
             <button type="button" data-ret-subtab="field" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${!isOffice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
-              <span>⚖️ 현장 반품처리</span>
+              <span>⚖️ 반품처리</span>
               ${pendingFieldCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${!isOffice ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${pendingFieldCount}</span>` : ''}
             </button>
           </div>
@@ -1981,7 +2019,7 @@
                     ${retState.searchResults.map(function (it) {
                       const isFieldKind = it.kind === 'field';
                       const kindBadge = isFieldKind
-                        ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold shrink-0">현장 반품처리</span>'
+                        ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold shrink-0">반품처리</span>'
                         : '<span class="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-extrabold shrink-0">반품 접수</span>';
                       const statusBadge = it.done
                         ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold shrink-0">✓ 처리완료${it.doneBy ? ' (' + esc(it.doneBy) + ')' : ''}</span>`
@@ -2091,6 +2129,7 @@
       }
 
       if (e.target.closest('[data-ret-toggle-office-form]')) {
+        if (!canEditReturns()) { const b = getBridge(); if (b) b.showToast('반품관리 열람 전용 권한입니다.'); return; }
         if (retState.officeFormOpen || retState.editingOfficeId) {
           resetOfficeForm();
         } else {
@@ -2107,6 +2146,7 @@
       }
 
       if (e.target.closest('[data-ret-toggle-field-form]')) {
+        if (!canEditReturns()) { const b = getBridge(); if (b) b.showToast('반품관리 열람 전용 권한입니다.'); return; }
         if (retState.fieldFormOpen || retState.editingFieldId) {
           resetFieldForm();
         } else {
@@ -2212,6 +2252,7 @@
       }
 
       if (e.target.closest('[data-ret-submit-office]')) {
+        if (!canEditReturns()) { const b = getBridge(); if (b) b.showToast('반품관리 열람 전용 권한입니다.'); return; }
         submitOfficeReturn();
         return;
       }
@@ -2225,6 +2266,7 @@
       const editOffBtn = e.target.closest('[data-ret-edit-off]');
       if (editOffBtn) {
         const b = getBridge();
+        if (!canEditReturns()) { if (b) b.showToast('반품관리 열람 전용 권한입니다.'); return; }
         const found = retState.officeItems.find(function (x) { return x.id === editOffBtn.dataset.retEditOff; });
         if (found) {
           const openOfficeEdit = function (photoList, metaList) {
@@ -2269,6 +2311,7 @@
       }
 
       if (e.target.closest('[data-ret-submit-field]')) {
+        if (!canEditReturns()) { const b = getBridge(); if (b) b.showToast('반품관리 열람 전용 권한입니다.'); return; }
         submitFieldReturn();
         return;
       }
@@ -2282,6 +2325,7 @@
       const editFldBtn = e.target.closest('[data-ret-edit-field]');
       if (editFldBtn) {
         const b = getBridge();
+        if (!canEditReturns()) { if (b) b.showToast('반품관리 열람 전용 권한입니다.'); return; }
         const found = retState.fieldItems.find(function (x) { return x.id === editFldBtn.dataset.retEditField; });
         if (found) {
           const openFieldEdit = function (photoList, metaList) {
@@ -2333,6 +2377,7 @@
       const doneOffBtn = e.target.closest('[data-ret-done-off]');
       if (doneOffBtn) {
         const b = getBridge();
+        if (!canEditReturns()) { if (b) b.showToast('반품관리 열람 전용 권한입니다.'); return; }
         const db = b ? b.getDb() : null;
         const user = b ? b.getCurrentUser() : null;
         if (!db || !user) return;
@@ -2347,9 +2392,44 @@
         return;
       }
 
+      const undoOffBtn = e.target.closest('[data-ret-undo-off]');
+      if (undoOffBtn) {
+        const b = getBridge();
+        if (!canEditReturns()) { if (b) b.showToast('반품관리 열람 전용 권한입니다.'); return; }
+        const db = b ? b.getDb() : null;
+        if (!db) return;
+        const id = undoOffBtn.dataset.retUndoOff;
+        const found = retState.officeItems.find(function (x) { return x.id === id; });
+        const doUndo = function () {
+          db.collection(COLLECTION).doc(id).update({
+            done: false,
+            doneBy: null,
+            doneAt: null
+          }).then(function () {
+            if (b) b.showToast('반품 처리완료가 취소되었습니다.');
+          }).catch(function (err) {
+            console.error('처리완료 취소 오류:', err);
+            if (b) b.showToast('처리완료 취소 중 오류가 발생했습니다.');
+          });
+        };
+        if (b && typeof b.openConfirmModal === 'function') {
+          b.openConfirmModal({
+            title: '처리완료 취소',
+            message: `${found && found.vendor ? '[' + found.vendor + ']\n' : ''}처리완료를 취소하고 미완료 상태로 되돌리시겠습니까?`,
+            okText: '되돌리기',
+            cancelText: '취소',
+            onConfirm: doUndo
+          });
+        } else {
+          doUndo();
+        }
+        return;
+      }
+
       const completeFldBtn = e.target.closest('[data-ret-complete-field]');
       if (completeFldBtn) {
         const b = getBridge();
+        if (!canEditReturns()) { if (b) b.showToast('반품관리 열람 전용 권한입니다.'); return; }
         const db = b ? b.getDb() : null;
         const user = b ? b.getCurrentUser() : null;
         if (!db || !user) return;
@@ -2367,8 +2447,44 @@
         return;
       }
 
+      const undoFldBtn = e.target.closest('[data-ret-undo-field]');
+      if (undoFldBtn) {
+        const b = getBridge();
+        if (!canEditReturns()) { if (b) b.showToast('반품관리 열람 전용 권한입니다.'); return; }
+        const db = b ? b.getDb() : null;
+        if (!db) return;
+        const id = undoFldBtn.dataset.retUndoField;
+        const found = retState.fieldItems.find(function (x) { return x.id === id; });
+        const doUndo = function () {
+          db.collection(COLLECTION).doc(id).update({
+            done: false,
+            doneBy: null,
+            doneAt: null
+          }).then(function () {
+            delete retState.editingFieldComments[id];
+            if (b) b.showToast('현장 반품 처리완료가 취소되었습니다.');
+          }).catch(function (err) {
+            console.error('현장 처리완료 취소 오류:', err);
+            if (b) b.showToast('처리완료 취소 중 오류가 발생했습니다.');
+          });
+        };
+        if (b && typeof b.openConfirmModal === 'function') {
+          b.openConfirmModal({
+            title: '처리완료 취소',
+            message: `${found && found.vendor ? '[' + found.vendor + ']\n' : ''}사무실 처리완료를 취소하고 처리 대기 상태로 되돌리시겠습니까?`,
+            okText: '되돌리기',
+            cancelText: '취소',
+            onConfirm: doUndo
+          });
+        } else {
+          doUndo();
+        }
+        return;
+      }
+
       const editFldCommentBtn = e.target.closest('[data-ret-edit-fld-comment]');
       if (editFldCommentBtn) {
+        if (!canEditReturns()) { const b = getBridge(); if (b) b.showToast('반품관리 열람 전용 권한입니다.'); return; }
         const id = editFldCommentBtn.dataset.retEditFldComment;
         const found = retState.fieldItems.find(function (x) { return x.id === id; });
         retState.editingFieldComments[id] = true;
@@ -2389,6 +2505,7 @@
       const saveFldCommentBtn = e.target.closest('[data-ret-save-fld-comment]');
       if (saveFldCommentBtn) {
         const b = getBridge();
+        if (!canEditReturns()) { if (b) b.showToast('반품관리 열람 전용 권한입니다.'); return; }
         const db = b ? b.getDb() : null;
         const user = b ? b.getCurrentUser() : null;
         if (!db || !user) return;
@@ -2413,6 +2530,7 @@
       const delBtn = e.target.closest('[data-ret-del]');
       if (delBtn) {
         const b = getBridge();
+        if (!canEditReturns()) { if (b) b.showToast('반품관리 열람 전용 권한입니다.'); return; }
         const db = b ? b.getDb() : null;
         if (!db) return;
         const id = delBtn.dataset.retDel;

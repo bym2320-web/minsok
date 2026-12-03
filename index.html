@@ -725,70 +725,84 @@
           </button>
         </div>
 
-        <!-- 새 알림 작성 카드 (오늘 날짜에서만 표시) -->
-        <section id="noticeComposerCard" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 space-y-3">
+        <!-- 새 알림 작성 카드 (오늘 날짜에서만 표시 · 기본 접힘) -->
+        <section id="noticeComposerCard" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-3.5 sm:p-4 space-y-3">
           <div class="flex items-center justify-between gap-2 flex-wrap">
-            <h2 class="text-sm font-extrabold text-slate-900">민속 알림 작성</h2>
-            <!-- 일반 / 긴급 선택 -->
-            <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
-              <button
-                id="typeNormalBtn"
-                type="button"
-                class="px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer bg-white text-slate-900 shadow-xs"
-              >
-                일반
-              </button>
-              <button
-                id="typeUrgentBtn"
-                type="button"
-                class="px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer text-slate-500 hover:text-red-600"
-              >
-                🚨 긴급
-              </button>
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-extrabold text-slate-900">민속 알림 작성</h2>
+              <span class="text-[11px] font-semibold text-slate-400 hidden sm:inline">현장·사무실 실시간 전파</span>
             </div>
-          </div>
-
-          <!-- 전파 대상 파트 선택 -->
-          <div>
-            <p class="text-[11px] font-bold text-slate-500 mb-1.5">전파 대상 선택 (모든 직원이 열람 가능 · 지정 파트 및 관리자 업무 수행 가능)</p>
-            <div id="targetPartSelector" class="flex items-center gap-1.5 flex-wrap"></div>
-          </div>
-
-          <textarea
-            id="noticeInput"
-            rows="3"
-            placeholder="현장에 전달할 내용을 입력하세요..."
-            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-sm font-medium resize-none transition"
-          ></textarea>
-
-          <!-- 알림 사진 첨부 (최대 3장 · 자동 압축 · 등록 후 24시간 뒤 자동 삭제) -->
-          <div class="space-y-2">
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-extrabold cursor-pointer transition">
-                <span>📷 사진 첨부</span>
-                <span class="text-[10.5px] font-bold text-slate-400">(최대 3장 · 24시간 보관)</span>
-                <input id="noticePhotoFileInput" type="file" accept="image/*" multiple class="hidden" />
-              </label>
-              <span id="noticePhotoStatusText" class="text-[11px] font-bold text-slate-400"></span>
-            </div>
-            <div id="noticeComposePhotoPreview" class="hidden flex items-center gap-2 flex-wrap"></div>
-          </div>
-
-          <div class="flex items-center justify-between gap-2 flex-wrap">
-            <span id="noticeTargetHint" class="text-[11px] font-bold text-slate-500">전원 대상 · 전체 전원에게 전파됩니다.</span>
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <div id="targetScopeSelector" class="inline-flex rounded-xl bg-slate-100 p-1 gap-0.5">
-                <button type="button" data-target-scope="all" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition bg-slate-900 text-white shadow-xs">전원</button>
-                <button type="button" data-target-scope="field" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition text-slate-600 hover:text-slate-900">현장</button>
-                <button type="button" data-target-scope="office" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition text-slate-600 hover:text-slate-900">사무실</button>
+            <div class="flex items-center gap-1.5">
+              <!-- 일반 / 긴급 선택 (펼쳐졌을 때 표시) -->
+              <div id="noticeComposeTypeWrap" class="hidden inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+                <button
+                  id="typeNormalBtn"
+                  type="button"
+                  class="px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer bg-white text-slate-900 shadow-xs"
+                >
+                  일반
+                </button>
+                <button
+                  id="typeUrgentBtn"
+                  type="button"
+                  class="px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer text-slate-500 hover:text-red-600"
+                >
+                  🚨 긴급
+                </button>
               </div>
               <button
-                id="sendNoticeBtn"
+                id="toggleNoticeComposerBtn"
                 type="button"
-                class="px-4 py-2.5 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-md shadow-[#B30E2A]/20 transition cursor-pointer whitespace-nowrap shrink-0"
+                class="px-3.5 py-1.5 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap"
               >
-                전원 전파하기
+                + 알림 작성
               </button>
+            </div>
+          </div>
+
+          <div id="noticeComposerBody" class="hidden space-y-3 pt-1">
+            <!-- 전파 대상 파트 선택 -->
+            <div>
+              <p class="text-[11px] font-bold text-slate-500 mb-1.5">전파 대상 선택 (모든 직원이 열람 가능 · 지정 파트 및 관리자 업무 수행 가능)</p>
+              <div id="targetPartSelector" class="flex items-center gap-1.5 flex-wrap"></div>
+            </div>
+
+            <textarea
+              id="noticeInput"
+              rows="3"
+              placeholder="현장에 전달할 내용을 입력하세요..."
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-sm font-medium resize-none transition"
+            ></textarea>
+
+            <!-- 알림 사진 첨부 (최대 3장 · 자동 압축 · 등록 후 24시간 뒤 자동 삭제) -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-extrabold cursor-pointer transition">
+                  <span>📷 사진 첨부</span>
+                  <span class="text-[10.5px] font-bold text-slate-400">(최대 3장 · 24시간 보관)</span>
+                  <input id="noticePhotoFileInput" type="file" accept="image/*" multiple class="hidden" />
+                </label>
+                <span id="noticePhotoStatusText" class="text-[11px] font-bold text-slate-400"></span>
+              </div>
+              <div id="noticeComposePhotoPreview" class="hidden flex items-center gap-2 flex-wrap"></div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span id="noticeTargetHint" class="text-[11px] font-bold text-slate-500">전원 대상 · 전체 전원에게 전파됩니다.</span>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <div id="targetScopeSelector" class="inline-flex rounded-xl bg-slate-100 p-1 gap-0.5">
+                  <button type="button" data-target-scope="all" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition bg-slate-900 text-white shadow-xs">전원</button>
+                  <button type="button" data-target-scope="field" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition text-slate-600 hover:text-slate-900">현장</button>
+                  <button type="button" data-target-scope="office" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition text-slate-600 hover:text-slate-900">사무실</button>
+                </div>
+                <button
+                  id="sendNoticeBtn"
+                  type="button"
+                  class="px-4 py-2.5 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-md shadow-[#B30E2A]/20 transition cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  전원 전파하기
+                </button>
+              </div>
             </div>
           </div>
         </section>
@@ -1859,6 +1873,7 @@
 
         // [현장] 탭 상태
         selectedNoticeDate: todayInitial,
+        noticeComposerOpen: false,
         composeType: 'normal', // 'normal' | 'urgent'
         composeTargetPart: '전체',
         composeTargetScope: 'all', // 'all' | 'field' | 'office'
@@ -3102,18 +3117,21 @@
         const list = Array.isArray(comments) ? comments : [];
         const scope = (opts && opts.scope) || 'item';
         const itemId = (opts && opts.itemId) || '';
-        const isOpen = !!(opts && opts.isOpen);
+        const readOnly = !!(opts && opts.readOnly);
+        const isOpen = !readOnly && !!(opts && opts.isOpen);
         const curUser = getCurrentUser();
         const myName = curUser ? curUser.name : '';
         const isAdmin = !!(curUser && curUser.isAdmin === true);
         const draftKey = scope + ':' + itemId;
         const draftPhoto = commentPhotoDrafts[draftKey] || null;
 
+        if (readOnly && list.length === 0) return '';
+
         const itemsHtml = list.length > 0
           ? `
             <div class="space-y-1.5">
               ${list.map(function (c) {
-                const canDel = (myName && c.authorName === myName) || isAdmin;
+                const canDel = !readOnly && ((myName && c.authorName === myName) || isAdmin);
                 const timeStr = c.createdAt ? formatMonthDayTime(c.createdAt) : '';
                 const photoHtml = c.photoId
                   ? renderEphemeralPhotoBlock(c.photoId, c.photoCount || 1, c.photoExpiresAt, true, '댓글사진')
@@ -3199,17 +3217,24 @@
         return `
           <div class="mt-2.5 pt-2 border-t border-slate-100 space-y-1.5">
             <div class="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                data-cmt-toggle="1"
-                data-cmt-scope="${escapeHtml(scope)}"
-                data-cmt-id="${escapeHtml(itemId)}"
-                class="inline-flex items-center gap-1 text-[11px] font-extrabold ${list.length > 0 ? 'text-slate-700' : 'text-slate-400 hover:text-slate-700'} cursor-pointer transition"
-              >
-                <span>💬</span>
-                <span>${list.length > 0 ? `댓글 ${list.length}개` : '댓글 달기'}</span>
-                <span class="text-[10px] text-slate-400">${isOpen ? '▴' : (list.length > 0 ? '+ 쓰기' : '▾')}</span>
-              </button>
+              ${readOnly ? `
+                <span class="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-600">
+                  <span>💬</span>
+                  <span>댓글 ${list.length}개</span>
+                </span>
+              ` : `
+                <button
+                  type="button"
+                  data-cmt-toggle="1"
+                  data-cmt-scope="${escapeHtml(scope)}"
+                  data-cmt-id="${escapeHtml(itemId)}"
+                  class="inline-flex items-center gap-1 text-[11px] font-extrabold ${list.length > 0 ? 'text-slate-700' : 'text-slate-400 hover:text-slate-700'} cursor-pointer transition"
+                >
+                  <span>💬</span>
+                  <span>${list.length > 0 ? `댓글 ${list.length}개` : '댓글 달기'}</span>
+                  <span class="text-[10px] text-slate-400">${isOpen ? '▴' : (list.length > 0 ? '+ 쓰기' : '▾')}</span>
+                </button>
+              `}
             </div>
             ${itemsHtml}
             ${inputFormHtml}
@@ -3392,6 +3417,7 @@
         closeNotifySettingsModal();
 
         if (tab === 'returns') {
+          if (!canAccessTab('returns', me)) { showToast('반품관리 접근 권한이 없습니다.'); return; }
           state.activeTab = 'returns';
           renderTabUI();
           if (window.MinsokReturns && typeof window.MinsokReturns.jumpToItem === 'function') {
@@ -3401,6 +3427,7 @@
         }
 
         if (tab === 'ribs') {
+          if (!canAccessTab('ribs', me)) { showToast('짝갈비/생고기 접근 권한이 없습니다.'); return; }
           state.activeTab = 'ribs';
           renderTabUI();
           if (window.MinsokRibs && typeof window.MinsokRibs.jumpToItem === 'function') {
@@ -3410,6 +3437,7 @@
         }
 
         if (tab === 'hanwooSpec') {
+          if (!canAccessTab('hanwooSpec', me)) { showToast('한우스펙&발주 접근 권한이 없습니다.'); return; }
           state.activeTab = 'hanwooSpec';
           renderTabUI();
           if (window.MinsokHanwooSpec && typeof window.MinsokHanwooSpec.jumpToOrder === 'function') {
@@ -3419,12 +3447,14 @@
         }
 
         if (tab === 'frozen') {
+          if (!canAccessTab('frozen', me)) { showToast('재고 접근 권한이 없습니다.'); return; }
           state.activeTab = 'frozen';
           renderTabUI();
           return;
         }
 
         if (tab === 'officeField') {
+          if (!canAccessTab('officeField', me)) { showToast('배송스케쥴 접근 권한이 없습니다.'); return; }
           state.activeTab = 'officeField';
           if (dateKey && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
             const parts = dateKey.split('-').map(Number);
@@ -3652,6 +3682,11 @@
       }
 
       function scrollToNoticeCard(noticeId) {
+        if (noticeId && !state.expandedNoticeIds.has(noticeId)) {
+          state.expandedNoticeIds.add(noticeId);
+          const me = getCurrentUser();
+          if (me) renderFieldTab(me);
+        }
         setTimeout(function () {
           const card = document.querySelector(`[data-notice-card-id="${noticeId}"]`);
           if (card) {
@@ -3885,21 +3920,43 @@
         return getUserPermission(user, 'spec') !== 'none';
       }
 
+      function canAccessTab(tabId, user) {
+        const u = user || getCurrentUser();
+        if (!u) return false;
+        if (tabId === 'field') return true;
+        if (tabId === 'officeField') return getUserPermission(u, 'schedule') !== 'none';
+        if (tabId === 'hanwooSpec') return getUserPermission(u, 'spec') !== 'none';
+        if (tabId === 'frozen') return getUserPermission(u, 'frozen') !== 'none';
+        if (tabId === 'ribs') return getUserPermission(u, 'ribs') !== 'none';
+        if (tabId === 'returns') return getUserPermission(u, 'returns') !== 'none';
+        return true;
+      }
+
+      function getFirstAllowedTab(user) {
+        const u = user || getCurrentUser();
+        if (canAccessTab('officeField', u)) return 'officeField';
+        return 'field';
+      }
+
       function renderTabUI() {
         const me = getCurrentUser();
-        const allowHanwooSpec = canAccessHanwooSpec(me);
+        const allowSchedule = getUserPermission(me, 'schedule') !== 'none';
+        const allowHanwooSpec = getUserPermission(me, 'spec') !== 'none';
+        const allowFrozen = getUserPermission(me, 'frozen') !== 'none';
+        const allowRibs = getUserPermission(me, 'ribs') !== 'none';
+        const allowReturns = getUserPermission(me, 'returns') !== 'none';
 
-        // 권한 없는 사용자가 hanwooSpec 탭에 있으면 기본 탭으로 이동
-        if (state.activeTab === 'hanwooSpec' && !allowHanwooSpec) {
-          state.activeTab = 'officeField';
+        // 현재 탭이 차단된 경우 접근 가능한 기본 탭(배송스케쥴 또는 알림)으로 즉시 이동
+        if (me && !canAccessTab(state.activeTab, me)) {
+          state.activeTab = getFirstAllowedTab(me);
         }
 
-        const isOffice = state.activeTab === 'officeField';
+        const isOffice = state.activeTab === 'officeField' && allowSchedule;
         const isField = state.activeTab === 'field';
-        const isFrozen = state.activeTab === 'frozen';
-        const isRibs = state.activeTab === 'ribs';
+        const isFrozen = state.activeTab === 'frozen' && allowFrozen;
+        const isRibs = state.activeTab === 'ribs' && allowRibs;
         const isHanwooSpec = state.activeTab === 'hanwooSpec' && allowHanwooSpec;
-        const isReturns = state.activeTab === 'returns';
+        const isReturns = state.activeTab === 'returns' && allowReturns;
 
         const officePanel = document.getElementById('officeFieldTabPanel');
         const fieldPanel = document.getElementById('fieldTabPanel');
@@ -3973,11 +4030,6 @@
           bottomTabInner.classList.remove('pc-wide-container');
           bottomTabInner.classList.add('md:max-w-[840px]');
         }
-
-        const allowSchedule = getUserPermission(me, 'schedule') !== 'none';
-        const allowFrozen = getUserPermission(me, 'frozen') !== 'none';
-        const allowRibs = getUserPermission(me, 'ribs') !== 'none';
-        const allowReturns = getUserPermission(me, 'returns') !== 'none';
 
         tabOfficeBtn.className = (allowSchedule ? '' : 'hidden ') + (isOffice ? activeBtnCls : inactiveBtnCls);
         tabFieldBtn.className = isField ? activeBtnCls : inactiveBtnCls;
@@ -4425,6 +4477,7 @@
         closeGlobalSearchModal();
 
         if (t.type === 'schedule') {
+          if (!canAccessTab('officeField', me)) { showToast('배송스케쥴 접근 권한이 없습니다.'); return; }
           state.activeTab = 'officeField';
           if (t.dateKey) {
             const parts = t.dateKey.split('-').map(Number);
@@ -4443,6 +4496,7 @@
         }
 
         if (t.type === 'delivery') {
+          if (!canAccessTab('officeField', me)) { showToast('배송스케쥴 접근 권한이 없습니다.'); return; }
           state.activeTab = 'officeField';
           renderTabUI();
           if (me) renderOfficeFieldTab(me);
@@ -4468,6 +4522,7 @@
         }
 
         if (t.type === 'ribs') {
+          if (!canAccessTab('ribs', me)) { showToast('짝갈비/생고기 접근 권한이 없습니다.'); return; }
           state.activeTab = 'ribs';
           renderTabUI();
           if (window.MinsokRibs && typeof window.MinsokRibs.jumpToItem === 'function') {
@@ -4477,6 +4532,7 @@
         }
 
         if (t.type === 'specOrder') {
+          if (!canAccessTab('hanwooSpec', me)) { showToast('한우스펙&발주 접근 권한이 없습니다.'); return; }
           state.activeTab = 'hanwooSpec';
           renderTabUI();
           if (window.MinsokHanwooSpec && typeof window.MinsokHanwooSpec.jumpToOrder === 'function') {
@@ -4486,6 +4542,7 @@
         }
 
         if (t.type === 'return') {
+          if (!canAccessTab('returns', me)) { showToast('반품관리 접근 권한이 없습니다.'); return; }
           state.activeTab = 'returns';
           renderTabUI();
           if (window.MinsokReturns && typeof window.MinsokReturns.jumpToItem === 'function') {
@@ -4584,6 +4641,16 @@
       function renderOfficeAndFieldPosts(user) {
         const selectedKey = state.selectedCalDate;
         const fullDateLabel = formatFullDateKo(selectedKey);
+        const canEditSchedule = canEditCategory('schedule');
+
+        // 권한(열람 전용 vs 수정)에 따라 일정 추가 버튼·배송대기 입력란 표시 제어
+        const calAddBtn = document.getElementById('calAddScheduleBtn');
+        if (calAddBtn) calAddBtn.classList.toggle('hidden', !canEditSchedule);
+        const fieldReportInputArea = document.getElementById('fieldReportInputArea');
+        if (fieldReportInputArea) fieldReportInputArea.classList.toggle('hidden', !canEditSchedule);
+        if (!canEditSchedule && state.editingDeliveryId) {
+          state.editingDeliveryId = null;
+        }
 
         // --- 상단 패널: 선택한 날짜의 캘린더 일정 ---
         const dateTitleEl = document.getElementById('officeDateTitle');
@@ -4658,8 +4725,8 @@
               const authorPart = authorUser ? authorUser.part : '';
               const doneUser = item.doneBy ? getUserByName(item.doneBy) : null;
               const donePart = doneUser ? doneUser.part : '';
-              const canDelete = item.authorName === user.name || user.isAdmin === true;
-              const isEditingDelivery = state.editingDeliveryId === item.id;
+              const canDelete = canEditSchedule && (item.authorName === user.name || user.isAdmin === true);
+              const isEditingDelivery = canEditSchedule && state.editingDeliveryId === item.id;
 
               const actionHtml = item.done
                 ? `
@@ -4679,16 +4746,18 @@
                         📅 ${escapeHtml(item.linkedScheduleDate.slice(5).replace('-', '/'))} 일정
                       </button>
                     ` : ''}
-                    <button
-                      type="button"
-                      data-undo-delivery="${escapeHtml(item.id)}"
-                      class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-extrabold cursor-pointer transition"
-                    >
-                      배차 취소
-                    </button>
+                    ${canEditSchedule ? `
+                      <button
+                        type="button"
+                        data-undo-delivery="${escapeHtml(item.id)}"
+                        class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-extrabold cursor-pointer transition"
+                      >
+                        배차 취소
+                      </button>
+                    ` : ''}
                   </div>
                 `
-                : `
+                : (canEditSchedule ? `
                   <div class="mt-2">
                     <button
                       type="button"
@@ -4698,7 +4767,7 @@
                       배차완료
                     </button>
                   </div>
-                `;
+                ` : '');
 
               const bodyHtml = isEditingDelivery
                 ? `
@@ -4734,7 +4803,7 @@
                       ${item.updatedBy ? `<span class="text-[10px] font-semibold text-blue-600">(수정: ${escapeHtml(item.updatedBy)})</span>` : ''}
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
-                      ${!isEditingDelivery ? `
+                      ${(canEditSchedule && !isEditingDelivery) ? `
                         <button
                           type="button"
                           data-edit-delivery="${escapeHtml(item.id)}"
@@ -4752,7 +4821,7 @@
                   </div>
                   ${bodyHtml}
                   ${isEditingDelivery ? '' : actionHtml}
-                  ${isEditingDelivery ? '' : renderCommentsHtml(item.comments, { scope: 'delivery', itemId: item.id, isOpen: state.openCommentKeys.has('delivery:' + item.id) })}
+                  ${isEditingDelivery ? '' : renderCommentsHtml(item.comments, { scope: 'delivery', itemId: item.id, isOpen: state.openCommentKeys.has('delivery:' + item.id), readOnly: !canEditSchedule })}
                 </div>
               `;
             }).join('');
@@ -4801,7 +4870,23 @@
         return requiredList.some(function (u) { return u.name === user.name; });
       }
 
+      function syncNoticeComposerUI() {
+        const body = document.getElementById('noticeComposerBody');
+        const typeWrap = document.getElementById('noticeComposeTypeWrap');
+        const toggleBtn = document.getElementById('toggleNoticeComposerBtn');
+        const open = !!state.noticeComposerOpen;
+        if (body) body.classList.toggle('hidden', !open);
+        if (typeWrap) typeWrap.classList.toggle('hidden', !open);
+        if (toggleBtn) {
+          toggleBtn.textContent = open ? '접기 ▲' : '+ 알림 작성';
+          toggleBtn.className = open
+            ? 'px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-extrabold transition cursor-pointer whitespace-nowrap'
+            : 'px-3.5 py-1.5 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap';
+        }
+      }
+
       function renderFieldTab(user) {
+        syncNoticeComposerUI();
         const todayKey = getDateKey();
         const recentKeys = getRecent7DateKeys();
         if (!recentKeys.includes(state.selectedNoticeDate)) {
@@ -5041,18 +5126,63 @@
               })()
             : '';
 
+          const commentCount = Array.isArray(item.comments) ? item.comments.length : 0;
+          const summaryText = (item.content || '').replace(/\s+/g, ' ').trim() || (item.photoId ? '[사진 첨부]' : '(내용 없음)');
+          const compactTaskBtnHtml = item.handledBy
+            ? '<span class="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-extrabold whitespace-nowrap shrink-0">처리완료</span>'
+            : (!isViewingToday ? '' : (canPerformTask
+              ? `<button type="button" data-handle-notice="${escapeHtml(item.id)}" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white text-[11px] font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0">업무완료</button>`
+              : `<span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-400 text-[10.5px] font-bold whitespace-nowrap shrink-0">${escapeHtml(targetPart)} 전용</span>`));
+
+          // 기본 접힘 상태: 상단 [업무 미완료] 배너처럼 컴팩트한 1~2줄 카드 (클릭 시 펼침)
+          if (!isExpanded) {
+            return `
+              <article
+                data-notice-card-id="${escapeHtml(item.id)}"
+                style="border-left: 5px solid ${escapeHtml(authorColor)}; background-color: #FFFFFF; background-image: linear-gradient(0deg, ${hexToRgba(authorColor, 0.04)}, ${hexToRgba(authorColor, 0.04)});"
+                class="rounded-2xl border border-slate-200/90 shadow-xs px-3 py-2.5 transition hover:border-slate-300 ${item.handledBy ? 'opacity-75' : ''}"
+              >
+                <div class="flex items-center justify-between gap-2.5">
+                  <div data-toggle-notice-card="${escapeHtml(item.id)}" class="flex-1 min-w-0 cursor-pointer space-y-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span style="background-color:${escapeHtml(authorColor)};" class="px-2 py-0.5 rounded-full text-white text-[10.5px] font-extrabold whitespace-nowrap">${escapeHtml((item.authorName || '').slice(0, 3))}</span>
+                      ${item.isUrgent ? '<span class="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold">🚨 긴급</span>' : ''}
+                      ${targetPart !== '전체' ? `<span class="px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-extrabold">대상: ${escapeHtml(targetPart)}</span>` : ''}
+                      ${carryoverBadgeHtml}
+                      <span class="text-[10.5px] font-semibold text-slate-400">${formatShortTime(item.createdAt)}</span>
+                      ${item.photoId ? `<span class="text-[10px] font-extrabold text-sky-700 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">📷 ${item.photoCount || 1}</span>` : ''}
+                      ${commentCount > 0 ? `<span class="text-[10px] font-extrabold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">💬 ${commentCount}</span>` : ''}
+                      ${item.handledBy ? `<span class="text-[10px] font-bold text-emerald-700">· ${escapeHtml(item.handledBy)} 완료</span>` : ''}
+                    </div>
+                    <p class="text-xs sm:text-[13px] font-bold text-slate-800 truncate leading-snug">${escapeHtml(summaryText)}</p>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    ${compactTaskBtnHtml}
+                    <button
+                      type="button"
+                      data-toggle-notice-card="${escapeHtml(item.id)}"
+                      class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 text-xs font-extrabold cursor-pointer transition flex items-center justify-center"
+                      title="펼치기"
+                    >▾</button>
+                  </div>
+                </div>
+              </article>
+            `;
+          }
+
+          // 펼침 상태: 전체 내용, 첨부 사진, 삭제, 업무완료, 댓글 표시
           return `
             <article
               data-notice-card-id="${escapeHtml(item.id)}"
               style="border-left: 6px solid ${escapeHtml(authorColor)}; background-color: #FFFFFF; background-image: linear-gradient(0deg, ${hexToRgba(authorColor, 0.045)}, ${hexToRgba(authorColor, 0.045)});"
-              class="rounded-2xl border border-slate-200/90 shadow-sm p-4 transition"
+              class="rounded-2xl border border-slate-300 shadow-sm p-4 transition"
             >
-              <!-- 카드 상단: 44px 원형 프로필(3글자 전체 표시, 중복 이름 제거) + 메타 배지 -->
+              <!-- 카드 상단 (클릭 시 다시 접기) -->
               <div class="flex items-center justify-between gap-2 mb-3">
-                <div class="flex items-center gap-2.5 min-w-0">
+                <div data-toggle-notice-card="${escapeHtml(item.id)}" class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
                   <div
                     style="background-color:${escapeHtml(authorColor)};"
-                    class="w-11 h-11 rounded-full shrink-0 flex items-center justify-center text-white text-[11px] font-extrabold tracking-tighter whitespace-nowrap shadow-xs"
+                    class="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-white text-[11px] font-extrabold tracking-tighter whitespace-nowrap shadow-xs"
                   >
                     ${escapeHtml((item.authorName || '').slice(0, 3))}
                   </div>
@@ -5073,6 +5203,12 @@
                       class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition"
                     >삭제</button>
                   ` : ''}
+                  <button
+                    type="button"
+                    data-toggle-notice-card="${escapeHtml(item.id)}"
+                    class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-extrabold cursor-pointer transition"
+                    title="접기"
+                  >접기 ▴</button>
                 </div>
               </div>
 
@@ -5081,7 +5217,7 @@
               ${item.photoId ? renderEphemeralPhotoBlock(item.photoId, item.photoCount || 1, item.photoExpiresAt, false, '알림사진') : ''}
 
               <!-- 하단 액션 행 (업무완료 / 처리완료 전용) -->
-              <div class="mt-3.5 pt-3 border-t border-slate-200/60 flex items-center justify-between gap-2 flex-wrap">
+              <div class="mt-3 pt-2.5 border-t border-slate-200/60 flex items-center justify-between gap-2 flex-wrap">
                 <div class="min-w-0">${handledBadgeHtml}</div>
                 <div class="flex items-center gap-1.5 flex-wrap justify-end ml-auto">
                   ${taskBtnHtml}
@@ -5545,9 +5681,15 @@
         document.getElementById('detailScheduleMeta').textContent = metaText;
 
         const me = getCurrentUser();
+        const canEditSchedule = canEditCategory('schedule');
+        const canDeleteSchedule = canEditSchedule && !!(me && (me.isAdmin === true || (sch.createdBy && sch.createdBy === me.name)));
+        const editBtn = document.getElementById('detailEditBtn');
+        if (editBtn) {
+          editBtn.classList.toggle('hidden', !canEditSchedule);
+        }
         const delBtn = document.getElementById('detailDeleteBtn');
         if (delBtn) {
-          delBtn.classList.toggle('hidden', !(me && me.isAdmin === true));
+          delBtn.classList.toggle('hidden', !canDeleteSchedule);
         }
 
         document.getElementById('scheduleDetailModal').classList.remove('hidden');
@@ -5559,6 +5701,10 @@
       }
 
       function openScheduleFormModal(editTarget) {
+        if (!canEditCategory('schedule')) {
+          showToast('배송스케쥴 열람 전용 권한입니다.');
+          return;
+        }
         const user = getCurrentUser();
         const errEl = document.getElementById('scheduleFormError');
         errEl.classList.add('hidden');
@@ -5601,6 +5747,10 @@
       }
 
       function openDispatchCompleteModal(delivery) {
+        if (!canEditCategory('schedule')) {
+          showToast('배송스케쥴 열람 전용 권한입니다.');
+          return;
+        }
         if (!delivery) return;
         const user = getCurrentUser();
         state.completingDelivery = delivery;
@@ -5698,6 +5848,10 @@
       function submitFieldReport() {
         const user = getCurrentUser();
         if (!user || !db) return;
+        if (!canEditCategory('schedule')) {
+          showToast('배송스케쥴 열람 전용 권한입니다.');
+          return;
+        }
         const input = document.getElementById('fieldReportInput');
         if (!input) return;
         const content = input.value.trim();
@@ -5780,6 +5934,8 @@
             });
           })
           .then(function (newNotice) {
+            state.noticeComposerOpen = false;
+            syncNoticeComposerUI();
             if (isCategoryNotificationEnabled('field')) {
               playAlertSound(newNotice.isUrgent, 'field');
               triggerVibration(newNotice.isUrgent, 'field');
@@ -5883,8 +6039,14 @@
       function openMinsokClosingModal() {
         const key = state.selectedCalDate || getDateKey();
         state.minsokClosingDate = key;
+        const canEditSchedule = canEditCategory('schedule');
         const textarea = document.getElementById('minsokClosingTextarea');
-        if (textarea) textarea.blur();
+        if (textarea) {
+          textarea.blur();
+          textarea.readOnly = !canEditSchedule;
+        }
+        const saveBtn = document.getElementById('minsokClosingSaveBtn');
+        if (saveBtn) saveBtn.classList.toggle('hidden', !canEditSchedule);
         loadMinsokClosingIntoModal(key);
         const modal = document.getElementById('minsokClosingModal');
         if (modal) modal.classList.remove('hidden');
@@ -6013,7 +6175,7 @@
           errEl.classList.add('hidden');
           document.getElementById('loginPassword').value = '';
           persistLoginSession(found.name, autoLogin);
-          state.activeTab = 'officeField';
+          state.activeTab = getFirstAllowedTab(found);
           renderApp();
           showToast(`${found.name}님 환영합니다!`);
         });
@@ -6586,6 +6748,10 @@
 
         // --- 하단 고정 탭 전환 ---
         document.getElementById('tabOfficeFieldBtn').addEventListener('click', function () {
+          if (!canAccessTab('officeField')) {
+            showToast('배송스케쥴 접근 권한이 없습니다.');
+            return;
+          }
           state.activeTab = 'officeField';
           renderTabUI();
         });
@@ -6598,6 +6764,10 @@
         const tabFrozenBtnEl = document.getElementById('tabFrozenBtn');
         if (tabFrozenBtnEl) {
           tabFrozenBtnEl.addEventListener('click', function () {
+            if (!canAccessTab('frozen')) {
+              showToast('재고 접근 권한이 없습니다.');
+              return;
+            }
             state.activeTab = 'frozen';
             renderTabUI();
           });
@@ -6606,6 +6776,10 @@
         const tabRibsBtnEl = document.getElementById('tabRibsBtn');
         if (tabRibsBtnEl) {
           tabRibsBtnEl.addEventListener('click', function () {
+            if (!canAccessTab('ribs')) {
+              showToast('짝갈비/생고기 접근 권한이 없습니다.');
+              return;
+            }
             state.activeTab = 'ribs';
             renderTabUI();
           });
@@ -6614,8 +6788,8 @@
         const tabHanwooSpecBtnEl = document.getElementById('tabHanwooSpecBtn');
         if (tabHanwooSpecBtnEl) {
           tabHanwooSpecBtnEl.addEventListener('click', function () {
-            if (!canAccessHanwooSpec(getCurrentUser())) {
-              showToast('관리자 또는 한우정리 파트만 접근할 수 있습니다.');
+            if (!canAccessTab('hanwooSpec')) {
+              showToast('한우스펙&발주 접근 권한이 없습니다.');
               return;
             }
             state.activeTab = 'hanwooSpec';
@@ -6626,8 +6800,27 @@
         const tabReturnsBtnEl = document.getElementById('tabReturnsBtn');
         if (tabReturnsBtnEl) {
           tabReturnsBtnEl.addEventListener('click', function () {
+            if (!canAccessTab('returns')) {
+              showToast('반품관리 접근 권한이 없습니다.');
+              return;
+            }
             state.activeTab = 'returns';
             renderTabUI();
+          });
+        }
+
+        // --- 알림 작성창 접기/펼치기 ---
+        const toggleNoticeComposerBtn = document.getElementById('toggleNoticeComposerBtn');
+        if (toggleNoticeComposerBtn) {
+          toggleNoticeComposerBtn.addEventListener('click', function () {
+            state.noticeComposerOpen = !state.noticeComposerOpen;
+            syncNoticeComposerUI();
+            if (state.noticeComposerOpen) {
+              setTimeout(function () {
+                const inp = document.getElementById('noticeInput');
+                if (inp) inp.focus();
+              }, 40);
+            }
           });
         }
 
@@ -6705,6 +6898,10 @@
           closingSaveBtn.addEventListener('click', function () {
             const user = getCurrentUser();
             if (!user || !db) return;
+            if (!canEditCategory('schedule')) {
+              showToast('배송스케쥴 열람 전용 권한입니다.');
+              return;
+            }
             const ta = document.getElementById('minsokClosingTextarea');
             const content = ta ? ta.value.trim() : '';
             const dateKey = state.minsokClosingDate || getDateKey();
@@ -6765,12 +6962,13 @@
 
         document.getElementById('detailDeleteBtn').addEventListener('click', function () {
           const me = getCurrentUser();
-          if (!me || me.isAdmin !== true) {
-            showToast('관리자만 일정을 삭제할 수 있습니다.');
-            return;
-          }
           if (!state.viewingSchedule || !db) return;
           const { schedule } = state.viewingSchedule;
+          const canDeleteThis = canEditCategory('schedule') && !!(me && (me.isAdmin === true || (schedule.createdBy && schedule.createdBy === me.name)));
+          if (!canDeleteThis) {
+            showToast('본인이 작성한 일정 또는 관리자만 삭제할 수 있습니다.');
+            return;
+          }
           closeScheduleDetailModal();
           openConfirmModal({
             title: '일정 삭제',
@@ -7041,6 +7239,10 @@
           // [배송대기] 배차 취소 (배송대기 상태로 되돌리기 + 연동된 캘린더 일정 함께 삭제)
           const undoDeliveryBtn = e.target.closest('[data-undo-delivery]');
           if (undoDeliveryBtn) {
+            if (!canEditCategory('schedule')) {
+              showToast('배송스케쥴 열람 전용 권한입니다.');
+              return;
+            }
             if (!db) return;
             const id = undoDeliveryBtn.dataset.undoDelivery;
             const user = getCurrentUser();
@@ -7090,6 +7292,10 @@
           // [배송대기] 수정 버튼 클릭
           const editDeliveryBtn = e.target.closest('[data-edit-delivery]');
           if (editDeliveryBtn) {
+            if (!canEditCategory('schedule')) {
+              showToast('배송스케쥴 열람 전용 권한입니다.');
+              return;
+            }
             const id = editDeliveryBtn.dataset.editDelivery;
             const user = getCurrentUser();
             if (!user) return;
@@ -7116,6 +7322,10 @@
           // [배송대기] 수정 저장
           const saveDeliveryBtn = e.target.closest('[data-save-delivery]');
           if (saveDeliveryBtn) {
+            if (!canEditCategory('schedule')) {
+              showToast('배송스케쥴 열람 전용 권한입니다.');
+              return;
+            }
             if (!db) return;
             const id = saveDeliveryBtn.dataset.saveDelivery;
             const user = getCurrentUser();
@@ -7144,6 +7354,10 @@
           // [배송대기] 삭제 버튼 클릭 (작성자 본인 또는 관리자)
           const delDeliveryBtn = e.target.closest('[data-delete-delivery]');
           if (delDeliveryBtn) {
+            if (!canEditCategory('schedule')) {
+              showToast('배송스케쥴 열람 전용 권한입니다.');
+              return;
+            }
             if (!db) return;
             const id = delDeliveryBtn.dataset.deleteDelivery;
             const user = getCurrentUser();
@@ -7264,6 +7478,19 @@
           const handleBtn = e.target.closest('[data-handle-notice]');
           if (handleBtn) {
             handleNoticeByCurrentUser(handleBtn.dataset.handleNotice);
+            return;
+          }
+
+          const cardToggleEl = e.target.closest('[data-toggle-notice-card]');
+          if (cardToggleEl) {
+            const id = cardToggleEl.dataset.toggleNoticeCard;
+            if (state.expandedNoticeIds.has(id)) {
+              state.expandedNoticeIds.delete(id);
+            } else {
+              state.expandedNoticeIds.add(id);
+            }
+            const me = getCurrentUser();
+            if (me) renderFieldTab(me);
             return;
           }
 
@@ -7413,6 +7640,10 @@
                 setTimeout(function () { scrollToNoticeCard(banner.dataset.noticeId); }, 100);
               }
             } else if (kind === 'pendingDelivery') {
+              if (!canAccessTab('officeField', me)) {
+                showToast('배송스케쥴 접근 권한이 없습니다.');
+                return;
+              }
               state.activeTab = 'officeField';
               renderTabUI();
               renderOfficeFieldTab(me);
@@ -7421,6 +7652,10 @@
                 if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }, 100);
             } else if (kind === 'pendingReturns') {
+              if (!canAccessTab('returns', me)) {
+                showToast('반품관리 접근 권한이 없습니다.');
+                return;
+              }
               state.activeTab = 'returns';
               renderTabUI();
               if (window.MinsokReturns && typeof window.MinsokReturns.jumpToTodayPending === 'function') {
@@ -7601,6 +7836,10 @@
           if (submitBtn) {
             const sc = submitBtn.dataset.cmtScope;
             if (sc !== 'delivery' && sc !== 'notice') return;
+            if (sc === 'delivery' && !canEditCategory('schedule')) {
+              showToast('배송스케쥴 열람 전용 권한입니다.');
+              return true;
+            }
             submitIndexCardComment(sc, submitBtn.dataset.cmtId);
             return true;
           }
@@ -7609,6 +7848,10 @@
           if (delBtn) {
             const sc = delBtn.dataset.cmtScope;
             if (sc !== 'delivery' && sc !== 'notice') return;
+            if (sc === 'delivery' && !canEditCategory('schedule')) {
+              showToast('배송스케쥴 열람 전용 권한입니다.');
+              return true;
+            }
             deleteIndexCardComment(sc, delBtn.dataset.cmtId, delBtn.dataset.cmtCid);
             return true;
           }
@@ -7621,6 +7864,10 @@
           if (!inp) return;
           const sc = inp.dataset.cmtScope;
           if (sc !== 'delivery' && sc !== 'notice') return;
+          if (sc === 'delivery' && !canEditCategory('schedule')) {
+            showToast('배송스케쥴 열람 전용 권한입니다.');
+            return;
+          }
           e.preventDefault();
           submitIndexCardComment(sc, inp.dataset.cmtId);
         }
