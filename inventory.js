@@ -78,8 +78,41 @@
     };
   }
 
+  // 냉장한돈 25개 품목 (엑셀 합계 박스 <-> 쇼핑몰 친한돈 냉장 매칭 및 품목별 부족 기준 '이하')
+  const CHILLED_HANDON_CONFIG = [
+    // 삼겹 · 목심 (10개)
+    { group: 'belly', name: '삼겹살', excelNames: ['삼겹'], shopNames: ['삼겹살'], limit: 20 },
+    { group: 'belly', name: '삼겹살 (암돼지)', excelNames: ['암삼겹'], shopNames: ['삼겹살(암돼지)'], limit: 20 },
+    { group: 'belly', name: '명품삼겹', excelNames: ['명품삼겹'], shopNames: ['친한돈명품삼겹(선별/2판/미추리제거)', '친한돈명품삼겹'], limit: 10 },
+    { group: 'belly', name: '미박삼겹살', excelNames: ['미삼겹'], shopNames: ['미박삼겹살'], limit: 10 },
+    { group: 'belly', name: '미박삼겹살 (암돼지)', excelNames: ['암미삼겹'], shopNames: ['미박삼겹살(암돼지)'], limit: 10 },
+    { group: 'belly', name: '수육용 미박삼겹살', alias: '미삼B', excelNames: ['미삼B'], shopNames: ['수육용 미박삼겹살'], limit: 15 },
+    { group: 'belly', name: '미박삼겹 (3분할)', alias: '미삼B 분할', excelNames: ['미삼B 분할', '미삼B분할'], shopNames: ['미박삼겹(3분할)'], limit: 10 },
+    { group: 'belly', name: '목심', excelNames: ['목심'], shopNames: ['목심'], limit: 20 },
+    { group: 'belly', name: '목심 (암돼지)', excelNames: ['암목심'], shopNames: ['목심(암돼지)'], limit: 20 },
+    { group: 'belly', name: '수육용 목심', alias: '목심B', excelNames: ['목심B'], shopNames: ['수육용 목심'], limit: 20 },
+
+    // 정육 · 특수부위 (15개)
+    { group: 'butcher', name: '앞다리', excelNames: ['앞다리'], shopNames: ['앞다리'], limit: 25 },
+    { group: 'butcher', name: '미박앞다리', excelNames: ['미박앞다리'], shopNames: ['미박앞다리'], limit: 25 },
+    { group: 'butcher', name: '도깨비살', excelNames: ['도깨비살'], shopNames: ['앞다리(도깨비살)'], limit: 10 },
+    { group: 'butcher', name: '갈비', excelNames: ['갈비'], shopNames: ['갈비'], limit: 15 },
+    { group: 'butcher', name: '후지 (뒷다리)', excelNames: ['뒷다리'], shopNames: ['뒷다리'], limit: 10 },
+    { group: 'butcher', name: '미후지 (미박뒷다리)', excelNames: ['미박뒷다리'], shopNames: ['미박뒷다리'], limit: 10 },
+    { group: 'butcher', name: '등심', excelNames: ['등심'], shopNames: ['등심'], limit: 10 },
+    { group: 'butcher', name: '안심', excelNames: ['안심'], shopNames: ['안심'], limit: 10 },
+    { group: 'butcher', name: '뒷사태 (속사태)', excelNames: ['뒷사태'], shopNames: ['뒷사태(속사태)'], limit: 10 },
+    { group: 'butcher', name: '미박뒷사태 (속사태)', excelNames: ['미박뒷사태'], shopNames: ['미박뒷사태(속사태)'], limit: 15 },
+    { group: 'butcher', name: '등갈비', excelNames: ['등갈비'], shopNames: ['등갈비'], limit: 10 },
+    { group: 'butcher', name: '등심덧살', excelNames: ['등심덧살'], shopNames: ['등심덧살'], limit: 10 },
+    { group: 'butcher', name: '갈매기살', excelNames: ['갈매기'], shopNames: ['갈매기살'], limit: 10 },
+    { group: 'butcher', name: '항정살', excelNames: ['항정'], shopNames: ['항정살'], limit: 10 },
+    { group: 'butcher', name: '돈정육 (잡육)', excelNames: ['정육'], shopNames: ['돈정육(잡육/냉장)', '돈정육'], limit: 10 }
+  ];
+
   const invState = {
-    subTab: 'hanwoo', // 'hanwoo' | 'handon'
+    subTab: 'hanwoo', // 'hanwoo' | 'handon' | 'chilled'
+    chilledFilter: 'all', // 'all' | 'hasStock' | 'shortage'
     hanwoo: createDefaultHanwooData(),
     handon: createDefaultHandonData(),
     hanwooDirty: false,
@@ -87,8 +120,8 @@
     handonReorderMode: false,
     handonMoveSourceId: null,
     dragSourceId: null,
-    // 온라인 사이트(minsokmeat.com/shopin) 실시간 냉동재고 비교 상태 (Firebase 사용량 0건)
-    shopStock: null, // { fetchedAt, hanwoo: [], handon: [] }
+    // 온라인 사이트(minsokmeat.com/shopin) 및 회사 PC 엑셀 실시간 재고 비교 상태
+    shopStock: null, // { fetchedAt, hanwoo: [], handon: [], chilledShop: [], chilledExcel: [], chilledExcelMtime: 0 }
     shopStockLoading: false,
     shopStockError: '',
     shopStockLastTryAt: 0,
@@ -115,6 +148,7 @@
   function normStockName(name) {
     return String(name || '')
       .replace(/-(sale|new)\s*$/i, '')
+      .replace(/-+\s*$/, '')
       .replace(/\s+/g, '')
       .toLowerCase();
   }
@@ -432,6 +466,99 @@
     return { byId: byId, alerts: alerts };
   }
 
+  // 냉장한돈 엑셀 합계 박스 vs 쇼핑몰(친한돈 냉장) 비교표 생성 (기준: 보유 재고 > 0 이고 쇼핑몰 <= 품목별 기준)
+  function evaluateChilledHandonComparison() {
+    const stock = invState.shopStock;
+    const excelList = stock && Array.isArray(stock.chilledExcel) ? stock.chilledExcel : [];
+    const shopList = stock && Array.isArray(stock.chilledShop) ? stock.chilledShop : [];
+    const hasData = Boolean(stock && (excelList.length > 0 || shopList.length > 0));
+
+    const excelMap = {};
+    excelList.forEach(function (it) {
+      const k = normStockName(it.name);
+      if (!k) return;
+      const q = Number(it.qty);
+      excelMap[k] = Number.isFinite(q) ? q : 0;
+    });
+
+    const shopMap = {};
+    shopList.forEach(function (it) {
+      const k1 = normStockName(it.name);
+      const k2 = normStockName(it.rawName);
+      const q = Number(it.qty);
+      const safeQty = Number.isFinite(q) ? q : 0;
+      if (k1 && !(k1 in shopMap)) shopMap[k1] = { name: it.name, qty: safeQty };
+      if (k2 && !(k2 in shopMap)) shopMap[k2] = { name: it.name, qty: safeQty };
+    });
+
+    const rows = [];
+    const alerts = [];
+
+    CHILLED_HANDON_CONFIG.forEach(function (cfg) {
+      let excelQty = 0;
+      let excelFound = false;
+      for (let i = 0; i < cfg.excelNames.length; i++) {
+        const ek = normStockName(cfg.excelNames[i]);
+        if (ek in excelMap) {
+          excelQty = excelMap[ek];
+          excelFound = true;
+          break;
+        }
+      }
+
+      let shopItem = null;
+      for (let i = 0; i < cfg.shopNames.length; i++) {
+        const sk = normStockName(cfg.shopNames[i]);
+        if (sk in shopMap) {
+          shopItem = shopMap[sk];
+          break;
+        }
+      }
+      // 명품삼겹·돈정육 등 괄호 설명이 바뀔 수 있는 긴 고유명만 보조 부분일치 허용
+      if (!shopItem && shopList.length > 0) {
+        for (let i = 0; i < cfg.shopNames.length; i++) {
+          const sk = normStockName(cfg.shopNames[i]);
+          if (sk.length >= 4) {
+            const hit = shopList.find(function (it) {
+              return normStockName(it.name).indexOf(sk) === 0;
+            });
+            if (hit) {
+              shopItem = { name: hit.name, qty: Number.isFinite(Number(hit.qty)) ? Number(hit.qty) : 0 };
+              break;
+            }
+          }
+        }
+      }
+
+      const shopQty = shopItem ? shopItem.qty : null;
+      const needUpload = excelQty > 0 && shopQty !== null && shopQty <= cfg.limit;
+      const row = {
+        group: cfg.group,
+        name: cfg.name,
+        alias: cfg.alias || '',
+        limit: cfg.limit,
+        stock: excelQty,
+        excelFound: excelFound,
+        shop: shopQty,
+        shopName: shopItem ? shopItem.name : '',
+        needUpload: needUpload
+      };
+      rows.push(row);
+      if (needUpload) {
+        alerts.push(row);
+      }
+    });
+
+    return {
+      rows: rows,
+      alerts: alerts,
+      hasData: hasData,
+      excelCount: excelList.length,
+      shopCount: shopList.length,
+      excelMtime: stock ? Number(stock.chilledExcelMtime || 0) : 0
+    };
+  }
+
   function renderInlineWebBadge(info) {
     if (!info) return '';
     if (info.needUpload) {
@@ -461,6 +588,8 @@
     if (!d) return null;
     let hw = [];
     let hd = [];
+    let chilledShop = [];
+    let chilledExcel = [];
     try {
       if (Array.isArray(d.hanwoo)) hw = d.hanwoo;
       else if (typeof d.hanwooJson === 'string' && d.hanwooJson) hw = JSON.parse(d.hanwooJson);
@@ -469,10 +598,21 @@
       if (Array.isArray(d.handon)) hd = d.handon;
       else if (typeof d.handonJson === 'string' && d.handonJson) hd = JSON.parse(d.handonJson);
     } catch (e) {}
+    try {
+      if (Array.isArray(d.chilledShop)) chilledShop = d.chilledShop;
+      else if (typeof d.chilledShopJson === 'string' && d.chilledShopJson) chilledShop = JSON.parse(d.chilledShopJson);
+    } catch (e) {}
+    try {
+      if (Array.isArray(d.chilledExcel)) chilledExcel = d.chilledExcel;
+      else if (typeof d.chilledExcelJson === 'string' && d.chilledExcelJson) chilledExcel = JSON.parse(d.chilledExcelJson);
+    } catch (e) {}
     return {
       fetchedAt: Number(d.fetchedAt || Date.now()),
       hanwoo: Array.isArray(hw) ? hw : [],
-      handon: Array.isArray(hd) ? hd : []
+      handon: Array.isArray(hd) ? hd : [],
+      chilledShop: Array.isArray(chilledShop) ? chilledShop : [],
+      chilledExcel: Array.isArray(chilledExcel) ? chilledExcel : [],
+      chilledExcelMtime: Number(d.chilledExcelMtime || 0)
     };
   }
 
@@ -851,7 +991,7 @@
     }).join('');
 
     return `
-      ${renderShopSyncBanner(alerts, '한우')}
+      ${renderShopSyncBanner(alerts, '냉동한우')}
 
       <!-- 상단 상태/저장 바 -->
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
@@ -1042,7 +1182,7 @@
       : '';
 
     return `
-      ${renderShopSyncBanner(alerts, '한돈')}
+      ${renderShopSyncBanner(alerts, '냉동한돈')}
 
       <!-- 상단 상태/저장 바 -->
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
@@ -1104,45 +1244,268 @@
     `;
   }
 
+  function formatChilledExcelTime(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${m}/${day} ${hh}:${mm}`;
+  }
+
+  function renderChilledRowHtml(item) {
+    const isShort = item.needUpload;
+    const hasStock = item.stock > 0;
+    const rowClass = isShort ? 'bg-rose-50/70' : 'bg-white hover:bg-slate-50';
+    const nameClass = isShort
+      ? 'font-extrabold text-[#B30E2A]'
+      : hasStock
+        ? 'font-bold text-slate-900'
+        : 'font-medium text-slate-500';
+
+    const stockDisplay = hasStock
+      ? `<span class="font-extrabold text-slate-900">${formatStockNum(item.stock)}</span><span class="text-[11px] font-normal text-slate-400 ml-0.5">박스</span>`
+      : '<span class="text-slate-300">-</span>';
+
+    const shopNumClass = isShort
+      ? 'font-extrabold text-[#B30E2A]'
+      : hasStock
+        ? 'font-extrabold text-slate-900'
+        : 'font-semibold text-slate-500';
+
+    const shopValText = item.shop === null ? '-' : formatStockNum(item.shop);
+
+    let badge = '';
+    if (isShort) {
+      badge = '<span class="inline-block px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-[#B30E2A] text-white">보충 필요</span>';
+    } else if (hasStock) {
+      badge = '<span class="inline-block px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700">충분</span>';
+    } else {
+      badge = '<span class="text-[11px] text-slate-400">재고 없음</span>';
+    }
+
+    const aliasHtml = item.alias
+      ? `<span class="ml-1 text-[11px] font-normal text-slate-400">${esc(item.alias)}</span>`
+      : '';
+
+    return `
+      <tr class="${rowClass} transition">
+        <td class="py-2.5 pl-4 pr-2 ${nameClass} truncate" title="${esc(item.name)}${item.shopName ? ' / 쇼핑몰: ' + esc(item.shopName) : ''}">
+          ${esc(item.name)}${aliasHtml}
+        </td>
+        <td class="py-2.5 px-2 text-right whitespace-nowrap" style="font-variant-numeric:tabular-nums;">${stockDisplay}</td>
+        <td class="py-2.5 px-2 text-right whitespace-nowrap leading-tight" style="font-variant-numeric:tabular-nums;">
+          <span class="${shopNumClass}">${shopValText}</span>
+          <span class="block text-[10px] text-slate-400 font-medium">기준 ${item.limit}↓</span>
+        </td>
+        <td class="py-2.5 pl-2 pr-4 text-center whitespace-nowrap">${badge}</td>
+      </tr>
+    `;
+  }
+
+  function renderChilledHandonHtml(chComp) {
+    const stock = invState.shopStock;
+    const loading = invState.shopStockLoading;
+    const err = invState.shopStockError;
+    const rows = (chComp && chComp.rows) || [];
+    const alerts = (chComp && chComp.alerts) || [];
+    const hasData = Boolean(chComp && chComp.hasData);
+    const hasStockCount = rows.filter(function (r) { return r.stock > 0; }).length;
+    const filter = invState.chilledFilter || 'all';
+
+    let bannerBody = '';
+    if (loading && !hasData) {
+      bannerBody = '<p class="text-xs font-bold text-slate-500">냉장한돈 재고 데이터를 불러오는 중...</p>';
+    } else if (err && !hasData) {
+      bannerBody = `<p class="text-xs font-bold text-red-600">${esc(err)}</p>`;
+    } else if (!hasData) {
+      bannerBody = '<p class="text-xs font-bold text-slate-500">회사 PC 자동 연동 대기 중입니다. (5분마다 자동 업데이트)</p>';
+    } else if (alerts.length > 0) {
+      const chips = alerts.map(function (a) {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-red-300 text-red-700 text-[11px] font-extrabold shadow-2xs"><span>${esc(a.name)}</span><span class="text-slate-500 font-bold">(보유 ${formatStockNum(a.stock)} · 쇼핑몰 ${formatStockNum(a.shop)} / ${a.limit} 이하)</span></span>`;
+      }).join('');
+      bannerBody = `
+        <div class="rounded-xl bg-red-50 border border-red-200 p-3 space-y-2">
+          <p class="text-xs font-extrabold text-[#B30E2A]">쇼핑몰 재고 보충 필요 · 냉장한돈 (${alerts.length}건 · 품목별 기준 이하)</p>
+          <div class="flex flex-wrap gap-1.5">${chips}</div>
+        </div>
+      `;
+    } else {
+      bannerBody = `
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-extrabold text-emerald-800">
+          보유 중인 냉장한돈 품목의 쇼핑몰 수량이 모두 기준을 초과해 충분합니다.
+        </div>
+      `;
+    }
+
+    const filtered = rows.filter(function (r) {
+      if (filter === 'hasStock') return r.stock > 0;
+      if (filter === 'shortage') return r.needUpload;
+      return true;
+    });
+    const belly = filtered.filter(function (r) { return r.group === 'belly'; });
+    const butcher = filtered.filter(function (r) { return r.group === 'butcher'; });
+
+    const fBtnCls = function (key) {
+      return filter === key
+        ? 'px-3 py-2 rounded-xl text-xs font-extrabold bg-slate-900 text-white cursor-pointer transition'
+        : 'px-3 py-2 rounded-xl text-xs font-extrabold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 cursor-pointer transition';
+    };
+
+    const excelTimeLabel = chComp && chComp.excelMtime
+      ? `엑셀 저장 ${formatChilledExcelTime(chComp.excelMtime)}`
+      : '';
+
+    const cardsHtml = filtered.length === 0
+      ? `
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm py-10 px-4 text-center">
+          <p class="text-xs sm:text-sm font-bold text-slate-600">해당 조건의 품목이 없습니다.</p>
+          <button type="button" data-chilled-filter="all" class="mt-3 px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer transition">
+            전체 품목 보기
+          </button>
+        </div>
+      `
+      : `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
+          ${belly.length > 0 ? `
+            <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+              <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
+                <h3 class="text-xs sm:text-sm font-extrabold">삼겹 · 목심</h3>
+                <span class="text-[11px] text-slate-300">${belly.length}개 품목</span>
+              </div>
+              <table class="w-full text-left border-collapse table-fixed">
+                <thead>
+                  <tr class="border-b border-slate-200 bg-slate-50 text-[11px] sm:text-xs text-slate-500">
+                    <th class="py-2 pl-4 pr-2 font-bold">품목</th>
+                    <th class="py-2 px-2 font-bold text-right w-[74px] sm:w-[82px]">보유 재고</th>
+                    <th class="py-2 px-2 font-bold text-right w-[78px] sm:w-[88px]">쇼핑몰</th>
+                    <th class="py-2 pl-2 pr-4 font-bold text-center w-[74px] sm:w-[82px]">상태</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-xs sm:text-sm">
+                  ${belly.map(renderChilledRowHtml).join('')}
+                </tbody>
+              </table>
+            </section>
+          ` : ''}
+
+          ${butcher.length > 0 ? `
+            <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+              <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
+                <h3 class="text-xs sm:text-sm font-extrabold">정육 · 특수부위</h3>
+                <span class="text-[11px] text-slate-300">${butcher.length}개 품목</span>
+              </div>
+              <table class="w-full text-left border-collapse table-fixed">
+                <thead>
+                  <tr class="border-b border-slate-200 bg-slate-50 text-[11px] sm:text-xs text-slate-500">
+                    <th class="py-2 pl-4 pr-2 font-bold">품목</th>
+                    <th class="py-2 px-2 font-bold text-right w-[74px] sm:w-[82px]">보유 재고</th>
+                    <th class="py-2 px-2 font-bold text-right w-[78px] sm:w-[88px]">쇼핑몰</th>
+                    <th class="py-2 pl-2 pr-4 font-bold text-center w-[74px] sm:w-[82px]">상태</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-xs sm:text-sm">
+                  ${butcher.map(renderChilledRowHtml).join('')}
+                </tbody>
+              </table>
+            </section>
+          ` : ''}
+        </div>
+      `;
+
+    return `
+      <!-- 쇼핑몰 실시간 재고 비교 카드 -->
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 flex-wrap min-w-0">
+            <span class="text-xs font-extrabold text-slate-900">쇼핑몰 실시간 재고 비교</span>
+            ${stock ? `<span class="text-[11px] font-semibold text-slate-400">${esc(formatClockOnly(stock.fetchedAt))} 자동 연동${excelTimeLabel ? ' · ' + esc(excelTimeLabel) : ''}</span>` : ''}
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-inv-refresh-shop="1"
+              ${loading ? 'disabled' : ''}
+              class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-extrabold cursor-pointer transition disabled:opacity-50"
+            >
+              ${loading ? '조회 중...' : '새로고침'}
+            </button>
+          </div>
+        </div>
+        ${bannerBody}
+      </div>
+
+      <!-- 보기 필터 바 -->
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="inline-flex items-center gap-1.5 flex-wrap">
+          <button type="button" data-chilled-filter="all" class="${fBtnCls('all')}">전체 품목 (${rows.length})</button>
+          <button type="button" data-chilled-filter="hasStock" class="${fBtnCls('hasStock')}">보유 재고 있음 (${hasStockCount})</button>
+          <button type="button" data-chilled-filter="shortage" class="${fBtnCls('shortage')}">보충 필요만 (${alerts.length})</button>
+        </div>
+        <span class="text-[11px] font-medium text-slate-400">* 보유 재고가 있고 쇼핑몰 수량이 기준 이하일 때 보충 표시</span>
+      </div>
+
+      ${cardsHtml}
+    `;
+  }
+
   function render() {
     const container = document.getElementById('frozenTabPanel');
     if (!container) return;
 
     const editable = canEditFrozenInventory();
     const isHanwoo = invState.subTab === 'hanwoo';
+    const isHandon = invState.subTab === 'handon';
+    const isChilled = invState.subTab === 'chilled';
     const hwComp = evaluateHanwooComparison();
     const hdComp = evaluateHandonComparison();
+    const chComp = evaluateChilledHandonComparison();
     const hwAlertCnt = hwComp.alerts.length;
     const hdAlertCnt = hdComp.alerts.length;
+    const chAlertCnt = chComp.alerts.length;
 
     const headerHtml = `
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 flex items-center justify-between gap-2 flex-wrap">
-        <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1 flex-wrap">
           <button
             type="button"
             data-inv-subtab="hanwoo"
-            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHanwoo ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHanwoo ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
           >
-            <span>🐄 한우</span>
+            <span>🐄 냉동한우</span>
             ${hwAlertCnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isHanwoo ? 'bg-white text-[#B30E2A]' : 'bg-red-600 text-white'}">${hwAlertCnt}</span>` : ''}
           </button>
           <button
             type="button"
             data-inv-subtab="handon"
-            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${!isHanwoo ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHandon ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
           >
-            <span>🐷 한돈</span>
-            ${hdAlertCnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${!isHanwoo ? 'bg-white text-[#B30E2A]' : 'bg-red-600 text-white'}">${hdAlertCnt}</span>` : ''}
+            <span>🐷 냉동한돈</span>
+            ${hdAlertCnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isHandon ? 'bg-white text-[#B30E2A]' : 'bg-red-600 text-white'}">${hdAlertCnt}</span>` : ''}
+          </button>
+          <button
+            type="button"
+            data-inv-subtab="chilled"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isChilled ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+          >
+            <span>🥩 냉장한돈</span>
+            ${chAlertCnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isChilled ? 'bg-white text-[#B30E2A]' : 'bg-red-600 text-white'}">${chAlertCnt}</span>` : ''}
           </button>
         </div>
 
-        <span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border ${editable ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-slate-50 text-slate-500 border-slate-200'}">
-          ${editable ? '✏️ 수정 가능 (관리자 · 냉동)' : '👀 열람 전용'}
-        </span>
+        ${isChilled
+          ? '<span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border bg-slate-50 text-slate-600 border-slate-200">5분 자동 연동 (엑셀 · 쇼핑몰)</span>'
+          : `<span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border ${editable ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-slate-50 text-slate-500 border-slate-200'}">${editable ? '✏️ 수정 가능 (관리자 · 냉동)' : '👀 열람 전용'}</span>`
+        }
       </div>
     `;
 
-    container.innerHTML = headerHtml + (isHanwoo ? renderHanwooHtml(editable, hwComp) : renderHandonHtml(editable, hdComp));
+    const bodyHtml = isHanwoo
+      ? renderHanwooHtml(editable, hwComp)
+      : (isHandon ? renderHandonHtml(editable, hdComp) : renderChilledHandonHtml(chComp));
+
+    container.innerHTML = headerHtml + bodyHtml;
   }
 
   function bindContainerEvents() {
@@ -1161,6 +1524,13 @@
         invState.subTab = subBtn.dataset.invSubtab;
         invState.handonReorderMode = false;
         invState.handonMoveSourceId = null;
+        render();
+        return;
+      }
+
+      const chilledFilterBtn = e.target.closest('[data-chilled-filter]');
+      if (chilledFilterBtn) {
+        invState.chilledFilter = chilledFilterBtn.dataset.chilledFilter || 'all';
         render();
         return;
       }

@@ -1,6 +1,6 @@
 _backup_*/
 .shop_sync_state.json
 .shop_sync_last.log
-
-
-
+.chilled_excel_path.txt
+*.xlsx
+~$*
