@@ -29,7 +29,7 @@
       background-color: #F4F6F9;
       color: #111827;
       font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
-      overflow-x: hidden;
+      overflow-x: clip;
     }
     .no-scrollbar::-webkit-scrollbar {
       display: none;
@@ -411,6 +411,14 @@
   </style>
 </head>
 <body class="bg-[#F4F6F9] text-slate-900 min-h-screen">
+
+  <!-- 아이폰/PWA 당겨서 새로고침(Pull-to-Refresh) 인디케이터 -->
+  <div id="iosPtrIndicator" class="pointer-events-none fixed top-0 left-1/2 -translate-x-1/2 z-[95] opacity-0 transition-opacity duration-150" style="transform: translate(-50%, -48px);">
+    <div class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-900/90 text-white text-[11.5px] font-bold shadow-lg backdrop-blur">
+      <span id="iosPtrIcon" class="inline-block transition-transform duration-150">↓</span>
+      <span id="iosPtrText">당겨서 새로고침</span>
+    </div>
+  </div>
 
   <!-- 실시간 상단 푸시 팝업 배너 -->
   <div id="pushBanner" class="hidden rounded-2xl shadow-2xl border-2 border-[#B30E2A]/30 p-3.5 cursor-pointer" role="alert">
@@ -8573,6 +8581,100 @@
         }
       }
 
+      // 아이폰(iOS) 및 홈 화면 웹앱(PWA standalone) 전용 당겨서 새로고침
+      function initIosPullToRefresh() {
+        const ua = navigator.userAgent || '';
+        const isIOS = /iP(hone|ad|od)/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const isStandalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        if (!isIOS && !isStandalone) return;
+
+        const indicator = document.getElementById('iosPtrIndicator');
+        const iconEl = document.getElementById('iosPtrIcon');
+        const textEl = document.getElementById('iosPtrText');
+        if (!indicator) return;
+
+        let startX = 0;
+        let startY = 0;
+        let pulling = false;
+        let ready = false;
+        const THRESHOLD = 72;
+
+        function hasOpenOverlay() {
+          const overlays = document.querySelectorAll('.fixed.inset-0:not(.hidden)');
+          return overlays.length > 0;
+        }
+        function isInsideScrolledChild(el) {
+          let cur = el;
+          while (cur && cur !== document.body && cur !== document.documentElement) {
+            if (cur.scrollTop > 0) return true;
+            cur = cur.parentElement;
+          }
+          return false;
+        }
+        function resetIndicator() {
+          pulling = false;
+          ready = false;
+          indicator.style.opacity = '0';
+          indicator.style.transform = 'translate(-50%, -48px)';
+          if (iconEl) { iconEl.textContent = '↓'; iconEl.style.transform = 'rotate(0deg)'; }
+          if (textEl) textEl.textContent = '당겨서 새로고침';
+        }
+
+        document.addEventListener('touchstart', function (e) {
+          if (!e.touches || e.touches.length !== 1) return;
+          if ((window.scrollY || document.documentElement.scrollTop || 0) > 2) return;
+          if (hasOpenOverlay()) return;
+          const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+          if (isInsideScrolledChild(e.target)) return;
+
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          pulling = true;
+          ready = false;
+        }, { passive: true });
+
+        document.addEventListener('touchmove', function (e) {
+          if (!pulling || !e.touches || e.touches.length !== 1) return;
+          if ((window.scrollY || document.documentElement.scrollTop || 0) > 2) {
+            resetIndicator();
+            return;
+          }
+          const dx = e.touches[0].clientX - startX;
+          const dy = e.touches[0].clientY - startY;
+          if (dy <= 6 || Math.abs(dy) < Math.abs(dx) * 1.3) {
+            if (dy < -8) resetIndicator();
+            return;
+          }
+          const damped = Math.min(108, dy * 0.55);
+          const yPos = Math.min(64, damped - 24);
+          indicator.style.opacity = String(Math.min(1, damped / 45));
+          indicator.style.transform = `translate(-50%, ${Math.round(yPos)}px)`;
+          ready = damped >= THRESHOLD;
+          if (iconEl) {
+            iconEl.textContent = ready ? '↻' : '↓';
+            iconEl.style.transform = ready ? 'rotate(180deg)' : 'rotate(0deg)';
+          }
+          if (textEl) textEl.textContent = ready ? '놓으면 새로고침' : '당겨서 새로고침';
+        }, { passive: true });
+
+        document.addEventListener('touchend', function () {
+          if (!pulling) return;
+          if (ready) {
+            if (textEl) textEl.textContent = '새로고침 중...';
+            indicator.style.opacity = '1';
+            indicator.style.transform = 'translate(-50%, 16px)';
+            setTimeout(function () { window.location.reload(); }, 120);
+          } else {
+            resetIndicator();
+          }
+          pulling = false;
+          ready = false;
+        }, { passive: true });
+
+        document.addEventListener('touchcancel', resetIndicator, { passive: true });
+      }
+
       window.onload = function () {
         const authLogo = document.getElementById('authLogoSlot');
         const headerLogo = document.getElementById('headerLogoSlot');
@@ -8580,6 +8682,7 @@
         if (headerLogo) headerLogo.innerHTML = createMinsokLogoSvg(54);
 
         bindEvents();
+        initIosPullToRefresh();
         initPushDeepLinkAndForegroundListener();
         initFirestoreListeners();
         if (window.MinsokInventory && typeof window.MinsokInventory.init === 'function') {
