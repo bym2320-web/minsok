@@ -100,6 +100,8 @@
     gradingMemo: '',
     gradingMemoDraft: '',
     uploadingGrade: false,
+    gradeFormOpen: false,
+    gradeMemoOpen: false,
     rolloverOrderId: null,
     rolloverPacked: {}, // { itemId: number }
     updatedAt: null,
@@ -406,6 +408,7 @@
     Promise.all(tasks)
       .then(function (results) {
         hsState.uploadingGrade = false;
+        hsState.gradeFormOpen = false;
         const first = results[0];
         if (results.length === 1 && first) {
           b.showToast(`등급판정서 등록 완료 (${formatBytes(first.origSize)} → ${formatBytes(first.compSize)})`);
@@ -626,20 +629,29 @@
     const sheets = hsState.gradingSheets || [];
     const canAdmin = canEditSpec();
 
+    const showUploadBox = canAdmin && (hsState.gradeFormOpen || hsState.uploadingGrade);
     const uploadCardHtml = `
       <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-2.5">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
             <span class="text-xs sm:text-sm font-extrabold text-slate-900">📄 ${esc(formatDateKo(hsState.selectedDate))} 등급판정서</span>
             <span class="px-2 py-0.5 rounded-full bg-red-50 text-[#B30E2A] text-[10.5px] font-extrabold">${sheets.length}장</span>
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 60일 보관</span>
           </div>
           <div class="flex items-center gap-1.5">
-            ${!canAdmin ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자)</span>' : ''}
-            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 2달(60일) 후 자동 삭제</span>
+            ${!canAdmin ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용</span>' : `
+              <button
+                type="button"
+                data-hs-toggle-grade-form="1"
+                class="px-3.5 py-1.5 rounded-xl ${showUploadBox ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+              >
+                ${showUploadBox ? '접기 ▲' : '+ 등급판정서 등록'}
+              </button>
+            `}
           </div>
         </div>
 
-        ${canAdmin ? `
+        ${showUploadBox ? `
           <label class="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl border-2 border-dashed border-[#B30E2A]/35 bg-red-50/30 hover:bg-red-50/60 text-[#B30E2A] text-xs sm:text-sm font-extrabold cursor-pointer transition">
             <span>${hsState.uploadingGrade ? '⏳ 자동 압축 및 저장 중...' : '📷 등급판정서 사진 선택 (자동 압축 · 여러 장 가능)'}</span>
             <input
@@ -705,16 +717,22 @@
           `;
         }).join('');
 
+    const showMemoEditor = canAdmin && hsState.gradeMemoOpen;
     const memoCardHtml = `
       <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-2.5">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <span class="text-xs sm:text-sm font-extrabold text-slate-900">📝 등급판정서 비고 (추가 가공 내역)</span>
           <div class="flex items-center gap-1.5">
             ${hsState.gradingMemo ? `<button type="button" data-hs-copy-grade-memo="1" class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-500 text-slate-900 text-[11px] font-extrabold cursor-pointer">복사</button>` : ''}
-            ${canAdmin ? `<button type="button" data-hs-save-grade-memo="1" class="px-3 py-1 rounded-lg bg-[#B30E2A] hover:bg-[#960B22] text-white text-[11px] font-extrabold cursor-pointer">비고 저장</button>` : ''}
+            ${canAdmin ? (showMemoEditor ? `
+              <button type="button" data-hs-save-grade-memo="1" class="px-3 py-1 rounded-lg bg-[#B30E2A] hover:bg-[#960B22] text-white text-[11px] font-extrabold cursor-pointer">비고 저장</button>
+              <button type="button" data-hs-toggle-grade-memo="1" class="px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-extrabold cursor-pointer">접기 ▲</button>
+            ` : `
+              <button type="button" data-hs-toggle-grade-memo="1" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px] font-extrabold cursor-pointer">${hsState.gradingMemo ? '비고 수정' : '+ 비고 작성'}</button>
+            `) : ''}
           </div>
         </div>
-        ${canAdmin ? `
+        ${showMemoEditor ? `
           <textarea
             id="hsGradeMemoInput"
             rows="4"
@@ -723,7 +741,7 @@
           >${esc(hsState.gradingMemoDraft)}</textarea>
         ` : (hsState.gradingMemo
           ? `<pre class="text-xs sm:text-sm font-semibold text-slate-800 whitespace-pre-wrap break-words font-sans leading-relaxed bg-slate-50 rounded-xl p-3 border border-slate-100">${esc(hsState.gradingMemo)}</pre>`
-          : `<p class="text-xs font-medium text-slate-400">등록된 비고가 없습니다.</p>`
+          : ''
         )}
       </section>
     `;
@@ -1748,6 +1766,37 @@
         return;
       }
 
+      if (e.target.closest('[data-hs-toggle-grade-form]')) {
+        if (!canEditSpec()) {
+          const b = getBridge();
+          if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.');
+          return;
+        }
+        hsState.gradeFormOpen = !hsState.gradeFormOpen;
+        render();
+        return;
+      }
+
+      if (e.target.closest('[data-hs-toggle-grade-memo]')) {
+        if (!canEditSpec()) {
+          const b = getBridge();
+          if (b) b.showToast('한우스펙&발주 열람 전용 권한입니다.');
+          return;
+        }
+        hsState.gradeMemoOpen = !hsState.gradeMemoOpen;
+        if (hsState.gradeMemoOpen) {
+          hsState.gradingMemoDraft = hsState.gradingMemo || '';
+        }
+        render();
+        if (hsState.gradeMemoOpen) {
+          setTimeout(function () {
+            const ta = document.getElementById('hsGradeMemoInput');
+            if (ta) ta.focus();
+          }, 40);
+        }
+        return;
+      }
+
       if (e.target.closest('[data-hs-save-grade-memo]')) {
         const b = getBridge();
         if (!canEditSpec()) {
@@ -1757,6 +1806,7 @@
         const ta = document.getElementById('hsGradeMemoInput');
         hsState.gradingMemo = ta ? ta.value.trim() : '';
         hsState.gradingMemoDraft = hsState.gradingMemo;
+        hsState.gradeMemoOpen = false;
         saveDoc(
           hsState.specs,
           hsState.headSpecs,

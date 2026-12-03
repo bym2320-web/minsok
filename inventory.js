@@ -112,6 +112,8 @@
 
   const invState = {
     subTab: 'chilled', // 'chilled' | 'hanwoo' | 'handon'
+    hanwooFilter: 'all', // 'all' | 'hasStock' | 'shortage'
+    handonFilter: 'all', // 'all' | 'hasStock' | 'shortage'
     chilledFilter: 'all', // 'all' | 'hasStock' | 'shortage'
     hanwoo: createDefaultHanwooData(),
     handon: createDefaultHandonData(),
@@ -662,9 +664,10 @@
         const chips = alerts.map(function (a) {
           return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-red-300 text-red-700 text-[11px] font-extrabold shadow-2xs"><span>${esc(a.label)}</span><span class="text-slate-500 font-bold">(재고 ${formatStockNum(a.appQty)} · 쇼핑몰 ${formatStockNum(a.webQty)})</span></span>`;
         }).join('');
+        const titleSuffix = kindLabel === '냉동한돈' ? '' : ` (${count}건)`;
         bodyHtml = `
           <div class="rounded-xl bg-red-50 border border-red-200 p-3 space-y-2">
-            <p class="text-xs font-extrabold text-[#B30E2A]">쇼핑몰 재고 보충 필요 · ${esc(kindLabel)} (${count}건 · 일반 15 미만 / 삼겹 55 미만)</p>
+            <p class="text-xs font-extrabold text-[#B30E2A]">쇼핑몰 재고 보충 필요 · ${esc(kindLabel)}${titleSuffix}</p>
             <div class="flex flex-wrap gap-1.5">${chips}</div>
           </div>
         `;
@@ -908,91 +911,248 @@
       });
   }
 
+  function renderFrozenShopCellHtml(cmp, hasStock) {
+    if (!cmp) {
+      return '<span class="text-slate-300">-</span>';
+    }
+    const numCls = cmp.needUpload
+      ? 'font-extrabold text-[#B30E2A]'
+      : (hasStock ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-500');
+    return `
+      <span class="${numCls}">${formatStockNum(cmp.webQty)}</span>
+      <span class="block text-[10px] text-slate-400 font-medium">기준 ${cmp.threshold} 미만</span>
+    `;
+  }
+
+  function renderFrozenStatusBadgeHtml(cmp, hasStock) {
+    if (cmp && cmp.needUpload) {
+      return '<span class="inline-block px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-[#B30E2A] text-white">보충 필요</span>';
+    }
+    if (hasStock) {
+      if (!cmp) {
+        return '<span class="text-[11px] text-slate-400">보유 중</span>';
+      }
+      return '<span class="inline-block px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700">충분</span>';
+    }
+    return '<span class="text-[11px] text-slate-400">재고 없음</span>';
+  }
+
   function renderHanwooHtml(editable, hwComp) {
     const data = invState.hanwoo;
     const byKey = (hwComp && hwComp.byKey) || {};
     const alerts = (hwComp && hwComp.alerts) || [];
+    const filter = invState.hanwooFilter || 'all';
     const inputBaseCls = editable
-      ? 'w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-center text-xs sm:text-sm font-bold text-slate-900'
-      : 'w-full px-2 py-1.5 rounded-lg bg-slate-50 text-center text-xs sm:text-sm font-bold text-slate-800';
+      ? 'w-full px-1.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-center text-xs sm:text-sm font-extrabold text-slate-900'
+      : 'w-full px-1.5 py-1.5 rounded-lg bg-slate-50 text-center text-xs sm:text-sm font-bold text-slate-700';
 
-    // 표 1: 냉동부산물 (절단/비절단)
-    const cutRows = HANWOO_BYPRODUCT_CUT_ITEMS.map(function (name) {
+    const matchFilter = function (hasStock, cmp) {
+      if (filter === 'hasStock') return hasStock;
+      if (filter === 'shortage') return !!(cmp && cmp.needUpload);
+      return true;
+    };
+
+    const cutEntries = HANWOO_BYPRODUCT_CUT_ITEMS.map(function (name) {
       const row = data.cut[name] || { uncut: '', cut: '' };
       const cmp = byKey['cut:' + name];
-      const rowBg = cmp && cmp.needUpload ? 'bg-red-50/60' : '';
+      const hasStock = (parseStockQty(row.uncut) + parseStockQty(row.cut)) > 0;
+      return { name: name, row: row, cmp: cmp, hasStock: hasStock };
+    });
+
+    const boxEntries = HANWOO_BYPRODUCT_BOX_ITEMS.map(function (name) {
+      const val = data.box[name] || '';
+      const cmp = byKey['box:' + name];
+      const hasStock = parseStockQty(val) > 0;
+      return { name: name, val: val, cmp: cmp, hasStock: hasStock };
+    });
+
+    const meatEntries = HANWOO_MEAT_ITEMS.map(function (name) {
+      const row = data.meat[name] || {};
+      const cmp = byKey['meat:' + name];
+      const sumQty = HANWOO_GRADES.reduce(function (acc, g) { return acc + parseStockQty(row[g]); }, 0);
+      return { name: name, row: row, cmp: cmp, hasStock: sumQty > 0 };
+    });
+
+    const allEntries = cutEntries.concat(boxEntries, meatEntries);
+    const totalCount = allEntries.length;
+    const hasStockCount = allEntries.filter(function (e) { return e.hasStock; }).length;
+
+    const visCut = cutEntries.filter(function (e) { return matchFilter(e.hasStock, e.cmp); });
+    const visBox = boxEntries.filter(function (e) { return matchFilter(e.hasStock, e.cmp); });
+    const visMeat = meatEntries.filter(function (e) { return matchFilter(e.hasStock, e.cmp); });
+    const visibleTotal = visCut.length + visBox.length + visMeat.length;
+
+    // 표 1: 냉동부산물 (절단/비절단)
+    const cutRows = visCut.map(function (e) {
+      const isShort = !!(e.cmp && e.cmp.needUpload);
+      const rowBg = isShort ? 'bg-rose-50/70' : 'bg-white hover:bg-slate-50';
+      const nameCls = isShort ? 'font-extrabold text-[#B30E2A]' : (e.hasStock ? 'font-bold text-slate-900' : 'font-medium text-slate-500');
       return `
-        <tr class="border-t border-slate-100 ${rowBg}">
-          <td class="px-3 py-2 text-xs sm:text-sm font-extrabold text-slate-800 ${cmp && cmp.needUpload ? 'bg-red-50' : 'bg-slate-50/70'} whitespace-nowrap">
-            <div class="flex flex-col gap-1 items-start">
-              <span>${esc(name)}</span>
-              ${renderInlineWebBadge(cmp)}
-            </div>
-          </td>
-          <td class="px-2 py-1.5">
+        <tr class="${rowBg} transition">
+          <td class="py-2.5 pl-4 pr-2 text-xs sm:text-sm ${nameCls} whitespace-nowrap" title="${e.cmp ? '쇼핑몰: ' + esc(e.cmp.webName) : ''}">${esc(e.name)}</td>
+          <td class="py-1.5 px-1.5" style="font-variant-numeric:tabular-nums;">
             ${editable
-              ? `<input type="text" data-hw-group="cut" data-hw-item="${esc(name)}" data-hw-field="uncut" value="${esc(row.uncut)}" placeholder="-" class="${inputBaseCls}" />`
-              : `<div class="${inputBaseCls}">${esc(row.uncut || '-')}</div>`}
+              ? `<input type="text" data-hw-group="cut" data-hw-item="${esc(e.name)}" data-hw-field="uncut" value="${esc(e.row.uncut)}" placeholder="-" class="${inputBaseCls}" />`
+              : `<div class="${e.row.uncut ? 'text-center font-extrabold text-slate-900' : 'text-center text-slate-300'} text-xs sm:text-sm">${esc(e.row.uncut || '-')}</div>`}
           </td>
-          <td class="px-2 py-1.5">
+          <td class="py-1.5 px-1.5" style="font-variant-numeric:tabular-nums;">
             ${editable
-              ? `<input type="text" data-hw-group="cut" data-hw-item="${esc(name)}" data-hw-field="cut" value="${esc(row.cut)}" placeholder="-" class="${inputBaseCls}" />`
-              : `<div class="${inputBaseCls}">${esc(row.cut || '-')}</div>`}
+              ? `<input type="text" data-hw-group="cut" data-hw-item="${esc(e.name)}" data-hw-field="cut" value="${esc(e.row.cut)}" placeholder="-" class="${inputBaseCls}" />`
+              : `<div class="${e.row.cut ? 'text-center font-extrabold text-slate-900' : 'text-center text-slate-300'} text-xs sm:text-sm">${esc(e.row.cut || '-')}</div>`}
+          </td>
+          <td class="py-2 px-2 text-right whitespace-nowrap leading-tight text-xs sm:text-sm" style="font-variant-numeric:tabular-nums;">
+            ${renderFrozenShopCellHtml(e.cmp, e.hasStock)}
+          </td>
+          <td class="py-2 pl-1.5 pr-3.5 text-center whitespace-nowrap">
+            ${renderFrozenStatusBadgeHtml(e.cmp, e.hasStock)}
           </td>
         </tr>
       `;
     }).join('');
 
     // 표 2: 냉동부산물 (박스)
-    const boxRows = HANWOO_BYPRODUCT_BOX_ITEMS.map(function (name) {
-      const val = data.box[name] || '';
-      const cmp = byKey['box:' + name];
-      const rowBg = cmp && cmp.needUpload ? 'bg-red-50/60' : '';
+    const boxRows = visBox.map(function (e) {
+      const isShort = !!(e.cmp && e.cmp.needUpload);
+      const rowBg = isShort ? 'bg-rose-50/70' : 'bg-white hover:bg-slate-50';
+      const nameCls = isShort ? 'font-extrabold text-[#B30E2A]' : (e.hasStock ? 'font-bold text-slate-900' : 'font-medium text-slate-500');
       return `
-        <tr class="border-t border-slate-100 ${rowBg}">
-          <td class="px-3 py-2 text-xs sm:text-sm font-extrabold text-slate-800 ${cmp && cmp.needUpload ? 'bg-red-50' : 'bg-slate-50/70'} whitespace-nowrap">
-            <div class="flex flex-col gap-1 items-start">
-              <span>${esc(name)}</span>
-              ${renderInlineWebBadge(cmp)}
-            </div>
-          </td>
-          <td class="px-2 py-1.5">
+        <tr class="${rowBg} transition">
+          <td class="py-2.5 pl-4 pr-2 text-xs sm:text-sm ${nameCls} truncate" title="${esc(e.name)}${e.cmp ? ' / 쇼핑몰: ' + esc(e.cmp.webName) : ''}">${esc(e.name)}</td>
+          <td class="py-1.5 px-1.5" style="font-variant-numeric:tabular-nums;">
             ${editable
-              ? `<input type="text" data-hw-group="box" data-hw-item="${esc(name)}" value="${esc(val)}" placeholder="-" class="${inputBaseCls}" />`
-              : `<div class="${inputBaseCls}">${esc(val || '-')}</div>`}
+              ? `<input type="text" data-hw-group="box" data-hw-item="${esc(e.name)}" value="${esc(e.val)}" placeholder="-" class="${inputBaseCls}" />`
+              : `<div class="${e.val ? 'text-center font-extrabold text-slate-900' : 'text-center text-slate-300'} text-xs sm:text-sm">${esc(e.val || '-')}</div>`}
+          </td>
+          <td class="py-2 px-2 text-right whitespace-nowrap leading-tight text-xs sm:text-sm" style="font-variant-numeric:tabular-nums;">
+            ${renderFrozenShopCellHtml(e.cmp, e.hasStock)}
+          </td>
+          <td class="py-2 pl-1.5 pr-3.5 text-center whitespace-nowrap">
+            ${renderFrozenStatusBadgeHtml(e.cmp, e.hasStock)}
           </td>
         </tr>
       `;
     }).join('');
 
     // 표 3: 냉동정육 (등급별)
-    const meatRows = HANWOO_MEAT_ITEMS.map(function (name) {
-      const row = data.meat[name] || {};
-      const cmp = byKey['meat:' + name];
-      const rowBg = cmp && cmp.needUpload ? 'bg-red-50/60' : '';
+    const meatRows = visMeat.map(function (e) {
+      const isShort = !!(e.cmp && e.cmp.needUpload);
+      const rowBg = isShort ? 'bg-rose-50/70' : 'bg-white hover:bg-slate-50';
+      const stickyBg = isShort ? 'bg-rose-50' : 'bg-white';
+      const nameCls = isShort ? 'font-extrabold text-[#B30E2A]' : (e.hasStock ? 'font-bold text-slate-900' : 'font-medium text-slate-500');
       const gradeCells = HANWOO_GRADES.map(function (g) {
-        const val = row[g] || '';
+        const val = e.row[g] || '';
         return `
-          <td class="px-1.5 py-1.5 min-w-[58px]">
+          <td class="px-1.5 py-1.5 min-w-[54px]" style="font-variant-numeric:tabular-nums;">
             ${editable
-              ? `<input type="text" data-hw-group="meat" data-hw-item="${esc(name)}" data-hw-field="${esc(g)}" value="${esc(val)}" placeholder="-" class="${inputBaseCls}" />`
-              : `<div class="${inputBaseCls}">${esc(val || '-')}</div>`}
+              ? `<input type="text" data-hw-group="meat" data-hw-item="${esc(e.name)}" data-hw-field="${esc(g)}" value="${esc(val)}" placeholder="-" class="${inputBaseCls}" />`
+              : `<div class="${val ? 'text-center font-extrabold text-slate-900' : 'text-center text-slate-300'} text-xs sm:text-sm">${esc(val || '-')}</div>`}
           </td>
         `;
       }).join('');
 
       return `
-        <tr class="border-t border-slate-100 ${rowBg}">
-          <td class="px-2.5 py-2 text-xs sm:text-sm font-extrabold text-slate-800 ${cmp && cmp.needUpload ? 'bg-red-50' : 'bg-slate-50/70'} whitespace-nowrap sticky left-0 z-10 border-r border-slate-100">
-            <div class="flex flex-col gap-1 items-start">
-              <span>${esc(name)}</span>
-              ${renderInlineWebBadge(cmp)}
-            </div>
+        <tr class="${rowBg} transition">
+          <td class="py-2.5 pl-4 pr-2.5 text-xs sm:text-sm ${nameCls} ${stickyBg} whitespace-nowrap sticky left-0 z-10 border-r border-slate-100" title="${e.cmp ? '쇼핑몰: ' + esc(e.cmp.webName) : ''}">
+            ${esc(e.name)}
           </td>
           ${gradeCells}
+          <td class="py-2 px-2.5 text-right whitespace-nowrap leading-tight text-xs sm:text-sm border-l border-slate-100" style="font-variant-numeric:tabular-nums;">
+            ${renderFrozenShopCellHtml(e.cmp, e.hasStock)}
+          </td>
+          <td class="py-2 pl-1.5 pr-4 text-center whitespace-nowrap">
+            ${renderFrozenStatusBadgeHtml(e.cmp, e.hasStock)}
+          </td>
         </tr>
       `;
     }).join('');
+
+    const fBtnCls = function (key) {
+      return filter === key
+        ? 'px-3 py-2 rounded-xl text-xs font-extrabold bg-slate-900 text-white cursor-pointer transition'
+        : 'px-3 py-2 rounded-xl text-xs font-extrabold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 cursor-pointer transition';
+    };
+
+    const tablesHtml = visibleTotal === 0
+      ? `
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm py-10 px-4 text-center">
+          <p class="text-xs sm:text-sm font-bold text-slate-600">해당 조건의 품목이 없습니다.</p>
+          <button type="button" data-hw-filter="all" class="mt-3 px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer transition">
+            전체 품목 보기
+          </button>
+        </div>
+      `
+      : `
+        ${(visCut.length > 0 || visBox.length > 0) ? `
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
+            ${visCut.length > 0 ? `
+              <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
+                  <h3 class="text-xs sm:text-sm font-extrabold">냉동부산물 · 절단/비절단</h3>
+                  <span class="text-[11px] text-slate-300">${visCut.length}개 · 단위 두</span>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse">
+                    <thead>
+                      <tr class="border-b border-slate-200 bg-slate-50 text-[11px] sm:text-xs text-slate-500">
+                        <th class="py-2 pl-4 pr-2 font-bold">품목</th>
+                        <th class="py-2 px-1.5 font-bold text-center w-[62px]">비절단</th>
+                        <th class="py-2 px-1.5 font-bold text-center w-[62px]">절단</th>
+                        <th class="py-2 px-2 font-bold text-right w-[74px]">쇼핑몰</th>
+                        <th class="py-2 pl-1.5 pr-3.5 font-bold text-center w-[72px]">상태</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">${cutRows}</tbody>
+                  </table>
+                </div>
+              </section>
+            ` : ''}
+
+            ${visBox.length > 0 ? `
+              <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+                <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
+                  <h3 class="text-xs sm:text-sm font-extrabold">냉동부산물 · 박스</h3>
+                  <span class="text-[11px] text-slate-300">${visBox.length}개 · 숫자/X 입력</span>
+                </div>
+                <table class="w-full text-left border-collapse table-fixed">
+                  <thead>
+                    <tr class="border-b border-slate-200 bg-slate-50 text-[11px] sm:text-xs text-slate-500">
+                      <th class="py-2 pl-4 pr-2 font-bold">품목</th>
+                      <th class="py-2 px-1.5 font-bold text-center w-[74px] sm:w-[82px]">보유 재고</th>
+                      <th class="py-2 px-2 font-bold text-right w-[76px] sm:w-[84px]">쇼핑몰</th>
+                      <th class="py-2 pl-1.5 pr-3.5 font-bold text-center w-[72px] sm:w-[80px]">상태</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">${boxRows}</tbody>
+                </table>
+              </section>
+            ` : ''}
+          </div>
+        ` : ''}
+
+        ${visMeat.length > 0 ? `
+          <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
+              <h3 class="text-xs sm:text-sm font-extrabold">냉동정육 · 등급별</h3>
+              <span class="text-[11px] text-slate-300">${visMeat.length}개 · 좌우 스크롤 가능</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 bg-slate-50 text-[11px] sm:text-xs text-slate-500">
+                    <th class="py-2 pl-4 pr-2.5 font-bold whitespace-nowrap sticky left-0 z-10 bg-slate-50 border-r border-slate-200">품목</th>
+                    ${HANWOO_GRADES.map(function (g) {
+                      return `<th class="py-2 px-1.5 font-bold text-center whitespace-nowrap">${esc(g)}</th>`;
+                    }).join('')}
+                    <th class="py-2 px-2.5 font-bold text-right whitespace-nowrap border-l border-slate-200">쇼핑몰</th>
+                    <th class="py-2 pl-1.5 pr-4 font-bold text-center whitespace-nowrap">상태</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">${meatRows}</tbody>
+              </table>
+            </div>
+          </section>
+        ` : ''}
+      `;
 
     return `
       ${renderShopSyncBanner(alerts, '냉동한우')}
@@ -1014,66 +1174,17 @@
         ` : ''}
       </div>
 
-      <!-- 표 1 & 표 2 (PC 2단 / 모바일 1단) -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-        <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-          <div class="px-4 py-2.5 bg-slate-900 text-white flex items-center justify-between">
-            <h3 class="text-xs sm:text-sm font-extrabold">냉동부산물 (절단/비절단)</h3>
-            <span class="text-[11px] font-semibold text-slate-300">단위: 두</span>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full border-collapse">
-              <thead>
-                <tr class="bg-slate-100 text-slate-700 text-xs font-extrabold">
-                  <th class="px-3 py-2 text-left w-[36%]">품명</th>
-                  <th class="px-2 py-2 text-center w-[32%]">비절단(두)</th>
-                  <th class="px-2 py-2 text-center w-[32%]">절단(두)</th>
-                </tr>
-              </thead>
-              <tbody>${cutRows}</tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-          <div class="px-4 py-2.5 bg-slate-900 text-white flex items-center justify-between">
-            <h3 class="text-xs sm:text-sm font-extrabold">냉동부산물 (박스)</h3>
-            <span class="text-[11px] font-semibold text-slate-300">숫자 / X 자유 입력</span>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full border-collapse">
-              <thead>
-                <tr class="bg-slate-100 text-slate-700 text-xs font-extrabold">
-                  <th class="px-3 py-2 text-left w-[52%]">품명</th>
-                  <th class="px-2 py-2 text-center w-[48%]">박스(두)</th>
-                </tr>
-              </thead>
-              <tbody>${boxRows}</tbody>
-            </table>
-          </div>
-        </section>
+      <!-- 보기 필터 바 -->
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div class="inline-flex items-center gap-1.5 flex-wrap">
+          <button type="button" data-hw-filter="all" class="${fBtnCls('all')}">전체 품목 (${totalCount})</button>
+          <button type="button" data-hw-filter="hasStock" class="${fBtnCls('hasStock')}">보유 재고 있음 (${hasStockCount})</button>
+          <button type="button" data-hw-filter="shortage" class="${fBtnCls('shortage')}">보충 필요만 (${alerts.length})</button>
+        </div>
+        <span class="text-[11px] font-medium text-slate-400">* 보유 재고가 있고 쇼핑몰 수량이 15 미만일 때 보충 표시</span>
       </div>
 
-      <!-- 표 3: 냉동정육 (등급별) -->
-      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-        <div class="px-4 py-2.5 bg-[#B30E2A] text-white flex items-center justify-between">
-          <h3 class="text-xs sm:text-sm font-extrabold">냉동정육 (등급별)</h3>
-          <span class="text-[11px] font-semibold text-white/85">좌우 스크롤 가능</span>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full border-collapse">
-            <thead>
-              <tr class="bg-slate-100 text-slate-700 text-xs font-extrabold">
-                <th class="px-2.5 py-2 text-left whitespace-nowrap sticky left-0 z-10 bg-slate-100 border-r border-slate-200">품명</th>
-                ${HANWOO_GRADES.map(function (g) {
-                  return `<th class="px-2 py-2 text-center whitespace-nowrap">(${esc(g)})</th>`;
-                }).join('')}
-              </tr>
-            </thead>
-            <tbody>${meatRows}</tbody>
-          </table>
-        </div>
-      </section>
+      ${tablesHtml}
     `;
   }
 
@@ -1095,80 +1206,25 @@
     const byId = (hdComp && hdComp.byId) || {};
     const alerts = (hdComp && hdComp.alerts) || [];
     const isReorder = editable && invState.handonReorderMode;
+    const filter = isReorder ? 'all' : (invState.handonFilter || 'all');
     const moveSourceItem = isReorder && invState.handonMoveSourceId
       ? items.find(function (x) { return x.id === invState.handonMoveSourceId; })
       : null;
 
-    const cardsHtml = items.map(function (it, idx) {
-      if (isReorder) {
-        const isSelectedSource = invState.handonMoveSourceId === it.id;
-        const isWaitingTarget = !!moveSourceItem && !isSelectedSource;
-        const cardCls = isSelectedSource
-          ? 'bg-red-50 border-2 border-[#B30E2A] shadow-sm'
-          : (isWaitingTarget
-              ? 'bg-amber-50/50 hover:bg-amber-50 border border-dashed border-amber-400 cursor-pointer'
-              : 'bg-slate-50/80 hover:bg-white border border-slate-200/90 cursor-grab active:cursor-grabbing');
-
-        return `
-          <div
-            draggable="true"
-            data-hd-row="${esc(it.id)}"
-            data-hd-index="${idx}"
-            class="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-xl transition select-none ${cardCls}"
-          >
-            <div class="flex items-center gap-2 min-w-0 flex-1">
-              <span class="text-slate-400 text-sm font-extrabold leading-none shrink-0" title="드래그하여 이동">⋮⋮</span>
-              <span class="inline-flex items-center justify-center w-5 h-5 rounded-md ${isSelectedSource ? 'bg-[#B30E2A] text-white' : 'bg-slate-200 text-slate-700'} text-[10px] font-extrabold shrink-0">${idx + 1}</span>
-              <span class="text-xs sm:text-sm font-extrabold text-slate-800 break-keep leading-snug truncate">${esc(it.name)}</span>
-              ${it.qty ? `<span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10.5px] font-extrabold text-slate-500 shrink-0">${esc(it.qty)}</span>` : ''}
-            </div>
-            <div class="flex items-center gap-1 shrink-0">
-              ${isWaitingTarget
-                ? `<button type="button" data-hd-place-here="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap">여기로</button>`
-                : `<button type="button" data-hd-pick-move="${esc(it.id)}" class="px-2 py-1 rounded-lg border text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap ${isSelectedSource ? 'bg-[#B30E2A] text-white border-[#B30E2A]' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'}">${isSelectedSource ? '취소' : '이동'}</button>`}
-              <button
-                type="button"
-                data-hd-step="-1"
-                data-hd-id="${esc(it.id)}"
-                ${idx === 0 ? 'disabled' : ''}
-                class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed text-slate-700 text-xs font-extrabold cursor-pointer transition"
-                title="위로 한 칸"
-              >▲</button>
-              <button
-                type="button"
-                data-hd-step="1"
-                data-hd-id="${esc(it.id)}"
-                ${idx === items.length - 1 ? 'disabled' : ''}
-                class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed text-slate-700 text-xs font-extrabold cursor-pointer transition"
-                title="아래로 한 칸"
-              >▼</button>
-            </div>
-          </div>
-        `;
-      }
-
+    const hasStockCount = items.filter(function (it) { return parseStockQty(it.qty) > 0; }).length;
+    const filteredItems = items.filter(function (it) {
       const cmp = byId[it.id];
-      const needCls = cmp && cmp.needUpload
-        ? 'bg-red-50/80 border-red-300 ring-1 ring-red-200'
-        : 'bg-slate-50/80 border-slate-200/80';
+      const hasStock = parseStockQty(it.qty) > 0;
+      if (filter === 'hasStock') return hasStock;
+      if (filter === 'shortage') return !!(cmp && cmp.needUpload);
+      return true;
+    });
 
-      return `
-        <div class="flex items-center justify-between gap-2 p-3 rounded-xl border ${needCls}">
-          <div class="flex flex-col gap-1 min-w-0 flex-1 items-start">
-            <span class="text-xs sm:text-sm font-extrabold text-slate-800 break-keep leading-snug">${esc(it.name)}</span>
-            ${renderInlineWebBadge(cmp)}
-          </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            ${editable
-              ? `<input type="text" data-hd-qty="${esc(it.id)}" value="${esc(it.qty)}" placeholder="수량" class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-center text-xs sm:text-sm font-extrabold text-slate-900" />`
-              : `<span class="inline-flex items-center justify-center min-w-[56px] px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs sm:text-sm font-extrabold ${it.qty ? 'text-[#B30E2A]' : 'text-slate-400'}">${esc(it.qty || '-')}</span>`}
-            ${editable
-              ? `<button type="button" data-hd-delete="${esc(it.id)}" class="w-7 h-7 rounded-lg bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 text-slate-400 hover:text-red-600 text-xs font-bold cursor-pointer transition" title="품목 삭제">✕</button>`
-              : ''}
-          </div>
-        </div>
-      `;
-    }).join('');
+    const fBtnCls = function (key) {
+      return filter === key
+        ? 'px-3 py-2 rounded-xl text-xs font-extrabold bg-slate-900 text-white cursor-pointer transition'
+        : 'px-3 py-2 rounded-xl text-xs font-extrabold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 cursor-pointer transition';
+    };
 
     const reorderGuideHtml = isReorder
       ? (moveSourceItem
@@ -1184,6 +1240,190 @@
             </div>
           `)
       : '';
+
+    let mainBodyHtml = '';
+    if (isReorder) {
+      const renderReorderRow = function (it, globalIdx) {
+        const isSelectedSource = invState.handonMoveSourceId === it.id;
+        const isWaitingTarget = !!moveSourceItem && !isSelectedSource;
+        const rowCls = isSelectedSource
+          ? 'bg-rose-50 ring-1 ring-inset ring-[#B30E2A]'
+          : (isWaitingTarget
+              ? 'bg-amber-50/50 hover:bg-amber-50 cursor-pointer'
+              : 'bg-white hover:bg-slate-50 cursor-grab active:cursor-grabbing');
+
+        return `
+          <tr
+            draggable="true"
+            data-hd-row="${esc(it.id)}"
+            data-hd-index="${globalIdx}"
+            class="${rowCls} transition select-none"
+          >
+            <td class="py-2.5 pl-3.5 pr-1.5 min-w-0">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-slate-300 text-xs font-extrabold leading-none shrink-0" title="드래그하여 이동">⋮⋮</span>
+                <span class="inline-flex items-center justify-center w-5 h-5 rounded-md ${isSelectedSource ? 'bg-[#B30E2A] text-white' : 'bg-slate-100 text-slate-600'} text-[10px] font-extrabold shrink-0">${globalIdx + 1}</span>
+                <span class="text-xs sm:text-sm font-bold ${isSelectedSource ? 'text-[#B30E2A]' : 'text-slate-900'} truncate" title="${esc(it.name)}">${esc(it.name)}</span>
+                ${it.qty ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-500 shrink-0">${esc(it.qty)}</span>` : ''}
+              </div>
+            </td>
+            <td class="py-2 pl-1 pr-3 text-right whitespace-nowrap">
+              <div class="inline-flex items-center gap-1">
+                ${isWaitingTarget
+                  ? `<button type="button" data-hd-place-here="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap">여기로</button>`
+                  : `<button type="button" data-hd-pick-move="${esc(it.id)}" class="px-2 py-1 rounded-lg border text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap ${isSelectedSource ? 'bg-[#B30E2A] text-white border-[#B30E2A]' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'}">${isSelectedSource ? '취소' : '이동'}</button>`}
+                <button
+                  type="button"
+                  data-hd-step="-1"
+                  data-hd-id="${esc(it.id)}"
+                  ${globalIdx === 0 ? 'disabled' : ''}
+                  class="w-6 h-6 rounded-md border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed text-slate-700 text-[10px] font-extrabold cursor-pointer transition"
+                  title="위로 한 칸"
+                >▲</button>
+                <button
+                  type="button"
+                  data-hd-step="1"
+                  data-hd-id="${esc(it.id)}"
+                  ${globalIdx === items.length - 1 ? 'disabled' : ''}
+                  class="w-6 h-6 rounded-md border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed text-slate-700 text-[10px] font-extrabold cursor-pointer transition"
+                  title="아래로 한 칸"
+                >▼</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      };
+
+      const halfRe = Math.ceil(items.length / 2);
+      const leftRe = items.slice(0, halfRe);
+      const rightRe = items.slice(halfRe);
+
+      const renderReorderCard = function (title, subItems, offset) {
+        if (subItems.length === 0) return '';
+        return `
+          <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
+              <h3 class="text-xs sm:text-sm font-extrabold">${esc(title)}</h3>
+              <span class="text-[11px] text-amber-300 font-semibold">순서 편집 중</span>
+            </div>
+            <table class="w-full text-left border-collapse table-fixed">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-50 text-[11px] sm:text-xs text-slate-500">
+                  <th class="py-2 pl-3.5 pr-1.5 font-bold">품목</th>
+                  <th class="py-2 pl-1 pr-3 font-bold text-right w-[124px] sm:w-[134px]">순서 이동</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${subItems.map(function (it, idx) { return renderReorderRow(it, offset + idx); }).join('')}
+              </tbody>
+            </table>
+          </section>
+        `;
+      };
+
+      mainBodyHtml = `
+        ${reorderGuideHtml}
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
+          ${renderReorderCard(rightRe.length > 0 ? '한돈 냉동 품목 ①' : '한돈 냉동 품목', leftRe, 0)}
+          ${renderReorderCard('한돈 냉동 품목 ②', rightRe, halfRe)}
+        </div>
+      `;
+    } else if (filteredItems.length === 0) {
+      mainBodyHtml = `
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm py-10 px-4 text-center">
+          <p class="text-xs sm:text-sm font-bold text-slate-600">해당 조건의 품목이 없습니다.</p>
+          <button type="button" data-hd-filter="all" class="mt-3 px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer transition">
+            전체 품목 보기
+          </button>
+        </div>
+      `;
+    } else {
+      const renderHandonRow = function (it) {
+        const cmp = byId[it.id];
+        const hasStock = parseStockQty(it.qty) > 0;
+        const isShort = !!(cmp && cmp.needUpload);
+        const rowBg = isShort ? 'bg-rose-50/70' : 'bg-white hover:bg-slate-50';
+        const nameCls = isShort ? 'font-extrabold text-[#B30E2A]' : (hasStock ? 'font-bold text-slate-900' : 'font-medium text-slate-500');
+        const stockCell = editable
+          ? `<input type="text" data-hd-qty="${esc(it.id)}" value="${esc(it.qty)}" placeholder="-" class="w-full px-1.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-center text-xs sm:text-sm font-extrabold text-slate-900" />`
+          : (hasStock
+              ? `<span class="font-extrabold text-slate-900">${esc(it.qty)}</span>`
+              : `<span class="text-slate-300">${esc(it.qty || '-')}</span>`);
+
+        return `
+          <tr class="${rowBg} transition">
+            <td class="py-2.5 pl-3.5 pr-1.5 text-xs sm:text-sm ${nameCls} truncate" title="${esc(it.name)}${cmp ? ' / 쇼핑몰: ' + esc(cmp.webName) : ''}">
+              <div class="flex items-center gap-1 min-w-0">
+                <span class="truncate">${esc(it.name)}</span>
+                ${editable ? `<button type="button" data-hd-delete="${esc(it.id)}" class="shrink-0 w-5 h-5 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 text-[10px] font-bold cursor-pointer transition" title="품목 삭제">✕</button>` : ''}
+              </div>
+            </td>
+            <td class="py-1.5 px-1.5 ${editable ? '' : 'text-right'} whitespace-nowrap text-xs sm:text-sm" style="font-variant-numeric:tabular-nums;">
+              ${stockCell}
+            </td>
+            <td class="py-2 px-1.5 text-right whitespace-nowrap leading-tight text-xs sm:text-sm" style="font-variant-numeric:tabular-nums;">
+              ${renderFrozenShopCellHtml(cmp, hasStock)}
+            </td>
+            <td class="py-2 pl-1 pr-3 text-center whitespace-nowrap">
+              ${renderFrozenStatusBadgeHtml(cmp, hasStock)}
+            </td>
+          </tr>
+        `;
+      };
+
+      const half = Math.ceil(filteredItems.length / 2);
+      const leftItems = filteredItems.slice(0, half);
+      const rightItems = filteredItems.slice(half);
+
+      const renderTableCard = function (title, subItems) {
+        if (subItems.length === 0) return '';
+        return `
+          <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
+              <h3 class="text-xs sm:text-sm font-extrabold">${esc(title)}</h3>
+              <span class="text-[11px] text-slate-300">${subItems.length}개 품목</span>
+            </div>
+            <table class="w-full text-left border-collapse table-fixed">
+              <thead>
+                <tr class="border-b border-slate-200 bg-slate-50 text-[11px] sm:text-xs text-slate-500">
+                  <th class="py-2 pl-3.5 pr-1.5 font-bold">품목</th>
+                  <th class="py-2 px-1.5 font-bold ${editable ? 'text-center' : 'text-right'} w-[66px] sm:w-[74px]">보유 재고</th>
+                  <th class="py-2 px-1.5 font-bold text-right w-[74px] sm:w-[82px]">쇼핑몰</th>
+                  <th class="py-2 pl-1 pr-3 font-bold text-center w-[70px] sm:w-[76px]">상태</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${subItems.map(renderHandonRow).join('')}
+              </tbody>
+            </table>
+          </section>
+        `;
+      };
+
+      mainBodyHtml = `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
+          ${renderTableCard(rightItems.length > 0 ? '한돈 냉동 품목 ①' : '한돈 냉동 품목', leftItems)}
+          ${renderTableCard('한돈 냉동 품목 ②', rightItems)}
+        </div>
+        ${editable ? `
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3 flex items-center gap-2">
+            <input
+              id="handonNewItemInput"
+              type="text"
+              placeholder="새 한돈 품목명 입력..."
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-bold"
+            />
+            <button
+              type="button"
+              data-hd-add="1"
+              class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap shrink-0"
+            >
+              + 품목 추가
+            </button>
+          </div>
+        ` : ''}
+      `;
+    }
 
     return `
       ${renderShopSyncBanner(alerts, '냉동한돈')}
@@ -1214,37 +1454,18 @@
         ` : ''}
       </div>
 
-      <!-- 한돈 품목 리스트 -->
-      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="text-sm font-extrabold text-slate-900">한돈 냉동 품목 (${items.length}개)</h3>
-          <span class="text-[11px] font-semibold text-slate-400">${isReorder ? '순서 편집 중' : '실시간 동기화'}</span>
-        </div>
-
-        ${reorderGuideHtml}
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          ${cardsHtml || '<p class="col-span-full py-8 text-center text-xs font-bold text-slate-400">등록된 품목이 없습니다.</p>'}
-        </div>
-
-        ${editable && !isReorder ? `
-          <div class="pt-3 border-t border-slate-100 flex items-center gap-2">
-            <input
-              id="handonNewItemInput"
-              type="text"
-              placeholder="새 한돈 품목명 입력..."
-              class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-bold"
-            />
-            <button
-              type="button"
-              data-hd-add="1"
-              class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap shrink-0"
-            >
-              + 품목 추가
-            </button>
+      ${!isReorder ? `
+        <!-- 보기 필터 바 -->
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="inline-flex items-center gap-1.5 flex-wrap">
+            <button type="button" data-hd-filter="all" class="${fBtnCls('all')}">전체 품목 (${items.length})</button>
+            <button type="button" data-hd-filter="hasStock" class="${fBtnCls('hasStock')}">보유 재고 있음 (${hasStockCount})</button>
+            <button type="button" data-hd-filter="shortage" class="${fBtnCls('shortage')}">보충 필요만 (${alerts.length})</button>
           </div>
-        ` : ''}
-      </section>
+        </div>
+      ` : ''}
+
+      ${mainBodyHtml}
     `;
   }
 
@@ -1541,6 +1762,20 @@
       const chilledFilterBtn = e.target.closest('[data-chilled-filter]');
       if (chilledFilterBtn) {
         invState.chilledFilter = chilledFilterBtn.dataset.chilledFilter || 'all';
+        render();
+        return;
+      }
+
+      const hwFilterBtn = e.target.closest('[data-hw-filter]');
+      if (hwFilterBtn) {
+        invState.hanwooFilter = hwFilterBtn.dataset.hwFilter || 'all';
+        render();
+        return;
+      }
+
+      const hdFilterBtn = e.target.closest('[data-hd-filter]');
+      if (hdFilterBtn) {
+        invState.handonFilter = hdFilterBtn.dataset.hdFilter || 'all';
         render();
         return;
       }
