@@ -1223,65 +1223,70 @@
   <div id="leaveModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4">
     <div class="w-full max-w-[680px] max-h-[90vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
       <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-        <div>
-          <h3 class="text-base font-extrabold text-slate-900">🗓️ 연차 관리 · 월간 연차 캘린더</h3>
-          <p class="text-[11px] font-semibold text-slate-500 mt-0.5">누가 언제 쉬는지 한눈에 확인하고 겹치지 않게 연차를 등록하세요.</p>
+        <div class="flex items-center gap-2">
+          <h3 class="text-base font-extrabold text-slate-900 tracking-tight">연차 관리</h3>
+          <span class="text-xs font-semibold text-slate-400">월간 일정</span>
         </div>
         <button id="closeLeaveModalBtn" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer">✕</button>
       </div>
 
       <div class="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">
         <!-- 오늘 휴무자 요약 -->
-        <div id="todayLeaveSummaryBox" class="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-3 space-y-1.5">
+        <div id="todayLeaveSummaryBox" class="rounded-2xl bg-slate-50/80 border border-slate-200/80 px-3.5 py-3 space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-extrabold text-emerald-900">🌿 오늘 연차/휴무 인원</span>
-            <span id="todayLeaveCountBadge" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">0명</span>
+            <span class="text-xs font-extrabold text-slate-800">오늘 휴무</span>
+            <span id="todayLeaveCountBadge" class="text-xs font-extrabold text-[#B30E2A] tabular-nums">0명</span>
           </div>
           <div id="todayLeaveNamesList" class="flex flex-wrap gap-1.5 text-xs font-bold text-slate-600"></div>
         </div>
 
         <!-- 직관적인 월간 연차 캘린더 -->
-        <div class="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-xs">
-          <div class="px-3.5 py-2.5 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+        <div class="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+          <div class="px-3.5 py-2.5 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-1.5">
               <button id="leaveCalPrevBtn" type="button" aria-label="이전 달" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold text-sm flex items-center justify-center cursor-pointer">‹</button>
-              <h4 id="leaveCalMonthTitle" class="text-sm font-extrabold text-slate-900 min-w-[92px] text-center"></h4>
+              <h4 id="leaveCalMonthTitle" class="text-sm font-extrabold text-slate-900 min-w-[92px] text-center tabular-nums"></h4>
               <button id="leaveCalNextBtn" type="button" aria-label="다음 달" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-bold text-sm flex items-center justify-center cursor-pointer">›</button>
-              <button id="leaveCalTodayBtn" type="button" class="ml-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer">오늘</button>
+              <button id="leaveCalTodayBtn" type="button" class="ml-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-[11px] font-bold cursor-pointer">오늘</button>
             </div>
-            <span class="text-[10.5px] font-bold text-slate-400">날짜 터치 시 시작일 자동 입력 · 2명↑ 강조</span>
+            <!-- 작은 색깔 구분 범례 -->
+            <div class="flex items-center gap-2.5 text-[11px] font-bold text-slate-600">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-[4px] bg-slate-700 inline-block"></span><span>연차</span></span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-[4px] bg-sky-500 inline-block"></span><span>오전반차</span></span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-[4px] bg-amber-500 inline-block"></span><span>오후반차</span></span>
+            </div>
           </div>
           <div class="grid grid-cols-7 text-center text-[11px] font-bold py-1.5 border-b border-slate-100 bg-white">
             <span class="text-red-500">일</span>
-            <span class="text-slate-600">월</span>
-            <span class="text-slate-600">화</span>
-            <span class="text-slate-600">수</span>
-            <span class="text-slate-600">목</span>
-            <span class="text-slate-600">금</span>
-            <span class="text-blue-600">토</span>
+            <span class="text-slate-500">월</span>
+            <span class="text-slate-500">화</span>
+            <span class="text-slate-500">수</span>
+            <span class="text-slate-500">목</span>
+            <span class="text-slate-500">금</span>
+            <span class="text-slate-500">토</span>
           </div>
           <div id="leaveCalendarGrid" class="grid grid-cols-7 border-l border-slate-100"></div>
         </div>
 
         <!-- 내 연차 등록 폼 -->
-        <form id="leaveForm" class="rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-2.5" novalidate>
+        <form id="leaveForm" class="rounded-2xl bg-slate-50/70 border border-slate-200/80 p-3.5 space-y-2.5" novalidate>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-extrabold text-slate-900">➕ 내 연차 등록</span>
-            <span id="leaveFormUserLabel" class="text-[11px] font-bold text-slate-500"></span>
+            <span class="text-xs font-extrabold text-slate-900">연차 등록</span>
+            <span id="leaveFormUserLabel" class="text-[11px] font-semibold text-slate-400"></span>
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div>
-              <label for="leaveStartDateInput" class="block text-[11px] font-bold text-slate-600 mb-1">시작일</label>
+              <label for="leaveStartDateInput" class="block text-[11px] font-bold text-slate-500 mb-1">시작일</label>
               <input id="leaveStartDateInput" type="date" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
             </div>
             <div>
-              <label for="leaveEndDateInput" class="block text-[11px] font-bold text-slate-600 mb-1">종료일</label>
+              <label for="leaveEndDateInput" class="block text-[11px] font-bold text-slate-500 mb-1">종료일</label>
               <input id="leaveEndDateInput" type="date" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
             </div>
           </div>
           <div class="grid grid-cols-[120px_1fr] gap-2">
             <div>
-              <label for="leaveTypeSelect" class="block text-[11px] font-bold text-slate-600 mb-1">구분</label>
+              <label for="leaveTypeSelect" class="block text-[11px] font-bold text-slate-500 mb-1">구분</label>
               <select id="leaveTypeSelect" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold text-slate-800">
                 <option value="연차">연차</option>
                 <option value="오전반차">오전반차</option>
@@ -1290,12 +1295,12 @@
               </select>
             </div>
             <div>
-              <label for="leaveMemoInput" class="block text-[11px] font-bold text-slate-600 mb-1">메모 <span class="text-slate-400 font-normal">(선택)</span></label>
+              <label for="leaveMemoInput" class="block text-[11px] font-bold text-slate-500 mb-1">메모 <span class="text-slate-400 font-normal">(선택)</span></label>
               <input id="leaveMemoInput" type="text" placeholder="예: 가족 행사, 병원 등" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-medium" />
             </div>
           </div>
           <div class="flex justify-end pt-0.5">
-            <button type="submit" class="px-4 py-2 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-sm cursor-pointer transition">
+            <button type="submit" class="ms-brand-btn px-4 py-2 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-xs cursor-pointer transition">
               연차 등록하기
             </button>
           </div>
@@ -1304,11 +1309,11 @@
         <!-- 전 직원 연차 공유 현황 -->
         <div class="space-y-2.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
-            <span class="text-xs font-extrabold text-slate-800">📋 전 직원 연차 공유 현황</span>
-            <div class="inline-flex rounded-lg bg-slate-100 p-0.5 gap-0.5">
-              <button type="button" data-leave-filter="upcoming" class="leave-filter-btn px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-slate-900 text-white cursor-pointer transition">다가오는 연차</button>
-              <button type="button" data-leave-filter="month" class="leave-filter-btn px-2.5 py-1 rounded-md text-[11px] font-extrabold text-slate-600 cursor-pointer transition">이번 달</button>
-              <button type="button" data-leave-filter="mine" class="leave-filter-btn px-2.5 py-1 rounded-md text-[11px] font-extrabold text-slate-600 cursor-pointer transition">내 연차</button>
+            <span class="text-xs font-extrabold text-slate-800">연차 공유 현황</span>
+            <div class="inline-flex rounded-xl bg-slate-100 p-0.5 gap-0.5">
+              <button type="button" data-leave-filter="upcoming" class="leave-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-slate-900 text-white cursor-pointer transition">다가오는 연차</button>
+              <button type="button" data-leave-filter="month" class="leave-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 cursor-pointer transition">이번 달</button>
+              <button type="button" data-leave-filter="mine" class="leave-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 cursor-pointer transition">내 연차</button>
             </div>
           </div>
           <div id="leaveShareList" class="space-y-2"></div>
@@ -5454,6 +5459,35 @@
         if (modal) modal.classList.add('hidden');
       }
 
+      function getLeaveTypeVisual(type) {
+        if (type === '오전반차') {
+          return {
+            pillCls: 'bg-sky-50 border border-sky-200/90 text-sky-800',
+            dotCls: 'bg-sky-500',
+            subTextCls: 'text-sky-700'
+          };
+        }
+        if (type === '오후반차') {
+          return {
+            pillCls: 'bg-amber-50 border border-amber-200/90 text-amber-800',
+            dotCls: 'bg-amber-500',
+            subTextCls: 'text-amber-700'
+          };
+        }
+        if (type === '병가/기타') {
+          return {
+            pillCls: 'bg-rose-50 border border-rose-200/80 text-rose-800',
+            dotCls: 'bg-rose-500',
+            subTextCls: 'text-rose-700'
+          };
+        }
+        return {
+          pillCls: 'bg-slate-100 border border-slate-200/80 text-slate-800',
+          dotCls: 'bg-slate-600',
+          subTextCls: 'text-slate-500'
+        };
+      }
+
       function renderLeaveCalendar() {
         const grid = document.getElementById('leaveCalendarGrid');
         const titleEl = document.getElementById('leaveCalMonthTitle');
@@ -5484,33 +5518,31 @@
             return s <= cellKey && cellKey <= e;
           });
 
-          let dayNumColor = isCurrentMonth ? 'text-slate-800' : 'text-slate-300';
+          let dayNumColor = isCurrentMonth ? 'text-slate-700' : 'text-slate-300';
           if (isCurrentMonth && dow === 0) dayNumColor = 'text-red-500';
-          if (isCurrentMonth && dow === 6) dayNumColor = 'text-blue-600';
 
           const dayNumHtml = isToday
-            ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#B30E2A] text-white text-[11px] font-extrabold">${cellDate.getDate()}</span>`
-            : `<span class="text-[11px] font-bold ${dayNumColor}">${cellDate.getDate()}</span>`;
+            ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#B30E2A] text-white text-[11px] font-extrabold tabular-nums">${cellDate.getDate()}</span>`
+            : `<span class="text-[11px] font-bold tabular-nums ${dayNumColor}">${cellDate.getDate()}</span>`;
 
           const countTag = dayLeaves.length >= 2
-            ? `<span class="px-1 py-0.5 rounded bg-red-100 text-[#B30E2A] text-[9px] font-extrabold leading-none">${dayLeaves.length}명</span>`
+            ? `<span class="px-1 py-0.5 rounded text-[9px] font-extrabold leading-none tabular-nums ${dayLeaves.length >= 4 ? 'bg-rose-100 text-[#B30E2A]' : 'bg-slate-100 text-slate-500'}">${dayLeaves.length}명</span>`
             : '';
 
           const pillsHtml = dayLeaves.map(function (lv) {
-            const u = getUserByName(lv.userName);
-            const color = (u && u.color) || lv.userColor || '#059669';
-            const shortType = lv.type === '오전반차' ? '(오전)' : (lv.type === '오후반차' ? '(오후)' : '');
-            return `<div style="background-color:${escapeHtml(color)};" class="mt-0.5 px-1 py-0.5 rounded text-[9.5px] font-extrabold text-white truncate leading-tight" title="${escapeHtml(lv.userName)} (${escapeHtml(lv.type || '연차')})">${escapeHtml(lv.userName)}${shortType}</div>`;
+            const lvType = lv.type || '연차';
+            const vis = getLeaveTypeVisual(lvType);
+            return `<div class="mt-0.5 px-1.5 py-0.5 rounded-md ${vis.pillCls} text-[10px] font-bold truncate leading-tight flex items-center gap-1" title="${escapeHtml(lv.userName)} (${escapeHtml(lvType)})"><span class="w-1.5 h-1.5 rounded-full ${vis.dotCls} shrink-0"></span><span class="truncate">${escapeHtml(lv.userName)}</span></div>`;
           }).join('');
 
           const cellBg = isSelected
-            ? 'ring-2 ring-inset ring-[#B30E2A] bg-red-50/30 z-10'
-            : (dayLeaves.length >= 2 && isCurrentMonth ? 'bg-amber-50/45 hover:bg-amber-50' : (isCurrentMonth ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/40'));
+            ? 'ring-2 ring-inset ring-slate-900 bg-slate-50/70 z-10'
+            : (isCurrentMonth ? 'bg-white hover:bg-slate-50/80' : 'bg-slate-50/40');
 
           html += `
-            <div data-leave-cal-date="${cellKey}" class="relative min-h-[64px] sm:min-h-[76px] p-1 border-r border-b border-slate-100 cursor-pointer transition ${cellBg}">
+            <div data-leave-cal-date="${cellKey}" class="relative min-h-[68px] sm:min-h-[82px] p-1 border-r border-b border-slate-100 cursor-pointer transition ${cellBg}">
               <div class="flex items-center justify-between gap-0.5">${dayNumHtml}${countTag}</div>
-              <div class="mt-0.5">${pillsHtml}</div>
+              <div class="mt-1">${pillsHtml}</div>
             </div>
           `;
         }
@@ -5536,13 +5568,14 @@
         const namesList = document.getElementById('todayLeaveNamesList');
         if (namesList) {
           if (todayLeaves.length === 0) {
-            namesList.innerHTML = '<span class="text-[11px] font-medium text-emerald-700/70">오늘 등록된 연차/휴무 인원이 없습니다.</span>';
+            namesList.innerHTML = '<span class="text-[11px] font-medium text-slate-400">오늘 등록된 연차/휴무 인원이 없습니다.</span>';
           } else {
             namesList.innerHTML = todayLeaves.map(function (lv) {
               const u = getUserByName(lv.userName);
-              const color = (u && u.color) || lv.userColor || '#059669';
               const part = u ? u.part : (lv.userPart || '');
-              return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-emerald-200 text-xs font-extrabold text-slate-800"><span class="w-2 h-2 rounded-full" style="background-color:${escapeHtml(color)};"></span>${escapeHtml(lv.userName)}${renderPartBadgeHtml(part)}<span class="text-[10px] text-emerald-700">(${escapeHtml(lv.type || '연차')})</span></span>`;
+              const lvType = lv.type || '연차';
+              const vis = getLeaveTypeVisual(lvType);
+              return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${vis.pillCls} text-xs font-bold"><span class="w-1.5 h-1.5 rounded-full ${vis.dotCls}"></span><span>${escapeHtml(lv.userName)}</span>${renderPartBadgeHtml(part)}<span class="text-[10.5px] font-semibold ${vis.subTextCls}">${escapeHtml(lvType)}</span></span>`;
             }).join('');
           }
         }
@@ -5551,8 +5584,8 @@
         document.querySelectorAll('.leave-filter-btn').forEach(function (btn) {
           const active = btn.dataset.leaveFilter === state.leaveFilter;
           btn.className = active
-            ? 'leave-filter-btn px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-slate-900 text-white cursor-pointer transition'
-            : 'leave-filter-btn px-2.5 py-1 rounded-md text-[11px] font-extrabold text-slate-600 cursor-pointer transition';
+            ? 'leave-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-slate-900 text-white cursor-pointer transition'
+            : 'leave-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 cursor-pointer transition';
         });
 
         // 3. 연차 리스트 필터링
@@ -5574,32 +5607,32 @@
 
         listEl.innerHTML = filtered.map(function (lv) {
           const u = getUserByName(lv.userName);
-          const color = (u && u.color) || lv.userColor || '#B30E2A';
           const part = u ? u.part : (lv.userPart || '');
           const s = lv.startDate || '';
           const e = lv.endDate || s;
           const isTodayActive = s <= todayKey && todayKey <= e;
           const dateRangeText = s === e ? s : `${s} ~ ${e}`;
           const canDelete = lv.userName === me.name || me.isAdmin === true;
+          const lvType = lv.type || '연차';
+          const vis = getLeaveTypeVisual(lvType);
 
           return `
-            <div class="rounded-2xl border p-3 flex items-start justify-between gap-2 ${isTodayActive ? 'bg-emerald-50/40 border-emerald-300' : 'bg-white border-slate-200'}">
+            <div class="rounded-2xl border px-3.5 py-3 flex items-start justify-between gap-2 bg-white border-slate-200/90">
               <div class="min-w-0 space-y-1">
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${escapeHtml(color)};"></span>
                   <span class="text-xs sm:text-sm font-extrabold text-slate-900">${escapeHtml(lv.userName)}</span>
                   ${renderPartBadgeHtml(part)}
-                  <span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 text-[10px] font-extrabold">${escapeHtml(lv.type || '연차')}</span>
-                  ${isTodayActive ? '<span class="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">오늘 휴무</span>' : ''}
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md ${vis.pillCls} text-[10.5px] font-extrabold"><span class="w-1.5 h-1.5 rounded-full ${vis.dotCls}"></span>${escapeHtml(lvType)}</span>
+                  ${isTodayActive ? '<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">오늘</span>' : ''}
                 </div>
-                <p class="text-xs font-bold text-blue-700">📅 ${escapeHtml(dateRangeText)}</p>
+                <p class="text-xs font-semibold text-slate-500 tabular-nums">${escapeHtml(dateRangeText)}</p>
                 ${lv.memo ? `<p class="text-[11px] font-medium text-slate-500 break-words">${escapeHtml(lv.memo)}</p>` : ''}
               </div>
               ${canDelete ? `
                 <button
                   type="button"
                   data-delete-leave="${escapeHtml(lv.id)}"
-                  class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer shrink-0 transition"
+                  class="px-2 py-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 text-[11px] font-bold cursor-pointer shrink-0 transition"
                 >삭제</button>
               ` : ''}
             </div>
