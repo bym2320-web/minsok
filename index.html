@@ -282,6 +282,132 @@
         letter-spacing: -0.03em !important;
       }
     }
+
+    /* =========================================================
+       개인별 테마 시스템 (1안: 미니멀 화이트 / 2안: 네이비 프로)
+       ========================================================= */
+    :root,
+    body[data-app-theme="minimal"] {
+      --ms-bg: #F6F7F9;
+      --ms-header-bg: rgba(255, 255, 255, 0.96);
+      --ms-header-border: rgba(226, 232, 240, 0.85);
+      --ms-header-text: #0F172A;
+      --ms-header-sub: #64748B;
+      --ms-hbtn-bg: #F8FAFC;
+      --ms-hbtn-hover: #F1F5F9;
+      --ms-hbtn-border: #E2E8F0;
+      --ms-hbtn-text: #334155;
+      --ms-summary-bg: #FAFBFD;
+      --ms-summary-border: #F1F5F9;
+      --ms-primary-bg: #0F172A;
+      --ms-primary-hover: #1E293B;
+      --ms-brand-bg: #B30E2A;
+      --ms-brand-hover: #960B22;
+      --ms-nav-active-bg: #FEF2F4;
+      --ms-nav-active-text: #B30E2A;
+      --ms-nav-active-border: #FECDD3;
+      --ms-nav-idle-bg: transparent;
+      --ms-nav-idle-hover: #F1F5F9;
+      --ms-nav-idle-text: #64748B;
+      --ms-subtab-active-bg: #B30E2A;
+      --ms-subtab-active-text: #FFFFFF;
+    }
+
+    body[data-app-theme="navy"] {
+      --ms-bg: #F1F4F8;
+      --ms-header-bg: #142136;
+      --ms-header-border: rgba(255, 255, 255, 0.12);
+      --ms-header-text: #FFFFFF;
+      --ms-header-sub: #94A3B8;
+      --ms-hbtn-bg: rgba(255, 255, 255, 0.08);
+      --ms-hbtn-hover: rgba(255, 255, 255, 0.16);
+      --ms-hbtn-border: rgba(255, 255, 255, 0.16);
+      --ms-hbtn-text: #E2E8F0;
+      --ms-summary-bg: #FFFFFF;
+      --ms-summary-border: #E2E8F0;
+      --ms-primary-bg: #1E3A5F;
+      --ms-primary-hover: #152B47;
+      --ms-brand-bg: #1E3A5F;
+      --ms-brand-hover: #152B47;
+      --ms-nav-active-bg: #1E3A5F;
+      --ms-nav-active-text: #FFFFFF;
+      --ms-nav-active-border: #1E3A5F;
+      --ms-nav-idle-bg: transparent;
+      --ms-nav-idle-hover: #EDF2F7;
+      --ms-nav-idle-text: #475569;
+      --ms-subtab-active-bg: #1E3A5F;
+      --ms-subtab-active-text: #FFFFFF;
+    }
+
+    body[data-app-theme] {
+      background-color: var(--ms-bg) !important;
+    }
+    #appMainHeader {
+      background-color: var(--ms-header-bg) !important;
+      border-bottom-color: var(--ms-header-border) !important;
+    }
+    #appMainHeader .ms-header-title {
+      color: var(--ms-header-text) !important;
+    }
+    #appMainHeader .ms-header-sub {
+      color: var(--ms-header-sub) !important;
+    }
+    #appMainHeader .ms-header-btn {
+      background-color: var(--ms-hbtn-bg) !important;
+      border-color: var(--ms-hbtn-border) !important;
+      color: var(--ms-hbtn-text) !important;
+    }
+    #appMainHeader .ms-header-btn:hover {
+      background-color: var(--ms-hbtn-hover) !important;
+    }
+    body[data-app-theme="navy"] #appMainHeader #currentUserBadge span[class*="bg-"] {
+      background-color: rgba(255, 255, 255, 0.14) !important;
+      color: #E2E8F0 !important;
+      border-color: rgba(255, 255, 255, 0.18) !important;
+    }
+    #quickSummaryWrapper {
+      background-color: var(--ms-summary-bg) !important;
+      border-top-color: var(--ms-summary-border) !important;
+    }
+    .ms-primary-btn {
+      background-color: var(--ms-primary-bg) !important;
+      color: #FFFFFF !important;
+    }
+    .ms-primary-btn:hover {
+      background-color: var(--ms-primary-hover) !important;
+    }
+    .ms-brand-btn {
+      background-color: var(--ms-brand-bg) !important;
+      color: #FFFFFF !important;
+    }
+    .ms-brand-btn:hover {
+      background-color: var(--ms-brand-hover) !important;
+    }
+    .ms-nav-btn {
+      background-color: var(--ms-nav-idle-bg) !important;
+      color: var(--ms-nav-idle-text) !important;
+      border: 1px solid transparent;
+    }
+    .ms-nav-btn:hover {
+      background-color: var(--ms-nav-idle-hover) !important;
+    }
+    .ms-nav-btn.is-active {
+      background-color: var(--ms-nav-active-bg) !important;
+      color: var(--ms-nav-active-text) !important;
+      border-color: var(--ms-nav-active-border) !important;
+    }
+    .ms-subtab-active {
+      background-color: var(--ms-subtab-active-bg) !important;
+      color: var(--ms-subtab-active-text) !important;
+    }
+    body[data-app-theme="navy"] .ms-subtab-active .ms-subtab-badge {
+      color: #1E3A5F !important;
+    }
+    #bottomTabInner button svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
   </style>
 </head>
 <body class="bg-[#F4F6F9] text-slate-900 min-h-screen">
@@ -454,7 +580,7 @@
   <div id="appView" class="hidden min-h-screen flex flex-col">
 
     <!-- 상단 고정 헤더 -->
-    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200/80 shadow-xs">
+    <header id="appMainHeader" class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200/80 shadow-xs transition-colors">
       <div id="headerInner" class="w-full pc-wide-container mx-auto px-2.5 md:px-4 py-2 transition-all">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <!-- 좌측: 인라인 SVG '民俗' 로고 (54px) + 타이틀 -->
@@ -462,58 +588,67 @@
             <div id="headerLogoSlot" class="shrink-0"></div>
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
-                <h1 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight whitespace-nowrap">민속 알림</h1>
+                <h1 class="ms-header-title text-base sm:text-lg font-extrabold text-slate-900 tracking-tight whitespace-nowrap">민속 알림</h1>
                 <button
                   id="openUpdatesModalBtn"
                   type="button"
-                  class="relative inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[#B30E2A] text-[10.5px] font-extrabold cursor-pointer transition whitespace-nowrap"
+                  class="ms-header-btn relative inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10.5px] font-bold cursor-pointer transition whitespace-nowrap"
                   title="새 업데이트 내용 보기"
                 >
-                  <span>🆕 업데이트</span>
+                  <span>업데이트</span>
                   <span id="updatesUnreadDot" class="hidden w-1.5 h-1.5 rounded-full bg-[#B30E2A]"></span>
                 </button>
               </div>
-              <p id="headerClockText" class="text-[11px] font-semibold text-slate-500 whitespace-nowrap"></p>
+              <p id="headerClockText" class="ms-header-sub text-[11px] font-medium text-slate-500 whitespace-nowrap"></p>
             </div>
           </div>
 
-          <!-- 우측: 사용자 배지, 근무/휴무 토글, 알림 설정, 관리자(N/5), 로그아웃 -->
+          <!-- 우측: 사용자 배지, 근무/휴무 토글, 연차, 알림 설정, 테마, 관리자, 로그아웃 -->
           <div class="flex items-center gap-1.5 flex-wrap justify-end">
             <!-- 현재 사용자 배지 (이름 + 파트) -->
-            <div id="currentUserBadge" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 border border-slate-200/80 text-xs font-extrabold text-slate-800 whitespace-nowrap"></div>
+            <div id="currentUserBadge" class="ms-header-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-extrabold whitespace-nowrap"></div>
 
             <!-- 근무 중 / 휴무(연차) 토글 -->
             <button
               id="workStatusToggleBtn"
               type="button"
-              class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer whitespace-nowrap flex items-center gap-1"
+              class="ms-header-btn px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap flex items-center gap-1.5"
             ></button>
 
             <!-- 연차 관리 (공유 + 본인 연차 설정) 버튼 -->
             <button
               id="openLeaveModalBtn"
               type="button"
-              class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-extrabold transition cursor-pointer whitespace-nowrap flex items-center gap-1"
+              class="ms-header-btn px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer whitespace-nowrap flex items-center gap-1"
             >
-              <span>🗓️</span>
-              <span>연차 관리</span>
+              <span>연차</span>
             </button>
 
             <!-- 카테고리별 알림 ON/OFF 설정 버튼 -->
             <button
               id="openNotifySettingsBtn"
               type="button"
-              class="px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-extrabold transition cursor-pointer whitespace-nowrap flex items-center gap-1"
+              class="ms-header-btn px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer whitespace-nowrap flex items-center gap-1"
             >
-              <span>🔔</span>
               <span>알림 설정</span>
+            </button>
+
+            <!-- 테마 전환 버튼 (1안 화이트 / 2안 네이비) -->
+            <button
+              id="themeToggleBtn"
+              type="button"
+              title="화면 테마 전환 (화이트 / 네이비)"
+              class="ms-header-btn px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer whitespace-nowrap flex items-center gap-1"
+            >
+              <span id="themeToggleDot" class="w-2 h-2 rounded-full bg-[#1E3A5F]"></span>
+              <span id="themeToggleLabel">네이비</span>
             </button>
 
             <!-- 관리자 버튼 (관리자만 표시) -->
             <button
               id="openAdminBtn"
               type="button"
-              class="hidden px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap"
+              class="hidden ms-header-btn px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition cursor-pointer whitespace-nowrap"
             >
               관리자 1/10
             </button>
@@ -522,7 +657,7 @@
             <button
               id="logoutBtn"
               type="button"
-              class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold transition cursor-pointer whitespace-nowrap"
+              class="ms-header-btn px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer whitespace-nowrap"
             >
               로그아웃
             </button>
@@ -533,13 +668,13 @@
       <!-- 출근 한눈에 요약 바 (미처리 카운터) + 통합 검색 버튼 -->
       <div id="quickSummaryWrapper" class="border-t border-slate-100 bg-slate-50/90">
         <div id="quickSummaryInner" class="w-full pc-wide-container mx-auto px-2.5 md:px-4 py-1.5 flex items-center justify-between gap-2 transition-all">
-          <div id="quickSummaryChips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0 py-0.5"></div>
+          <div id="quickSummaryChips" class="flex items-center gap-2.5 overflow-x-auto no-scrollbar min-w-0 py-0.5"></div>
           <button
             id="openGlobalSearchBtn"
             type="button"
-            class="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white text-[11px] sm:text-xs font-extrabold shadow-xs cursor-pointer transition"
+            class="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 active:scale-[0.98] border border-slate-200 text-slate-700 text-[11px] sm:text-xs font-bold cursor-pointer transition"
           >
-            <span>🔍</span>
+            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
             <span>통합 검색</span>
           </button>
         </div>
@@ -596,14 +731,14 @@
               <button
                 id="openMinsokClosingBtn"
                 type="button"
-                class="px-3 py-1.5 lg:px-3.5 lg:py-1.5 shrink-0 whitespace-nowrap rounded-xl bg-purple-600 hover:bg-purple-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm transition cursor-pointer"
+                class="px-3 py-1.5 lg:px-3.5 lg:py-1.5 shrink-0 whitespace-nowrap rounded-xl bg-slate-50 hover:bg-slate-100 active:scale-[0.98] border border-slate-200 text-slate-800 text-xs font-bold transition cursor-pointer"
               >
-                📋 민속마감
+                민속마감
               </button>
               <button
                 id="calAddScheduleBtn"
                 type="button"
-                class="px-3 py-1.5 lg:px-3.5 lg:py-1.5 shrink-0 whitespace-nowrap rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm transition cursor-pointer"
+                class="ms-primary-btn px-3 py-1.5 lg:px-3.5 lg:py-1.5 shrink-0 whitespace-nowrap rounded-xl active:scale-[0.98] text-white text-xs font-bold shadow-xs transition cursor-pointer"
               >
                 + 일정추가
               </button>
@@ -629,10 +764,10 @@
         <div id="officeRightColumn" class="min-w-0 flex flex-col gap-3.5">
 
           <!-- 선택한 날짜 일정 목록 (기존 사무실 전달 사항 위치) -->
-          <section class="pc-side-panel bg-white rounded-2xl shadow-sm border border-slate-200/80 border-t-[3px] border-t-blue-500 overflow-hidden">
-            <div class="shrink-0 px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
+          <section class="pc-side-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
+            <div class="shrink-0 px-4 py-2.5 bg-slate-50/60 border-b border-slate-100 flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
-                <span class="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-xs font-extrabold shrink-0 whitespace-nowrap">일정</span>
+                <span class="px-2 py-0.5 rounded-md bg-slate-200/70 text-slate-700 text-[11px] font-extrabold shrink-0 whitespace-nowrap">일정</span>
                 <h3 id="officeDateTitle" class="text-sm font-extrabold text-slate-900 truncate"></h3>
               </div>
               <span id="officeSummaryText" class="text-xs font-semibold text-slate-500 shrink-0 whitespace-nowrap">0건</span>
@@ -640,12 +775,11 @@
 
             <div id="officePostList" class="pc-side-panel-list divide-y divide-slate-100 px-4 py-1 min-h-[76px]"></div>
 
-            <div class="shrink-0 px-3 py-2.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2">
-              <span class="text-[11px] font-bold text-slate-400">일정을 누르면 상세·수정·삭제 가능</span>
+            <div class="shrink-0 px-3 py-2 bg-slate-50/70 border-t border-slate-100 flex items-center justify-end gap-2">
               <button
                 id="sideAddScheduleBtn"
                 type="button"
-                class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap shrink-0"
+                class="ms-primary-btn px-3.5 py-1.5 rounded-xl active:scale-[0.98] text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap shrink-0"
               >
                 + 일정추가
               </button>
@@ -653,11 +787,10 @@
           </section>
 
           <!-- 배송대기 상품 (날짜 무관 고정 · 완료 건 하단 이동 및 15일 후 자동 삭제) -->
-          <section class="pc-side-panel bg-white rounded-2xl shadow-sm border border-slate-200/80 border-t-[3px] border-t-amber-500 overflow-hidden">
-            <div class="shrink-0 px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
+          <section class="pc-side-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
+            <div class="shrink-0 px-4 py-2.5 bg-slate-50/60 border-b border-slate-100 flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
-                <span class="px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-700 text-xs font-extrabold shrink-0 whitespace-nowrap">배송대기</span>
-                <span class="text-[11px] font-bold text-slate-400 truncate">완료 후 15일 뒤 자동 삭제</span>
+                <span class="px-2 py-0.5 rounded-md bg-slate-200/70 text-slate-700 text-[11px] font-extrabold shrink-0 whitespace-nowrap">배송대기</span>
               </div>
               <span id="fieldReportSummaryText" class="text-xs font-semibold text-slate-500 shrink-0 whitespace-nowrap">0건</span>
             </div>
@@ -669,15 +802,15 @@
               <textarea
                 id="fieldReportInput"
                 rows="2"
-                placeholder="배송대기 상품을 입력하세요 (예: 소로리-4각머리 40개 12/24일 전으로 · Ctrl+Enter)"
-                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15 outline-none text-xs font-medium resize-none"
+                placeholder="배송대기 상품을 입력하세요 (예: 소로리-4각머리 40개 · Ctrl+Enter)"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-slate-400 focus:ring-2 focus:ring-slate-200 outline-none text-xs font-medium resize-none"
               ></textarea>
               <div class="flex items-center justify-between gap-2">
                 <span id="fieldReportAuthorLabel" class="text-[11px] font-bold text-slate-500 truncate"></span>
                 <button
                   id="fieldReportSubmitBtn"
                   type="button"
-                  class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white text-xs font-extrabold shadow-sm transition cursor-pointer whitespace-nowrap shrink-0"
+                  class="ms-primary-btn px-3.5 py-2 rounded-xl active:scale-[0.98] text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap shrink-0"
                 >
                   배송대기 등록
                 </button>
@@ -726,11 +859,10 @@
         </div>
 
         <!-- 새 알림 작성 카드 (오늘 날짜에서만 표시 · 기본 접힘) -->
-        <section id="noticeComposerCard" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-3.5 sm:p-4 space-y-3">
+        <section id="noticeComposerCard" class="bg-white rounded-2xl shadow-xs border border-slate-200/80 p-3.5 sm:p-4 space-y-3">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-2">
-              <h2 class="text-sm font-extrabold text-slate-900">민속 알림 작성</h2>
-              <span class="text-[11px] font-semibold text-slate-400 hidden sm:inline">현장·사무실 실시간 전파</span>
+              <h2 class="text-sm font-extrabold text-slate-900">알림 작성</h2>
             </div>
             <div class="flex items-center gap-1.5">
               <!-- 일반 / 긴급 선택 (펼쳐졌을 때 표시) -->
@@ -747,13 +879,13 @@
                   type="button"
                   class="px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer text-slate-500 hover:text-red-600"
                 >
-                  🚨 긴급
+                  긴급
                 </button>
               </div>
               <button
                 id="toggleNoticeComposerBtn"
                 type="button"
-                class="px-3.5 py-1.5 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap"
+                class="ms-brand-btn px-3.5 py-1.5 rounded-xl text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap"
               >
                 + 알림 작성
               </button>
@@ -763,23 +895,23 @@
           <div id="noticeComposerBody" class="hidden space-y-3 pt-1">
             <!-- 전파 대상 파트 선택 -->
             <div>
-              <p class="text-[11px] font-bold text-slate-500 mb-1.5">전파 대상 선택 (모든 직원이 열람 가능 · 지정 파트 및 관리자 업무 수행 가능)</p>
+              <p class="text-[11px] font-bold text-slate-500 mb-1.5">전파 대상</p>
               <div id="targetPartSelector" class="flex items-center gap-1.5 flex-wrap"></div>
             </div>
 
             <textarea
               id="noticeInput"
               rows="3"
-              placeholder="현장에 전달할 내용을 입력하세요..."
+              placeholder="전달할 내용을 입력하세요..."
               class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-sm font-medium resize-none transition"
             ></textarea>
 
             <!-- 알림 사진 첨부 (최대 3장 · 자동 압축 · 등록 후 24시간 뒤 자동 삭제) -->
             <div class="space-y-2">
               <div class="flex items-center justify-between gap-2 flex-wrap">
-                <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-extrabold cursor-pointer transition">
-                  <span>📷 사진 첨부</span>
-                  <span class="text-[10.5px] font-bold text-slate-400">(최대 3장 · 24시간 보관)</span>
+                <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer transition">
+                  <span>사진 첨부</span>
+                  <span class="text-[10.5px] font-medium text-slate-400">(최대 3장)</span>
                   <input id="noticePhotoFileInput" type="file" accept="image/*" multiple class="hidden" />
                 </label>
                 <span id="noticePhotoStatusText" class="text-[11px] font-bold text-slate-400"></span>
@@ -788,7 +920,7 @@
             </div>
 
             <div class="flex items-center justify-between gap-2 flex-wrap">
-              <span id="noticeTargetHint" class="text-[11px] font-bold text-slate-500">전원 대상 · 전체 전원에게 전파됩니다.</span>
+              <span id="noticeTargetHint" class="text-[11px] font-semibold text-slate-500">전원 대상</span>
               <div class="flex items-center gap-1.5 flex-wrap">
                 <div id="targetScopeSelector" class="inline-flex rounded-xl bg-slate-100 p-1 gap-0.5">
                   <button type="button" data-target-scope="all" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer transition bg-slate-900 text-white shadow-xs">전원</button>
@@ -798,7 +930,7 @@
                 <button
                   id="sendNoticeBtn"
                   type="button"
-                  class="px-4 py-2.5 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-md shadow-[#B30E2A]/20 transition cursor-pointer whitespace-nowrap shrink-0"
+                  class="ms-brand-btn px-4 py-2.5 rounded-xl active:scale-[0.98] text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap shrink-0"
                 >
                   전원 전파하기
                 </button>
@@ -812,7 +944,7 @@
           <div class="flex items-center gap-1.5 flex-wrap">
             <button data-notice-filter="all" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-900 text-white cursor-pointer transition">전체</button>
             <button data-notice-filter="unread" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">미확인</button>
-            <button data-notice-filter="urgent" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">긴급</button>
+            <button data-notice-filter="urgent" type="button" class="hidden notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">긴급</button>
             <button data-notice-filter="냉동" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">냉동</button>
             <button data-notice-filter="민속마감" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">민속마감</button>
             <button data-notice-filter="택배" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">택배</button>
@@ -846,56 +978,56 @@
 
     </main>
 
-    <!-- 하단 고정 카테고리 탭 바 (사무실&현장 / 현장 / 한우스펙&발주 / 냉동재고 / 짝갈비배송) -->
-    <nav class="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 py-2 shadow-[0_-4px_12px_rgba(15,23,42,0.05)]">
+    <!-- 하단 고정 카테고리 탭 바 -->
+    <nav class="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 py-2 shadow-[0_-4px_12px_rgba(15,23,42,0.04)]">
       <div id="bottomTabInner" class="w-full pc-wide-container mx-auto px-2 md:px-4 grid grid-cols-6 gap-1.5 sm:gap-2 transition-all">
         <button
           id="tabOfficeFieldBtn"
           type="button"
-          class="flex items-center justify-center gap-1 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer bg-[#B30E2A] text-white shadow-sm"
+          class="ms-nav-btn is-active flex items-center justify-center gap-1.5 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer"
         >
-          <span>📅</span>
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18" stroke-linecap="round"/></svg>
           <span class="truncate">배송스케쥴</span>
         </button>
         <button
           id="tabFieldBtn"
           type="button"
-          class="relative flex items-center justify-center gap-1 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer bg-slate-100 hover:bg-slate-200/70 text-slate-600"
+          class="ms-nav-btn relative flex items-center justify-center gap-1.5 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer"
         >
-          <span>📢</span>
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M13.73 21a2 2 0 0 1-3.46 0" stroke-linecap="round"/></svg>
           <span class="truncate">알림</span>
-          <span id="fieldTabUnreadBadge" class="hidden ml-0.5 px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold leading-none">0</span>
+          <span id="fieldTabUnreadBadge" class="hidden ml-0.5 px-1.5 py-0.5 rounded-full bg-[#B30E2A] text-white text-[10px] font-extrabold leading-none">0</span>
         </button>
         <button
           id="tabHanwooSpecBtn"
           type="button"
-          class="flex items-center justify-center gap-1 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer bg-slate-100 hover:bg-slate-200/70 text-slate-600"
+          class="ms-nav-btn flex items-center justify-center gap-1.5 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer"
         >
-          <span>📋</span>
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4" stroke-linecap="round"/></svg>
           <span class="truncate">한우스펙&amp;발주</span>
         </button>
         <button
           id="tabFrozenBtn"
           type="button"
-          class="flex items-center justify-center gap-1 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer bg-slate-100 hover:bg-slate-200/70 text-slate-600"
+          class="ms-nav-btn flex items-center justify-center gap-1.5 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer"
         >
-          <span>📦</span>
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>
           <span class="truncate">재고</span>
         </button>
         <button
           id="tabRibsBtn"
           type="button"
-          class="flex items-center justify-center gap-1 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer bg-slate-100 hover:bg-slate-200/70 text-slate-600"
+          class="ms-nav-btn flex items-center justify-center gap-1.5 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer"
         >
-          <span>🥩</span>
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round"/></svg>
           <span class="truncate">짝갈비/생고기</span>
         </button>
         <button
           id="tabReturnsBtn"
           type="button"
-          class="flex items-center justify-center gap-1 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer bg-slate-100 hover:bg-slate-200/70 text-slate-600"
+          class="ms-nav-btn flex items-center justify-center gap-1.5 py-2.5 px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold transition cursor-pointer"
         >
-          <span>↩️</span>
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4" stroke-linecap="round"/></svg>
           <span class="truncate">반품관리</span>
         </button>
       </div>
@@ -918,6 +1050,32 @@
       </div>
 
       <div class="p-5 space-y-3 overflow-y-auto">
+        <!-- 개인 화면 테마 선택 (화이트 / 네이비) -->
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+          <div>
+            <p class="text-sm font-extrabold text-slate-900">화면 테마</p>
+            <p class="text-[11px] font-medium text-slate-500 mt-0.5">내 기기에만 적용되는 화면 색상을 선택하세요.</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              id="selectThemeMinimalBtn"
+              type="button"
+              class="px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition flex items-center justify-center gap-1.5 bg-white border-slate-900 text-slate-900"
+            >
+              <span class="w-2.5 h-2.5 rounded-full bg-[#B30E2A] border border-slate-200"></span>
+              <span>미니멀 화이트</span>
+            </button>
+            <button
+              id="selectThemeNavyBtn"
+              type="button"
+              class="px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition flex items-center justify-center gap-1.5 bg-white border-slate-200 text-slate-600"
+            >
+              <span class="w-2.5 h-2.5 rounded-full bg-[#142136]"></span>
+              <span>네이비 프로</span>
+            </button>
+          </div>
+        </div>
+
         <!-- 현장 알림 ON/OFF -->
         <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
           <div class="min-w-0">
@@ -3379,7 +3537,8 @@
         if (!isCategoryNotificationEnabled(category || 'field')) return;
         try {
           if (navigator && typeof navigator.vibrate === 'function') {
-            navigator.vibrate(isUrgent ? [220, 100, 220, 100, 280] : [160]);
+            // 일반 전파 알림도 기존 긴급 알림과 동일한 강한 3연속 진동 적용
+            navigator.vibrate([220, 100, 220, 100, 280]);
           }
         } catch (e) {
           // ignore
@@ -3837,11 +3996,11 @@
         const workBtn = document.getElementById('workStatusToggleBtn');
         if (workBtn) {
           if (user.workStatus === 'off') {
-            workBtn.className = 'px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer whitespace-nowrap flex items-center gap-1 bg-slate-100 border-slate-300 text-slate-500 hover:bg-slate-200/70';
-            workBtn.innerHTML = '<span>🌙</span><span>휴무(연차)</span>';
+            workBtn.className = 'ms-header-btn px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap flex items-center gap-1.5 opacity-80';
+            workBtn.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span><span>휴무</span>';
           } else {
-            workBtn.className = 'px-2.5 py-1.5 rounded-xl text-xs font-extrabold border transition cursor-pointer whitespace-nowrap flex items-center gap-1 bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100';
-            workBtn.innerHTML = '<span>🟢</span><span>근무 중</span>';
+            workBtn.className = 'ms-header-btn px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap flex items-center gap-1.5';
+            workBtn.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span><span>근무 중</span>';
           }
         }
 
@@ -3981,8 +4140,8 @@
           bottomTabInner.classList.add('grid-cols-6');
         }
 
-        const activeBtnCls = 'relative flex items-center justify-center gap-1 py-2.5 px-1 sm:px-2.5 rounded-xl text-[10.5px] sm:text-xs font-extrabold transition cursor-pointer bg-[#B30E2A] text-white shadow-sm';
-        const inactiveBtnCls = 'relative flex items-center justify-center gap-1 py-2.5 px-1 sm:px-2.5 rounded-xl text-[10.5px] sm:text-xs font-extrabold transition cursor-pointer bg-slate-100 hover:bg-slate-200/70 text-slate-600';
+        const activeBtnCls = 'ms-nav-btn is-active relative flex items-center justify-center gap-1.5 py-2.5 px-1 sm:px-2.5 rounded-xl text-[10.5px] sm:text-xs font-extrabold transition cursor-pointer';
+        const inactiveBtnCls = 'ms-nav-btn relative flex items-center justify-center gap-1.5 py-2.5 px-1 sm:px-2.5 rounded-xl text-[10.5px] sm:text-xs font-bold transition cursor-pointer';
 
         officePanel.classList.toggle('hidden', !isOffice);
         officePanel.classList.toggle('tab-section-hidden', !isOffice);
@@ -4095,37 +4254,36 @@
           <button
             type="button"
             data-summary-jump="unreadNotice"
-            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition border ${unreadNoticeCount > 0 ? 'bg-red-50 border-red-200 text-[#B30E2A] hover:bg-red-100' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100'}"
+            class="inline-flex items-center gap-1.5 py-0.5 text-[11.5px] sm:text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition text-slate-600 hover:text-slate-900"
           >
-            <span>📢</span>
             <span>미확인 알림</span>
-            <span class="px-1.5 py-0.2 rounded-full text-[10px] ${unreadNoticeCount > 0 ? 'bg-[#B30E2A] text-white' : 'bg-slate-100 text-slate-500'}">${unreadNoticeCount}</span>
+            <span class="font-extrabold tabular-nums ${unreadNoticeCount > 0 ? 'text-[#B30E2A]' : 'text-slate-400'}">${unreadNoticeCount}</span>
           </button>
         `);
 
         if (allowReturns) {
+          chips.push('<span class="w-px h-3 bg-slate-300/70 shrink-0"></span>');
           chips.push(`
             <button
               type="button"
               data-summary-jump="pendingReturns"
-              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition border ${pendingReturnCount > 0 ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100'}"
+              class="inline-flex items-center gap-1.5 py-0.5 text-[11.5px] sm:text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition text-slate-600 hover:text-slate-900"
             >
-              <span>↩️</span>
               <span>미완료 반품</span>
-              <span class="px-1.5 py-0.2 rounded-full text-[10px] ${pendingReturnCount > 0 ? 'bg-rose-600 text-white' : 'bg-slate-100 text-slate-500'}">${pendingReturnCount}</span>
+              <span class="font-extrabold tabular-nums ${pendingReturnCount > 0 ? 'text-[#B30E2A]' : 'text-slate-400'}">${pendingReturnCount}</span>
             </button>
           `);
         }
 
+        chips.push('<span class="w-px h-3 bg-slate-300/70 shrink-0"></span>');
         chips.push(`
           <button
             type="button"
             data-summary-jump="todayLeave"
-            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition border ${todayOffCount > 0 ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-100'}"
+            class="inline-flex items-center gap-1.5 py-0.5 text-[11.5px] sm:text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition text-slate-600 hover:text-slate-900"
           >
-            <span>🗓️</span>
             <span>오늘 휴무</span>
-            <span class="px-1.5 py-0.2 rounded-full text-[10px] ${todayOffCount > 0 ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'}">${todayOffCount}명</span>
+            <span class="font-extrabold tabular-nums ${todayOffCount > 0 ? 'text-slate-900' : 'text-slate-400'}">${todayOffCount}명</span>
           </button>
         `);
 
@@ -4741,16 +4899,16 @@
                       <button
                         type="button"
                         data-jump-cal-date="${escapeHtml(item.linkedScheduleDate)}"
-                        class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-extrabold cursor-pointer transition"
+                        class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-bold cursor-pointer transition"
                       >
-                        📅 ${escapeHtml(item.linkedScheduleDate.slice(5).replace('-', '/'))} 일정
+                        ${escapeHtml(item.linkedScheduleDate.slice(5).replace('-', '/'))} 일정
                       </button>
                     ` : ''}
                     ${canEditSchedule ? `
                       <button
                         type="button"
                         data-undo-delivery="${escapeHtml(item.id)}"
-                        class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-extrabold cursor-pointer transition"
+                        class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 text-[11px] font-bold cursor-pointer transition"
                       >
                         배차 취소
                       </button>
@@ -4875,13 +5033,14 @@
         const typeWrap = document.getElementById('noticeComposeTypeWrap');
         const toggleBtn = document.getElementById('toggleNoticeComposerBtn');
         const open = !!state.noticeComposerOpen;
+        state.composeType = 'normal';
         if (body) body.classList.toggle('hidden', !open);
-        if (typeWrap) typeWrap.classList.toggle('hidden', !open);
+        if (typeWrap) typeWrap.classList.add('hidden');
         if (toggleBtn) {
           toggleBtn.textContent = open ? '접기 ▲' : '+ 알림 작성';
           toggleBtn.className = open
             ? 'px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-extrabold transition cursor-pointer whitespace-nowrap'
-            : 'px-3.5 py-1.5 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap';
+            : 'ms-brand-btn px-3.5 py-1.5 rounded-xl text-white text-xs font-extrabold shadow-xs transition cursor-pointer whitespace-nowrap';
         }
       }
 
@@ -4903,7 +5062,7 @@
           const mdLabel = `${d.getMonth() + 1}/${d.getDate()}(${WEEKDAYS_KO[d.getDay()]})`;
           const label = dKey === todayKey ? `오늘 ${d.getMonth() + 1}/${d.getDate()}` : mdLabel;
           const cls = isSelected
-            ? 'bg-[#B30E2A] text-white border-[#B30E2A] shadow-xs'
+            ? 'ms-subtab-active bg-[#B30E2A] text-white border-transparent shadow-xs'
             : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100';
           return `
             <button
@@ -4936,29 +5095,7 @@
         renderQuickSummaryBar();
 
         const stickyBanner = document.getElementById('unreadStickyBanner');
-        const bannerActionBtn = document.getElementById('unreadBannerConfirmBtn');
-        if (unreadToday.length > 0 && isViewingToday) {
-          const firstUnread = unreadToday[0];
-          const firstCanPerform = canUserPerformNoticeTask(user, firstUnread);
-
-          stickyBanner.classList.remove('hidden');
-          stickyBanner.dataset.noticeId = firstUnread.id;
-          document.getElementById('unreadBannerCount').textContent = `업무 미완료 ${unreadToday.length}건`;
-          document.getElementById('unreadBannerSender').textContent = firstUnread.authorName;
-          document.getElementById('unreadBannerText').textContent = firstUnread.content;
-
-          if (bannerActionBtn) {
-            if (!firstUnread.handledBy && firstCanPerform) {
-              bannerActionBtn.classList.remove('hidden');
-              bannerActionBtn.dataset.action = 'handle';
-              bannerActionBtn.textContent = '업무완료';
-              bannerActionBtn.className = 'px-3 py-2 rounded-xl bg-amber-400 text-slate-900 hover:bg-amber-300 text-xs font-extrabold shadow-sm shrink-0 whitespace-nowrap cursor-pointer transition';
-            } else {
-              bannerActionBtn.classList.add('hidden');
-              bannerActionBtn.dataset.action = '';
-            }
-          }
-        } else {
+        if (stickyBanner) {
           stickyBanner.classList.add('hidden');
         }
 
@@ -5008,11 +5145,11 @@
           sendBtnEl.textContent = `${getBroadcastScopeLabel(curScope)} 전파하기`;
         }
         const scopeDesc = curScope === 'field'
-          ? '현장 인원(현장 관리자+현장) 확인 대상'
-          : (curScope === 'office' ? '사무실 인원 확인 대상' : '전원 확인 대상');
+          ? '현장'
+          : (curScope === 'office' ? '사무실' : '전원');
         document.getElementById('noticeTargetHint').textContent = state.composeTargetPart === '전체'
-          ? `[${scopeDesc}] 전체 파트에게 전파됩니다.`
-          : `[${scopeDesc}] [${state.composeTargetPart}] 파트 대상으로 전파됩니다.`;
+          ? `${scopeDesc} 대상`
+          : `${scopeDesc} · ${state.composeTargetPart} 대상`;
 
         // 5. 필터링 및 정렬 (미확인/업무미완료 상단 고정 최신순 -> 확인+업무완료 하단 최신순)
         const allForDate = getNoticesForDateView(state.selectedNoticeDate, todayKey);
@@ -5048,22 +5185,14 @@
           return;
         }
 
-        listEl.innerHTML = filtered.map(function (item) {
+        function renderSingleNoticeCard(item) {
           const authorUser = getUserByName(item.authorName);
           const authorColor = (authorUser && authorUser.color) || item.authorColor || '#B30E2A';
           const authorPart = authorUser ? authorUser.part : '';
           const confirmedBy = Array.isArray(item.confirmedBy) ? item.confirmedBy : [];
-          const isConfirmedByMe = confirmedBy.includes(user.name);
           const isMeAuthor = item.authorName === user.name;
           const isExpanded = state.expandedNoticeIds.has(item.id);
-
-          const itemScope = normalizeBroadcastScope(item.targetScope);
-          const requiredUsers = getRequiredConfirmUsers(item);
-          const requiredNames = new Set(requiredUsers.map(function (u) { return u.name; }));
-          const needsConfirmByMe = requiredNames.has(user.name);
-          const confirmedTargetUsers = requiredUsers.filter(function (u) { return confirmedBy.includes(u.name); });
-          const unconfirmedTargetUsers = requiredUsers.filter(function (u) { return !confirmedBy.includes(u.name); });
-          const targetTotalCount = requiredUsers.length;
+          const isDone = !!item.handledBy;
 
           const targetPart = normalizePartName(item.targetPart) || '전체';
           // 업무 수행 권한: 전체 대상이거나, 해당 파트 담당자이거나, 관리자(isAdmin === true)인 경우 허용
@@ -5075,21 +5204,21 @@
 
           const handledBadgeHtml = item.handledBy
             ? `
-              <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-extrabold">
                 <span>처리완료: ${escapeHtml(item.handledBy)}</span>
                 ${renderPartBadgeHtml(handlerPart)}
               </div>
             `
             : '';
 
-          // [업무완료] / [처리완료] 버튼
+          // [업무완료] / [처리완료] 버튼 (펼침 상태)
           let taskBtnHtml = '';
           if (item.handledBy) {
             taskBtnHtml = `
               <button
                 type="button"
                 disabled
-                class="px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 text-xs font-extrabold cursor-not-allowed whitespace-nowrap"
+                class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-extrabold cursor-not-allowed whitespace-nowrap"
               >
                 처리완료
               </button>
@@ -5101,7 +5230,7 @@
               <button
                 type="button"
                 data-handle-notice="${escapeHtml(item.id)}"
-                class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap"
+                class="ms-primary-btn px-3.5 py-1.5 rounded-xl active:scale-[0.98] text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap"
               >
                 업무완료
               </button>
@@ -5111,9 +5240,9 @@
               <button
                 type="button"
                 disabled
-                class="px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 text-xs font-bold cursor-not-allowed whitespace-nowrap"
+                class="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 text-xs font-bold cursor-not-allowed whitespace-nowrap"
               >
-                업무완료 (${escapeHtml(targetPart)} 전용)
+                ${escapeHtml(targetPart)} 전용
               </button>
             `;
           }
@@ -5122,39 +5251,46 @@
           const carryoverBadgeHtml = isCarryover
             ? (function () {
                 const od = parseDateKey(item.dateKey);
-                return `<span class="px-1.5 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-800 text-[10px] font-extrabold">📌 ${od.getMonth() + 1}/${od.getDate()} 이월</span>`;
+                return `<span class="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200/70 text-amber-700 text-[10.5px] font-bold">${od.getMonth() + 1}/${od.getDate()} 이월</span>`;
               })()
             : '';
 
           const commentCount = Array.isArray(item.comments) ? item.comments.length : 0;
           const summaryText = (item.content || '').replace(/\s+/g, ' ').trim() || (item.photoId ? '[사진 첨부]' : '(내용 없음)');
           const compactTaskBtnHtml = item.handledBy
-            ? '<span class="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-extrabold whitespace-nowrap shrink-0">처리완료</span>'
+            ? '<span class="px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-[11px] font-extrabold whitespace-nowrap shrink-0">처리완료</span>'
             : (!isViewingToday ? '' : (canPerformTask
-              ? `<button type="button" data-handle-notice="${escapeHtml(item.id)}" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 active:scale-[0.98] text-white text-[11px] font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0">업무완료</button>`
-              : `<span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-400 text-[10.5px] font-bold whitespace-nowrap shrink-0">${escapeHtml(targetPart)} 전용</span>`));
+              ? `<button type="button" data-handle-notice="${escapeHtml(item.id)}" class="ms-primary-btn px-3 py-1.5 rounded-xl active:scale-[0.98] text-white text-[11.5px] font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0">업무완료</button>`
+              : `<span class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-400 text-[10.5px] font-bold whitespace-nowrap shrink-0">${escapeHtml(targetPart)} 전용</span>`));
 
-          // 기본 접힘 상태: 상단 [업무 미완료] 배너처럼 컴팩트한 1~2줄 카드 (클릭 시 펼침)
+          // 기본 접힘 상태: B안 모던 화이트 카드형 (클릭 시 펼침)
           if (!isExpanded) {
+            const cardBorderCls = isDone
+              ? 'border-slate-200/70 opacity-70'
+              : (item.isUrgent
+                ? 'border-red-200 ring-1 ring-red-100 shadow-[0_2px_8px_rgba(179,14,42,0.06)]'
+                : 'border-slate-200/90 hover:border-slate-300 shadow-[0_1px_3px_rgba(15,23,42,0.04)]');
             return `
               <article
                 data-notice-card-id="${escapeHtml(item.id)}"
-                style="border-left: 5px solid ${escapeHtml(authorColor)}; background-color: #FFFFFF; background-image: linear-gradient(0deg, ${hexToRgba(authorColor, 0.04)}, ${hexToRgba(authorColor, 0.04)});"
-                class="rounded-2xl border border-slate-200/90 shadow-xs px-3 py-2.5 transition hover:border-slate-300 ${item.handledBy ? 'opacity-75' : ''}"
+                class="bg-white rounded-2xl border px-3.5 py-3 transition ${cardBorderCls}"
               >
-                <div class="flex items-center justify-between gap-2.5">
-                  <div data-toggle-notice-card="${escapeHtml(item.id)}" class="flex-1 min-w-0 cursor-pointer space-y-1">
+                <div class="flex items-center justify-between gap-3">
+                  <div data-toggle-notice-card="${escapeHtml(item.id)}" class="flex-1 min-w-0 cursor-pointer space-y-1.5">
                     <div class="flex items-center gap-1.5 flex-wrap">
-                      <span style="background-color:${escapeHtml(authorColor)};" class="px-2 py-0.5 rounded-full text-white text-[10.5px] font-extrabold whitespace-nowrap">${escapeHtml((item.authorName || '').slice(0, 3))}</span>
-                      ${item.isUrgent ? '<span class="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold">🚨 긴급</span>' : ''}
-                      ${targetPart !== '전체' ? `<span class="px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-extrabold">대상: ${escapeHtml(targetPart)}</span>` : ''}
+                      <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold whitespace-nowrap">
+                        <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background-color:${isDone ? '#94A3B8' : escapeHtml(authorColor)};"></span>
+                        ${escapeHtml((item.authorName || '').slice(0, 3))}
+                      </span>
+                      ${item.isUrgent ? '<span class="px-2 py-0.5 rounded-md bg-[#B30E2A] text-white text-[10.5px] font-extrabold">긴급</span>' : ''}
+                      ${targetPart !== '전체' ? `<span class="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200/70 text-sky-700 text-[10.5px] font-bold">${escapeHtml(targetPart)}</span>` : ''}
                       ${carryoverBadgeHtml}
-                      <span class="text-[10.5px] font-semibold text-slate-400">${formatShortTime(item.createdAt)}</span>
-                      ${item.photoId ? `<span class="text-[10px] font-extrabold text-sky-700 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">📷 ${item.photoCount || 1}</span>` : ''}
-                      ${commentCount > 0 ? `<span class="text-[10px] font-extrabold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">💬 ${commentCount}</span>` : ''}
-                      ${item.handledBy ? `<span class="text-[10px] font-bold text-emerald-700">· ${escapeHtml(item.handledBy)} 완료</span>` : ''}
+                      <span class="text-[11px] font-medium text-slate-400 tabular-nums">${formatShortTime(item.createdAt)}</span>
+                      ${item.photoId ? `<span class="text-[11px] font-semibold text-slate-400">· 사진 ${item.photoCount || 1}</span>` : ''}
+                      ${commentCount > 0 ? `<span class="text-[11px] font-semibold text-slate-500">· 댓글 ${commentCount}</span>` : ''}
+                      ${item.handledBy ? `<span class="text-[11px] font-bold text-emerald-700">· ${escapeHtml(item.handledBy)} 완료</span>` : ''}
                     </div>
-                    <p class="text-xs sm:text-[13px] font-bold text-slate-800 truncate leading-snug">${escapeHtml(summaryText)}</p>
+                    <p class="text-[13.5px] sm:text-[14px] ${isDone ? 'text-slate-500 font-medium' : 'text-slate-900 font-semibold'} truncate leading-snug">${escapeHtml(summaryText)}</p>
                   </div>
                   ${compactTaskBtnHtml ? `<div class="flex items-center shrink-0">${compactTaskBtnHtml}</div>` : ''}
                 </div>
@@ -5162,37 +5298,32 @@
             `;
           }
 
-          // 펼침 상태: 전체 내용, 첨부 사진, 삭제, 업무완료, 댓글 표시
+          // 펼침 상태: 전체 내용, 첨부 사진, 삭제, 업무완료, 댓글 표시 (모던 화이트 카드)
           return `
             <article
               data-notice-card-id="${escapeHtml(item.id)}"
-              style="border-left: 6px solid ${escapeHtml(authorColor)}; background-color: #FFFFFF; background-image: linear-gradient(0deg, ${hexToRgba(authorColor, 0.045)}, ${hexToRgba(authorColor, 0.045)});"
-              class="rounded-2xl border border-slate-300 shadow-sm p-4 transition"
+              class="bg-white rounded-2xl border ${item.isUrgent && !isDone ? 'border-red-300 ring-1 ring-red-100' : 'border-slate-300'} shadow-sm p-4 transition"
             >
               <!-- 카드 상단 (클릭 시 다시 접기) -->
               <div class="flex items-center justify-between gap-2 mb-3">
-                <div data-toggle-notice-card="${escapeHtml(item.id)}" class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
-                  <div
-                    style="background-color:${escapeHtml(authorColor)};"
-                    class="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-white text-[11px] font-extrabold tracking-tighter whitespace-nowrap shadow-xs"
-                  >
-                    ${escapeHtml((item.authorName || '').slice(0, 3))}
-                  </div>
-                  <div class="flex items-center gap-1.5 flex-wrap min-w-0">
-                    ${isMeAuthor ? '<span class="px-1.5 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-extrabold">나</span>' : ''}
-                    ${renderPartBadgeHtml(authorPart)}
-                    ${targetPart !== '전체' ? `<span class="px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-extrabold">대상: ${escapeHtml(targetPart)}</span>` : ''}
-                    ${carryoverBadgeHtml}
-                    <span class="text-[11px] font-semibold text-slate-500">${formatShortTime(item.createdAt)}</span>
-                  </div>
+                <div data-toggle-notice-card="${escapeHtml(item.id)}" class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer flex-wrap">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs font-extrabold whitespace-nowrap">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${escapeHtml(authorColor)};"></span>
+                    ${escapeHtml(item.authorName || '')}
+                  </span>
+                  ${isMeAuthor ? '<span class="px-1.5 py-0.5 rounded-md bg-slate-800 text-white text-[10px] font-extrabold">나</span>' : ''}
+                  ${renderPartBadgeHtml(authorPart)}
+                  ${targetPart !== '전체' ? `<span class="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200/70 text-sky-700 text-[10.5px] font-bold">${escapeHtml(targetPart)}</span>` : ''}
+                  ${carryoverBadgeHtml}
+                  <span class="text-[11px] font-medium text-slate-400 tabular-nums">${formatShortTime(item.createdAt)}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  ${item.isUrgent ? '<span class="px-2 py-0.5 rounded-full bg-red-600 text-white text-[11px] font-extrabold shrink-0">🚨 긴급</span>' : ''}
+                  ${item.isUrgent ? '<span class="px-2 py-0.5 rounded-md bg-[#B30E2A] text-white text-[10.5px] font-extrabold shrink-0">긴급</span>' : ''}
                   ${(isMeAuthor || user.isAdmin === true) ? `
                     <button
                       type="button"
                       data-delete-notice="${escapeHtml(item.id)}"
-                      class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition"
+                      class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-bold cursor-pointer transition"
                     >삭제</button>
                   ` : ''}
                 </div>
@@ -5203,7 +5334,7 @@
               ${item.photoId ? renderEphemeralPhotoBlock(item.photoId, item.photoCount || 1, item.photoExpiresAt, false, '알림사진') : ''}
 
               <!-- 하단 액션 행 (업무완료 / 처리완료 전용) -->
-              <div class="mt-3 pt-2.5 border-t border-slate-200/60 flex items-center justify-between gap-2 flex-wrap">
+              <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
                 <div class="min-w-0">${handledBadgeHtml}</div>
                 <div class="flex items-center gap-1.5 flex-wrap justify-end ml-auto">
                   ${taskBtnHtml}
@@ -5213,7 +5344,26 @@
               ${renderCommentsHtml(item.comments, { scope: 'notice', itemId: item.id, isOpen: state.openCommentKeys.has('notice:' + item.id) })}
             </article>
           `;
-        }).join('');
+        }
+
+        const pendingList = filtered.filter(function (n) { return !n.handledBy; });
+        const doneList = filtered.filter(function (n) { return !!n.handledBy; });
+        const sections = [];
+        if (pendingList.length > 0) {
+          sections.push('<div class="space-y-2">' + pendingList.map(renderSingleNoticeCard).join('') + '</div>');
+        }
+        if (doneList.length > 0) {
+          sections.push(`
+            <div class="pt-1 space-y-2">
+              <div class="flex items-center gap-2 px-1">
+                <span class="text-[11px] font-bold text-slate-400">처리완료 ${doneList.length}건</span>
+                <div class="flex-1 h-px bg-slate-200/80"></div>
+              </div>
+              ${doneList.map(renderSingleNoticeCard).join('')}
+            </div>
+          `);
+        }
+        listEl.innerHTML = sections.join('');
       }
 
       // =========================================================
@@ -6253,6 +6403,51 @@
               errEl.classList.remove('hidden');
             });
         });
+
+        // --- 개인별 화면 테마 전환 (1안 미니멀 화이트 / 2안 네이비 프로) ---
+        const THEME_STORAGE_KEY = 'minsok_app_theme';
+        function getSavedAppTheme() {
+          try {
+            const v = localStorage.getItem(THEME_STORAGE_KEY);
+            return v === 'navy' ? 'navy' : 'minimal';
+          } catch (e) {
+            return 'minimal';
+          }
+        }
+        function applyAppTheme(theme, showNotice) {
+          const next = theme === 'navy' ? 'navy' : 'minimal';
+          document.body.setAttribute('data-app-theme', next);
+          try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch (e) {}
+
+          const lbl = document.getElementById('themeToggleLabel');
+          const dot = document.getElementById('themeToggleDot');
+          if (lbl) lbl.textContent = next === 'navy' ? '화이트' : '네이비';
+          if (dot) dot.style.backgroundColor = next === 'navy' ? '#FFFFFF' : '#1E3A5F';
+
+          const minBtn = document.getElementById('selectThemeMinimalBtn');
+          const navBtn = document.getElementById('selectThemeNavyBtn');
+          if (minBtn && navBtn) {
+            const isMin = next === 'minimal';
+            minBtn.className = 'px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition flex items-center justify-center gap-1.5 ' + (isMin ? 'bg-white border-slate-900 text-slate-900 shadow-xs' : 'bg-white border-slate-200 text-slate-500 hover:text-slate-800');
+            navBtn.className = 'px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition flex items-center justify-center gap-1.5 ' + (!isMin ? 'bg-[#142136] border-[#142136] text-white shadow-xs' : 'bg-white border-slate-200 text-slate-500 hover:text-slate-800');
+          }
+          if (showNotice) {
+            showToast(next === 'navy' ? '네이비 프로 테마로 변경되었습니다.' : '미니멀 화이트 테마로 변경되었습니다.');
+          }
+        }
+        applyAppTheme(getSavedAppTheme(), false);
+
+        const themeToggleBtnEl = document.getElementById('themeToggleBtn');
+        if (themeToggleBtnEl) {
+          themeToggleBtnEl.addEventListener('click', function () {
+            const cur = document.body.getAttribute('data-app-theme') === 'navy' ? 'navy' : 'minimal';
+            applyAppTheme(cur === 'navy' ? 'minimal' : 'navy', true);
+          });
+        }
+        const selMinBtn = document.getElementById('selectThemeMinimalBtn');
+        if (selMinBtn) selMinBtn.addEventListener('click', function () { applyAppTheme('minimal', true); });
+        const selNavBtn = document.getElementById('selectThemeNavyBtn');
+        if (selNavBtn) selNavBtn.addEventListener('click', function () { applyAppTheme('navy', true); });
 
         // --- 로그아웃 ---
         document.getElementById('logoutBtn').addEventListener('click', function () {

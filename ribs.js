@@ -784,31 +784,31 @@
     }).join('');
 
     return `
-      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
         <div class="p-3 flex items-center justify-between gap-2 flex-wrap">
           <!-- 3개 서브 탭: [짝갈비 공지] / [생고기 공지] / [짝갈비 발주] -->
           <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1 flex-wrap">
             <button
               type="button"
               data-rib-subtab="notice"
-              class="px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${isNotice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${isNotice ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
-              📦 짝갈비 공지
+              짝갈비 공지
             </button>
             <button
               type="button"
               data-rib-subtab="rawMeat"
-              class="px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${isRawMeat ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${isRawMeat ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
-              🥩 생고기 공지
+              생고기 공지
             </button>
             <button
               type="button"
               data-rib-subtab="order"
-              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${isOrder ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${isOrder ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
-              <span>📝 짝갈비 발주</span>
-              ${pendingOrderCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isOrder ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${pendingOrderCount}</span>` : ''}
+              <span>짝갈비 발주</span>
+              ${pendingOrderCount > 0 ? `<span class="ms-subtab-badge px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isOrder ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${pendingOrderCount}</span>` : ''}
             </button>
           </div>
 
@@ -816,14 +816,14 @@
           <button
             type="button"
             data-rib-toggle-vendors="1"
-            class="px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition whitespace-nowrap ${ribsState.showVendorManager ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'}"
+            class="px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition whitespace-nowrap ${ribsState.showVendorManager ? 'ms-primary-btn bg-slate-900 text-white border-slate-900' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'}"
           >
-            🏢 업체·지역 (${ribsState.vendors.length}) ${ribsState.showVendorManager ? '▴' : '▾'}
+            업체·지역 (${ribsState.vendors.length}) ${ribsState.showVendorManager ? '▴' : '▾'}
           </button>
         </div>
 
         <!-- 날짜별 조회 바 (하루씩 표시 · 지난 날짜 확인 가능) -->
-        <div class="px-3 py-2 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2 flex-wrap">
+        <div class="px-3 py-2 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-1.5">
             <button
               type="button"
@@ -846,12 +846,10 @@
             <button
               type="button"
               data-rib-date-today="1"
-              class="px-2.5 py-1 rounded-lg border text-xs font-extrabold cursor-pointer transition ${isTodaySelected ? 'bg-[#B30E2A] text-white border-[#B30E2A]' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'}"
+              class="px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer transition ${isTodaySelected ? 'ms-subtab-active bg-[#B30E2A] text-white border-transparent' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'}"
             >오늘</button>
           </div>
-          <span class="text-[11px] font-bold ${isTodaySelected ? 'text-slate-500' : 'text-amber-700'}">
-            ${isTodaySelected ? '오늘 내역 표시 중' : `${esc(ribsState.selectedDate)} 기록 조회 중`}
-          </span>
+          ${!isTodaySelected ? `<span class="text-[11px] font-bold text-amber-700">${esc(ribsState.selectedDate)} 기록</span>` : ''}
         </div>
 
         ${ribsState.showVendorManager ? `
@@ -900,18 +898,12 @@
     const isEditing = allowEdit && !!ribsState.editingNoticeId;
 
     const composerHtml = !allowEdit
-      ? `
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
-          <span class="text-xs font-extrabold text-slate-800">🥩 짝갈비 배송 공지</span>
-          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자)</span>
-        </div>
-      `
+      ? ''
       : `
-      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-2.5">
+      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 sm:p-4 space-y-2.5">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div>
-            <h2 class="text-sm font-extrabold text-slate-900">${isEditing ? '✏️ 짝갈비 배송 공지 수정' : '🥩 짝갈비 배송 공지 작성'}</h2>
-            <p class="text-[11px] font-medium text-slate-500 mt-0.5">업체명: 도체번호 형식으로 붙여넣으면 (지역)이 자동 매칭됩니다.</p>
+            <h2 class="text-sm font-extrabold text-slate-900">${isEditing ? '짝갈비 배송 공지 수정' : '짝갈비 배송 공지 작성'}</h2>
           </div>
           ${isEditing ? `
             <button
@@ -974,10 +966,10 @@
                   <span class="text-[11px] font-semibold text-slate-400">${esc(metaText)}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <button type="button" data-rib-copy="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold cursor-pointer transition">복사</button>
+                  <button type="button" data-rib-copy="${esc(item.id)}" class="px-2.5 py-1 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">복사</button>
                   ${allowEdit ? `
-                    <button type="button" data-rib-edit="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-extrabold cursor-pointer transition">수정</button>
-                    <button type="button" data-rib-delete="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition">삭제</button>
+                    <button type="button" data-rib-edit="${esc(item.id)}" class="px-2.5 py-1 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">수정</button>
+                    <button type="button" data-rib-delete="${esc(item.id)}" class="px-2 py-1 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 text-[11px] font-bold cursor-pointer transition">삭제</button>
                   ` : ''}
                 </div>
               </div>
@@ -998,18 +990,12 @@
     const isEditing = allowEdit && !!ribsState.editingRawMeatId;
 
     const composerHtml = !allowEdit
-      ? `
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
-          <span class="text-xs font-extrabold text-slate-800">🥩 금일 생고기 생산 공지</span>
-          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (등록·수정: 관리자)</span>
-        </div>
-      `
+      ? ''
       : `
-      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-2.5">
+      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 sm:p-4 space-y-2.5">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div>
-            <h2 class="text-sm font-extrabold text-slate-900">${isEditing ? '✏️ 생고기 공지 수정' : '🥩 생고기 공지 작성'}</h2>
-            <p class="text-[11px] font-medium text-slate-500 mt-0.5">카톡에 올리던 생고기 생산 내역을 그대로 작성하거나 붙여넣으세요.</p>
+            <h2 class="text-sm font-extrabold text-slate-900">${isEditing ? '생고기 공지 수정' : '생고기 공지 작성'}</h2>
           </div>
           ${isEditing ? `
             <button
@@ -1062,10 +1048,10 @@
                   <span class="text-[11px] font-semibold text-slate-400">${esc(metaText)}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <button type="button" data-raw-copy="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold cursor-pointer transition">복사</button>
+                  <button type="button" data-raw-copy="${esc(item.id)}" class="px-2.5 py-1 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">복사</button>
                   ${allowEdit ? `
-                    <button type="button" data-raw-edit="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-extrabold cursor-pointer transition">수정</button>
-                    <button type="button" data-raw-delete="${esc(item.id)}" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition">삭제</button>
+                    <button type="button" data-raw-edit="${esc(item.id)}" class="px-2.5 py-1 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">수정</button>
+                    <button type="button" data-raw-delete="${esc(item.id)}" class="px-2 py-1 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 text-[11px] font-bold cursor-pointer transition">삭제</button>
                   ` : ''}
                 </div>
               </div>
@@ -1217,29 +1203,28 @@
 
     // 발주 리스트 상단 액션 바 (건수 + 전체 발주 카톡 복사)
     const listToolbarHtml = `
-      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-2 flex-wrap">
           <span class="text-xs font-extrabold text-slate-800">발주 현황</span>
-          <span class="px-2 py-0.5 rounded-full bg-red-50 text-[#B30E2A] text-[11px] font-extrabold">미배정 ${pendingCount}건</span>
-          ${doneCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-extrabold">완료 ${doneCount}건</span>` : ''}
-          ${!allowEdit ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자 · 사무실)</span>' : ''}
+          <span class="px-2 py-0.5 rounded-md bg-rose-50 text-[#B30E2A] text-[11px] font-extrabold tabular-nums">미배정 ${pendingCount}</span>
+          ${doneCount > 0 ? `<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-bold tabular-nums">완료 ${doneCount}</span>` : ''}
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
           ${allowEdit ? `
             <button
               type="button"
               data-rib-toggle-order-form="1"
-              class="px-3.5 py-1.5 rounded-xl ${showOrderForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+              class="px-3.5 py-1.5 rounded-xl ${showOrderForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'ms-brand-btn bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
             >
-              ${showOrderForm ? '입력창 접기' : '+ 발주 추가'}
+              ${showOrderForm ? '접기' : '+ 발주 추가'}
             </button>
           ` : ''}
           <button
             type="button"
             data-rib-order-copy-all="1"
-            class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-900 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+            class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition whitespace-nowrap"
           >
-            💬 전체 발주 카톡 복사
+            전체 카톡 복사
           </button>
         </div>
       </div>
@@ -1273,11 +1258,11 @@
                   ${isDone ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold shrink-0">✓ 배정 완료${ord.doneBy ? ` · ${esc(ord.doneBy)}` : ''}${ord.doneAt ? ` (${esc(formatDateTime(ord.doneAt))})` : ''}</span>` : ''}
                 </div>
 
-                <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" data-rib-order-copy="${esc(ord.id)}" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold cursor-pointer transition">복사</button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" data-rib-order-copy="${esc(ord.id)}" class="px-2.5 py-1 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">복사</button>
                   ${allowEdit ? `
-                    <button type="button" data-rib-order-edit="${esc(ord.id)}" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-extrabold cursor-pointer transition">수정</button>
-                    <button type="button" data-rib-order-delete="${esc(ord.id)}" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition">삭제</button>
+                    <button type="button" data-rib-order-edit="${esc(ord.id)}" class="px-2.5 py-1 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">수정</button>
+                    <button type="button" data-rib-order-delete="${esc(ord.id)}" class="px-2 py-1 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 text-[11px] font-bold cursor-pointer transition">삭제</button>
                   ` : ''}
                 </div>
               </div>

@@ -877,10 +877,10 @@
 
   function renderMeatTypeBadge(meatType) {
     if (meatType === '한우') {
-      return '<span class="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-[#B30E2A] text-[10.5px] font-extrabold shrink-0">🐄 한우</span>';
+      return '<span class="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200/80 text-[#B30E2A] text-[10.5px] font-extrabold shrink-0">한우</span>';
     }
     if (meatType === '한돈') {
-      return '<span class="px-2 py-0.5 rounded-md bg-purple-50 border border-purple-200 text-purple-700 text-[10.5px] font-extrabold shrink-0">🐖 한돈</span>';
+      return '<span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200/80 text-slate-700 text-[10.5px] font-bold shrink-0">한돈</span>';
     }
     return '';
   }
@@ -889,8 +889,8 @@
     const cur = currentVal === '한돈' ? '한돈' : '한우';
     return `
       <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1 shrink-0">
-        <button type="button" ${attrName}="한우" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${cur === '한우' ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">🐄 한우</button>
-        <button type="button" ${attrName}="한돈" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${cur === '한돈' ? 'bg-purple-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">🐖 한돈</button>
+        <button type="button" ${attrName}="한우" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${cur === '한우' ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">한우</button>
+        <button type="button" ${attrName}="한돈" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${cur === '한돈' ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">한돈</button>
       </div>
     `;
   }
@@ -1620,17 +1620,17 @@
     const showOfficeForm = canEdit && ((isToday && retState.officeFormOpen) || isEditingOffice);
     const officeToggleBarHtml = isToday && canEdit
       ? `
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-2">
-            <span class="text-xs font-extrabold text-slate-800">📞 반품 접수 현황</span>
-            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-extrabold">${retState.officeItems.length}건</span>
+            <span class="text-xs font-extrabold text-slate-800">반품 접수</span>
+            <span class="text-xs font-bold text-slate-400 tabular-nums">${retState.officeItems.length}건</span>
           </div>
           <button
             type="button"
             data-ret-toggle-office-form="1"
-            class="px-3.5 py-1.5 rounded-xl ${showOfficeForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+            class="px-3.5 py-1.5 rounded-xl ${showOfficeForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'ms-brand-btn bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
           >
-            ${showOfficeForm ? '입력창 접기' : '+ 반품 접수 등록'}
+            ${showOfficeForm ? '접기' : '+ 접수 등록'}
           </button>
         </div>
       `
@@ -1702,33 +1702,53 @@
           const canDel = canEdit && ((curUser && it.authorName === curUser.name) || isAdminUser());
           const isEditingThis = retState.editingOfficeId === it.id;
           return `
-            <article data-ret-card-id="${esc(it.id)}" class="bg-white rounded-2xl border ${isEditingThis ? 'border-blue-400 ring-2 ring-blue-100' : (it.done ? 'border-emerald-300 bg-emerald-50/20 opacity-80' : 'border-slate-200/90')} shadow-sm p-3.5 sm:p-4 space-y-2.5 transition">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <div class="flex items-center gap-1.5 flex-wrap min-w-0">
-                  <span class="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-extrabold">&lt;${esc(it.channel || '카카오채널')}&gt;</span>
-                  ${renderMeatTypeBadge(it.meatType)}
-                  <span class="text-xs font-extrabold text-slate-900">등록: ${esc(it.authorName || '-')}</span>
-                  <span class="text-[11px] font-semibold text-slate-400">${esc(formatDateTime(it.createdAt))}</span>
-                  ${it.updatedBy ? `<span class="text-[10.5px] font-semibold text-blue-600">(수정: ${esc(it.updatedBy)})</span>` : ''}
-                  ${it.done ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">✓ 처리완료 (${esc(it.doneBy || '')})</span>` : ''}
+            <article data-ret-card-id="${esc(it.id)}" class="bg-white rounded-2xl border ${isEditingThis ? 'border-slate-400 ring-2 ring-slate-200' : (it.done ? 'border-slate-200/70 opacity-75' : 'border-slate-200/90 hover:border-slate-300')} shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-4 space-y-3 transition">
+              <div class="flex items-start justify-between gap-3 flex-wrap">
+                <div class="min-w-0 space-y-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    ${renderMeatTypeBadge(it.meatType)}
+                    <h4 class="text-sm sm:text-[15px] font-extrabold text-slate-900 tracking-tight">${esc(it.vendor || '-')}</h4>
+                    <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10.5px] font-bold">${esc(it.channel || '카카오채널')}</span>
+                    ${it.done ? `<span class="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-[10.5px] font-extrabold">처리완료${it.doneBy ? ' · ' + esc(it.doneBy) : ''}</span>` : ''}
+                  </div>
+                  <p class="text-[11px] font-medium text-slate-400 tabular-nums">
+                    ${esc(it.authorName || '-')} · ${esc(formatDateTime(it.createdAt))}${it.updatedBy ? ` · 수정 ${esc(it.updatedBy)}` : ''}
+                  </p>
                 </div>
+
                 <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
-                  <button type="button" data-ret-copy-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-500 text-slate-900 text-[11px] font-extrabold cursor-pointer">복사</button>
-                  ${canEdit ? `<button type="button" data-ret-edit-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-extrabold cursor-pointer">수정</button>` : ''}
+                  <button type="button" data-ret-copy-off="${esc(it.id)}" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">복사</button>
+                  ${canEdit ? `<button type="button" data-ret-edit-off="${esc(it.id)}" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">수정</button>` : ''}
                   ${canEdit ? (!it.done
-                    ? `<button type="button" data-ret-done-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold cursor-pointer">처리완료</button>`
-                    : `<button type="button" data-ret-undo-off="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-extrabold cursor-pointer">완료 취소</button>`) : ''}
-                  ${canDel ? `<button type="button" data-ret-del="${esc(it.id)}" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer">삭제</button>` : ''}
+                    ? `<button type="button" data-ret-done-off="${esc(it.id)}" class="ms-primary-btn px-3 py-1.5 rounded-xl text-white text-[11px] font-extrabold cursor-pointer transition">처리완료</button>`
+                    : `<button type="button" data-ret-undo-off="${esc(it.id)}" class="px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-bold cursor-pointer transition">완료 취소</button>`) : ''}
+                  ${canDel ? `<button type="button" data-ret-del="${esc(it.id)}" class="px-2 py-1.5 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 text-[11px] font-bold cursor-pointer transition">삭제</button>` : ''}
                 </div>
               </div>
 
-              <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3 text-xs sm:text-sm font-semibold text-slate-800 space-y-1 leading-relaxed">
-                <p><span class="text-slate-500 font-bold">날짜:</span> ${esc(formatShortDateDot(it.dateKey))}</p>
-                <p><span class="text-slate-500 font-bold">업체:</span> <strong class="text-slate-900">${esc(it.vendor)}</strong></p>
-                <p><span class="text-slate-500 font-bold">제품:</span> ${esc(it.product)}</p>
-                ${it.reason ? `<p><span class="text-slate-500 font-bold">사유:</span> ${esc(it.reason)}</p>` : ''}
-                ${it.pickupDate ? `<p><span class="text-slate-500 font-bold">회수일자:</span> ${esc(it.pickupDate)}</p>` : ''}
-                ${it.handling ? `<p><span class="text-slate-500 font-bold">처리방법:</span> <span class="text-[#B30E2A] font-extrabold">${esc(it.handling)}</span></p>` : ''}
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 pt-2.5 border-t border-slate-100 text-xs sm:text-[13px]">
+                <div class="flex items-baseline gap-2">
+                  <span class="text-slate-400 font-semibold shrink-0 w-12">제품</span>
+                  <span class="text-slate-800 font-semibold break-words">${esc(it.product || '-')}</span>
+                </div>
+                ${it.reason ? `
+                  <div class="flex items-baseline gap-2">
+                    <span class="text-slate-400 font-semibold shrink-0 w-12">사유</span>
+                    <span class="text-slate-800 font-semibold break-words">${esc(it.reason)}</span>
+                  </div>
+                ` : ''}
+                ${it.pickupDate ? `
+                  <div class="flex items-baseline gap-2">
+                    <span class="text-slate-400 font-semibold shrink-0 w-12">회수일</span>
+                    <span class="text-slate-700 font-semibold tabular-nums">${esc(it.pickupDate)}</span>
+                  </div>
+                ` : ''}
+                ${it.handling ? `
+                  <div class="flex items-baseline gap-2 sm:col-span-2">
+                    <span class="text-slate-400 font-semibold shrink-0 w-12">처리</span>
+                    <span class="text-[#B30E2A] font-bold break-words">${esc(it.handling)}</span>
+                  </div>
+                ` : ''}
               </div>
 
               ${renderItemPhotosBlock(it)}
@@ -1737,7 +1757,7 @@
           `;
         }).join('');
 
-    return officeToggleBarHtml + formHtml + `<div class="space-y-3">${listHtml}</div>`;
+    return officeToggleBarHtml + formHtml + `<div class="space-y-2.5">${listHtml}</div>`;
   }
 
   function renderFieldTabHtml() {
@@ -1750,17 +1770,17 @@
     const showFieldForm = canEdit && ((isToday && retState.fieldFormOpen) || isEditingField);
     const fieldToggleBarHtml = isToday && canEdit
       ? `
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-2">
-            <span class="text-xs font-extrabold text-slate-800">⚖️ 반품처리 현황</span>
-            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-extrabold">${retState.fieldItems.length}건</span>
+            <span class="text-xs font-extrabold text-slate-800">반품처리</span>
+            <span class="text-xs font-bold text-slate-400 tabular-nums">${retState.fieldItems.length}건</span>
           </div>
           <button
             type="button"
             data-ret-toggle-field-form="1"
-            class="px-3.5 py-1.5 rounded-xl ${showFieldForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+            class="px-3.5 py-1.5 rounded-xl ${showFieldForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'ms-brand-btn bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
           >
-            ${showFieldForm ? '입력창 접기' : '+ 현장 반품 등록'}
+            ${showFieldForm ? '접기' : '+ 현장 반품 등록'}
           </button>
         </div>
       `
@@ -1827,83 +1847,87 @@
           const isEditingComment = canEdit && !!retState.editingFieldComments[it.id];
 
           return `
-            <article data-ret-card-id="${esc(it.id)}" class="bg-white rounded-2xl border ${isEditingThisField ? 'border-blue-400 ring-2 ring-blue-100' : (it.done ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200/90')} shadow-sm p-3.5 sm:p-4 space-y-2.5 transition">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <div class="flex items-center gap-2 flex-wrap min-w-0">
-                  <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-extrabold">현장 측정</span>
-                  ${renderMeatTypeBadge(it.meatType)}
-                  <h4 class="text-sm sm:text-base font-extrabold text-slate-900">${esc(it.vendor)}</h4>
-                  ${it.weight ? `<span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white text-xs font-extrabold">${esc(it.weight)}</span>` : ''}
-                  ${it.done ? '<span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">✓ 처리완료</span>' : '<span class="px-2 py-0.5 rounded-full bg-red-100 text-[#B30E2A] text-[10px] font-extrabold">처리 대기</span>'}
+            <article data-ret-card-id="${esc(it.id)}" class="bg-white rounded-2xl border ${isEditingThisField ? 'border-slate-400 ring-2 ring-slate-200' : (it.done ? 'border-slate-200/70 opacity-80' : 'border-slate-200/90 hover:border-slate-300')} shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-4 space-y-3 transition">
+              <div class="flex items-start justify-between gap-3 flex-wrap">
+                <div class="min-w-0 space-y-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    ${renderMeatTypeBadge(it.meatType)}
+                    <h4 class="text-sm sm:text-[15px] font-extrabold text-slate-900 tracking-tight">${esc(it.vendor || '-')}</h4>
+                    ${it.weight ? `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 text-xs font-extrabold tabular-nums">${esc(it.weight)}</span>` : ''}
+                    ${it.done ? '<span class="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-[10.5px] font-extrabold">처리완료</span>' : '<span class="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200/80 text-[#B30E2A] text-[10.5px] font-extrabold">대기</span>'}
+                  </div>
+                  <p class="text-[11px] font-medium text-slate-400 tabular-nums">${esc(it.authorName || '-')} · ${esc(formatDateTime(it.createdAt))}</p>
                 </div>
+
                 <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
-                  <span class="text-[11px] font-bold text-slate-500">등록: ${esc(it.authorName || '-')} (${esc(formatDateTime(it.createdAt))})</span>
-                  <button type="button" data-ret-excel-field="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold cursor-pointer transition">📊 엑셀 변환</button>
-                  ${canEdit ? `<button type="button" data-ret-edit-field="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-extrabold cursor-pointer">수정</button>` : ''}
-                  ${canDel ? `<button type="button" data-ret-del="${esc(it.id)}" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer">삭제</button>` : ''}
+                  <button type="button" data-ret-excel-field="${esc(it.id)}" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">엑셀</button>
+                  ${canEdit ? `<button type="button" data-ret-edit-field="${esc(it.id)}" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">수정</button>` : ''}
+                  ${canDel ? `<button type="button" data-ret-del="${esc(it.id)}" class="px-2 py-1.5 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 text-[11px] font-bold cursor-pointer transition">삭제</button>` : ''}
                 </div>
               </div>
 
-              ${it.reason ? `<p class="text-xs font-bold text-slate-800 bg-amber-50/70 rounded-xl px-3 py-2 border border-amber-200/70"><span class="text-amber-800 font-extrabold">사유:</span> ${esc(it.reason)}</p>` : ''}
-              ${it.memo ? `<p class="text-xs font-bold text-slate-700 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">${esc(it.memo)}</p>` : ''}
+              ${(it.reason || it.memo) ? `
+                <div class="space-y-1 text-xs sm:text-[13px] pt-2 border-t border-slate-100">
+                  ${it.reason ? `<p class="text-slate-800 font-semibold"><span class="text-slate-400 font-semibold mr-2">사유</span>${esc(it.reason)}</p>` : ''}
+                  ${it.memo ? `<p class="text-slate-600 font-medium"><span class="text-slate-400 font-semibold mr-2">메모</span>${esc(it.memo)}</p>` : ''}
+                </div>
+              ` : ''}
 
               ${renderItemPhotosBlock(it)}
 
               <!-- 사무실 처리 코멘트 & 처리완료 영역 -->
               <div class="pt-2.5 border-t border-slate-100 space-y-2">
                 ${it.done ? (isEditingComment ? `
-                  <div class="rounded-xl bg-emerald-50 border border-emerald-300 p-3 space-y-2">
-                    <div class="flex items-center justify-between gap-2 flex-wrap">
-                      <span class="text-xs font-extrabold text-emerald-800">✏️ 처리 코멘트 수정 중</span>
-                    </div>
+                  <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+                    <span class="text-xs font-extrabold text-slate-700">처리 지시 수정</span>
                     <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
                       <input
                         type="text"
                         data-ret-comment-input="${esc(it.id)}"
                         value="${esc(draftComment)}"
-                        placeholder="사무실 처리 지시 입력 (예: 폐기 처리, 재포장 후 출고, 쿠폰 발행)"
-                        class="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-emerald-300 bg-white focus:border-emerald-600 outline-none text-xs font-bold"
+                        placeholder="처리 지시 입력 (예: 폐기, 재포장, 쿠폰 발행)"
+                        class="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-300 bg-white focus:border-slate-500 outline-none text-xs font-bold"
                       />
                       <button
                         type="button"
                         data-ret-save-fld-comment="${esc(it.id)}"
-                        class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0"
+                        class="ms-primary-btn px-3 py-2 rounded-xl text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap shrink-0"
                       >
-                        수정 저장
+                        저장
                       </button>
                       <button
                         type="button"
                         data-ret-cancel-fld-comment="${esc(it.id)}"
-                        class="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-extrabold cursor-pointer transition whitespace-nowrap shrink-0"
+                        class="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-bold cursor-pointer transition whitespace-nowrap shrink-0"
                       >
                         취소
                       </button>
                     </div>
                   </div>
                 ` : `
-                  <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 space-y-1">
+                  <div class="rounded-xl bg-emerald-50/60 border border-emerald-200/70 px-3 py-2.5 space-y-1">
                     <div class="flex items-center justify-between gap-2 flex-wrap">
-                      <span class="text-xs font-extrabold text-emerald-800">✅ 사무실 처리완료 · ${esc(it.doneBy || '')} (${esc(formatDateTime(it.doneAt))})</span>
+                      <span class="text-xs font-bold text-emerald-800">처리완료 · ${esc(it.doneBy || '')} <span class="text-emerald-700/70 font-medium">(${esc(formatDateTime(it.doneAt))})</span></span>
                       ${canEdit ? `
                         <div class="flex items-center gap-1.5">
                           <button
                             type="button"
                             data-ret-edit-fld-comment="${esc(it.id)}"
-                            class="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold cursor-pointer transition"
+                            class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-bold cursor-pointer transition"
                           >
                             수정
                           </button>
                           <button
                             type="button"
                             data-ret-undo-field="${esc(it.id)}"
-                            class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-extrabold cursor-pointer transition"
+                            class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 text-[11px] font-bold cursor-pointer transition"
                           >
                             완료 취소
                           </button>
                         </div>
                       ` : ''}
                     </div>
-                    ${it.officeComment ? `<p class="text-xs sm:text-sm font-extrabold text-slate-900">처리 지시: ${esc(it.officeComment)}</p>` : ''}
+                    ${it.officeComment ? `<p class="text-xs sm:text-[13px] font-semibold text-slate-800">${esc(it.officeComment)}</p>` : ''}
                   </div>
                 `) : (canEdit ? `
                   <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
@@ -1911,25 +1935,25 @@
                       type="text"
                       data-ret-comment-input="${esc(it.id)}"
                       value="${esc(draftComment)}"
-                      placeholder="사무실 처리 지시 입력 (예: 폐기 처리, 재포장 후 출고, 쿠폰 발행)"
-                      class="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-600 outline-none text-xs font-bold"
+                      placeholder="처리 지시 입력 (예: 폐기, 재포장, 쿠폰 발행)"
+                      class="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-400 outline-none text-xs font-medium"
                     />
                     <button
                       type="button"
                       data-ret-complete-field="${esc(it.id)}"
-                      class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0"
+                      class="ms-primary-btn px-3.5 py-2 rounded-xl text-white text-xs font-extrabold cursor-pointer transition whitespace-nowrap shrink-0"
                     >
-                      코멘트 저장 · 처리완료
+                      처리완료
                     </button>
                   </div>
-                ` : '<p class="text-[11px] font-semibold text-slate-400">👀 열람 전용 권한입니다.</p>')}
+                ` : '')}
               </div>
               ${renderReturnComments(it)}
             </article>
           `;
         }).join('');
 
-    return fieldToggleBarHtml + formHtml + `<div class="space-y-3">${listHtml}</div>`;
+    return fieldToggleBarHtml + formHtml + `<div class="space-y-2.5">${listHtml}</div>`;
   }
 
   function render() {
@@ -1947,55 +1971,47 @@
     const pendingFieldCount = (retState.fieldItems || []).filter(function (x) { return !x.done; }).length;
 
     const headerHtml = `
-      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 space-y-3">
+      <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3 space-y-2.5">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div class="flex items-center gap-2 flex-wrap">
-            <h2 class="text-sm font-extrabold text-slate-900">↩️ 반품관리</h2>
-            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 등록 후 1개월(30일) 자동 삭제</span>
-            ${!canEditReturns() ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-slate-200 text-[10.5px] font-extrabold">👀 열람 전용</span>' : ''}
+          <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
+            <button type="button" data-ret-subtab="office" class="px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isOffice ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+              반품 접수 (${retState.officeItems.length})
+            </button>
+            <button type="button" data-ret-subtab="field" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${!isOffice ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+              <span>반품처리</span>
+              ${pendingFieldCount > 0 ? `<span class="ms-subtab-badge px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${!isOffice ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${pendingFieldCount}</span>` : ''}
+            </button>
           </div>
           <div class="flex items-center gap-1.5">
             <button type="button" data-ret-date-prev="1" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-bold cursor-pointer">‹</button>
             <input id="retDateInput" type="date" value="${esc(retState.selectedDate)}" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-800 outline-none focus:border-[#B30E2A]" />
             <button type="button" data-ret-date-next="1" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-bold cursor-pointer">›</button>
-            <button type="button" data-ret-date-today="1" class="px-2.5 py-1 rounded-lg border text-xs font-extrabold cursor-pointer ${isToday ? 'bg-[#B30E2A] text-white border-[#B30E2A]' : 'bg-white text-slate-700 border-slate-200'}">오늘</button>
+            <button type="button" data-ret-date-today="1" class="px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${isToday ? 'ms-subtab-active bg-[#B30E2A] text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}">오늘</button>
           </div>
         </div>
 
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1">
-            <button type="button" data-ret-subtab="office" class="px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isOffice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
-              📞 반품 접수 (${retState.officeItems.length})
-            </button>
-            <button type="button" data-ret-subtab="field" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${!isOffice ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
-              <span>⚖️ 반품처리</span>
-              ${pendingFieldCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${!isOffice ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${pendingFieldCount}</span>` : ''}
-            </button>
-          </div>
-
-          <!-- 업체명 통합 검색 바 (반품 접수 + 현장 반품처리 전체 조회) -->
-          <div class="flex items-center gap-1.5 flex-1 min-w-[220px] sm:max-w-[340px]">
-            <input
-              id="retSearchInput"
-              type="text"
-              value="${esc(retState.searchQuery)}"
-              placeholder="업체명 검색 (최근 30일 전체)..."
-              class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/80 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-bold"
-            />
+        <!-- 업체명 통합 검색 바 (반품 접수 + 반품처리 전체 조회) -->
+        <div class="flex items-center gap-1.5 w-full">
+          <input
+            id="retSearchInput"
+            type="text"
+            value="${esc(retState.searchQuery)}"
+            placeholder="업체명 검색 (최근 30일)..."
+            class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/80 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-bold"
+          />
+          <button
+            type="button"
+            data-ret-search-run="1"
+            class="ms-primary-btn px-3.5 py-2 rounded-xl text-white text-xs font-extrabold cursor-pointer transition shrink-0 whitespace-nowrap"
+          >검색</button>
+          ${retState.searchActive ? `
             <button
               type="button"
-              data-ret-search-run="1"
-              class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer transition shrink-0 whitespace-nowrap"
-            >🔍 검색</button>
-            ${retState.searchActive ? `
-              <button
-                type="button"
-                data-ret-search-clear="1"
-                class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-extrabold cursor-pointer transition shrink-0"
-                title="검색 닫기"
-              >✕</button>
-            ` : ''}
-          </div>
+              data-ret-search-clear="1"
+              class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-extrabold cursor-pointer transition shrink-0"
+              title="검색 닫기"
+            >✕</button>
+          ` : ''}
         </div>
       </section>
     `;

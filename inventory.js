@@ -926,13 +926,13 @@
 
   function renderFrozenStatusBadgeHtml(cmp, hasStock) {
     if (cmp && cmp.needUpload) {
-      return '<span class="inline-block px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-[#B30E2A] text-white">보충 필요</span>';
+      return '<span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-[#B30E2A] text-white shadow-xs">보충 필요</span>';
     }
     if (hasStock) {
       if (!cmp) {
-        return '<span class="text-[11px] text-slate-400">보유 중</span>';
+        return '<span class="text-[11px] font-semibold text-slate-400">보유 중</span>';
       }
-      return '<span class="inline-block px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700">충분</span>';
+      return '<span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-emerald-600 text-white shadow-xs">충분</span>';
     }
     return '<span class="text-[11px] text-slate-400">재고 없음</span>';
   }
@@ -1482,7 +1482,7 @@
   function renderChilledRowHtml(item) {
     const isShort = item.needUpload;
     const hasStock = item.stock > 0;
-    const rowClass = isShort ? 'bg-rose-50/70' : 'bg-white hover:bg-slate-50';
+    const rowClass = isShort ? 'bg-rose-50/90' : 'bg-white hover:bg-slate-50';
     const nameClass = isShort
       ? 'font-extrabold text-[#B30E2A]'
       : hasStock
@@ -1503,9 +1503,9 @@
 
     let badge = '';
     if (isShort) {
-      badge = '<span class="inline-block px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-[#B30E2A] text-white">보충 필요</span>';
+      badge = '<span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-[#B30E2A] text-white shadow-xs">보충 필요</span>';
     } else if (hasStock) {
-      badge = '<span class="inline-block px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700">충분</span>';
+      badge = '<span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-emerald-600 text-white shadow-xs">충분</span>';
     } else {
       badge = '<span class="text-[11px] text-slate-400">재고 없음</span>';
     }
@@ -1697,38 +1697,33 @@
     const chAlertCnt = chComp.alerts.length;
 
     const headerHtml = `
-      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 flex items-center justify-between gap-2 flex-wrap">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3 flex items-center justify-between gap-2 flex-wrap">
         <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1 flex-wrap">
           <button
             type="button"
             data-inv-subtab="chilled"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isChilled ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isChilled ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
           >
-            <span>🥩 냉장한돈</span>
-            ${chAlertCnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isChilled ? 'bg-white text-[#B30E2A]' : 'bg-red-600 text-white'}">${chAlertCnt}</span>` : ''}
+            <span>냉장한돈</span>
+            ${chAlertCnt > 0 ? `<span class="ms-subtab-badge px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isChilled ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${chAlertCnt}</span>` : ''}
           </button>
           <button
             type="button"
             data-inv-subtab="hanwoo"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHanwoo ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHanwoo ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
           >
-            <span>🐄 냉동한우</span>
-            ${hwAlertCnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isHanwoo ? 'bg-white text-[#B30E2A]' : 'bg-red-600 text-white'}">${hwAlertCnt}</span>` : ''}
+            <span>냉동한우</span>
+            ${hwAlertCnt > 0 ? `<span class="ms-subtab-badge px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isHanwoo ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${hwAlertCnt}</span>` : ''}
           </button>
           <button
             type="button"
             data-inv-subtab="handon"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHandon ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHandon ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
           >
-            <span>🐷 냉동한돈</span>
-            ${hdAlertCnt > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isHandon ? 'bg-white text-[#B30E2A]' : 'bg-red-600 text-white'}">${hdAlertCnt}</span>` : ''}
+            <span>냉동한돈</span>
+            ${hdAlertCnt > 0 ? `<span class="ms-subtab-badge px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isHandon ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${hdAlertCnt}</span>` : ''}
           </button>
         </div>
-
-        ${isChilled
-          ? '<span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border bg-slate-50 text-slate-600 border-slate-200">5분 자동 연동 (엑셀 · 쇼핑몰)</span>'
-          : `<span class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border ${editable ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-slate-50 text-slate-500 border-slate-200'}">${editable ? '✏️ 수정 가능' : '👀 열람 전용'}</span>`
-        }
       </div>
     `;
 

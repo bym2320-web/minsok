@@ -85,6 +85,7 @@ messaging.onBackgroundMessage((payload) => {
     badge: '/logo.png',
     tag: LATEST_PUSH_TAG,
     renotify: true,
+    vibrate: [220, 100, 220, 100, 280],
     requireInteraction: false,
     data: {
       url: d.url || '/',

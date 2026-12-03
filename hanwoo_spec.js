@@ -634,16 +634,15 @@
       <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 space-y-2.5">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-xs sm:text-sm font-extrabold text-slate-900">📄 ${esc(formatDateKo(hsState.selectedDate))} 등급판정서</span>
-            <span class="px-2 py-0.5 rounded-full bg-red-50 text-[#B30E2A] text-[10.5px] font-extrabold">${sheets.length}장</span>
-            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 60일 보관</span>
+            <span class="text-xs sm:text-sm font-extrabold text-slate-900">${esc(formatDateKo(hsState.selectedDate))} 등급판정서</span>
+            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10.5px] font-extrabold">${sheets.length}장</span>
           </div>
           <div class="flex items-center gap-1.5">
-            ${!canAdmin ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용</span>' : `
+            ${!canAdmin ? '' : `
               <button
                 type="button"
                 data-hs-toggle-grade-form="1"
-                class="px-3.5 py-1.5 rounded-xl ${showUploadBox ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+                class="px-3.5 py-1.5 rounded-xl ${showUploadBox ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'ms-brand-btn bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
               >
                 ${showUploadBox ? '접기 ▲' : '+ 등급판정서 등록'}
               </button>
@@ -796,23 +795,23 @@
             <button
               type="button"
               data-hs-edit-cut="${esc(cut)}"
-              class="text-left rounded-2xl border-2 border-[#B30E2A] bg-red-50/60 hover:bg-red-50 p-3 space-y-1.5 shadow-xs transition cursor-pointer"
+              class="text-left rounded-2xl border-2 border-[#B30E2A] border-l-[6px] bg-red-50/90 hover:bg-red-100/70 p-3.5 space-y-1.5 shadow-sm ring-1 ring-red-200/80 transition cursor-pointer"
             >
               <div class="flex items-center justify-between gap-1.5">
-                <span class="text-sm font-extrabold text-slate-900">${esc(cut)}</span>
-                <span class="px-2 py-0.5 rounded-full bg-[#B30E2A] text-white text-[10px] font-extrabold shrink-0">특이사항</span>
+                <span class="text-sm sm:text-[15px] font-extrabold text-slate-900">${esc(cut)}</span>
+                <span class="px-2.5 py-0.5 rounded-md bg-[#B30E2A] text-white text-[10.5px] font-extrabold shadow-xs shrink-0">특이사항</span>
               </div>
-              <p class="text-xs font-bold text-[#960B22] whitespace-pre-wrap break-words leading-snug">${esc(val)}</p>
+              <p class="text-[13px] font-extrabold text-[#960B22] whitespace-pre-wrap break-words leading-snug">${esc(val)}</p>
             </button>
           `;
         }
         return `
-          <div class="text-left rounded-2xl border-2 border-[#B30E2A] bg-red-50/60 p-3 space-y-1.5 shadow-xs">
+          <div class="text-left rounded-2xl border-2 border-[#B30E2A] border-l-[6px] bg-red-50/90 p-3.5 space-y-1.5 shadow-sm ring-1 ring-red-200/80">
             <div class="flex items-center justify-between gap-1.5">
-              <span class="text-sm font-extrabold text-slate-900">${esc(cut)}</span>
-              <span class="px-2 py-0.5 rounded-full bg-[#B30E2A] text-white text-[10px] font-extrabold shrink-0">특이사항</span>
+              <span class="text-sm sm:text-[15px] font-extrabold text-slate-900">${esc(cut)}</span>
+              <span class="px-2.5 py-0.5 rounded-md bg-[#B30E2A] text-white text-[10.5px] font-extrabold shadow-xs shrink-0">특이사항</span>
             </div>
-            <p class="text-xs font-bold text-[#960B22] whitespace-pre-wrap break-words leading-snug">${esc(val)}</p>
+            <p class="text-[13px] font-extrabold text-[#960B22] whitespace-pre-wrap break-words leading-snug">${esc(val)}</p>
           </div>
         `;
       }
@@ -822,52 +821,50 @@
           <button
             type="button"
             data-hs-edit-cut="${esc(cut)}"
-            class="text-left rounded-2xl border border-emerald-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/30 p-3 space-y-1 shadow-xs transition cursor-pointer"
+            class="text-left rounded-2xl border border-slate-200/90 bg-white hover:border-slate-300 hover:bg-slate-50/60 p-3 space-y-1 transition cursor-pointer"
           >
             <div class="flex items-center justify-between gap-1.5">
-              <span class="text-sm font-extrabold text-slate-900">${esc(cut)}</span>
-              <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold shrink-0">정상</span>
+              <span class="text-sm font-bold text-slate-700">${esc(cut)}</span>
+              <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold shrink-0">정상</span>
             </div>
-            <p class="text-[11px] font-medium text-emerald-700/70">터치하여 특이사항 입력</p>
+            <p class="text-[11px] font-medium text-slate-400">눌러서 입력</p>
           </button>
         `;
       }
       return `
-        <div class="text-left rounded-2xl border border-emerald-200 bg-white p-3 space-y-1 shadow-xs">
+        <div class="text-left rounded-2xl border border-slate-200/80 bg-white/80 p-3 space-y-1">
           <div class="flex items-center justify-between gap-1.5">
-            <span class="text-sm font-extrabold text-slate-900">${esc(cut)}</span>
-            <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold shrink-0">정상</span>
+            <span class="text-sm font-bold text-slate-700">${esc(cut)}</span>
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold shrink-0">정상</span>
           </div>
-          <p class="text-[11px] font-medium text-emerald-700/70">특이사항 없음</p>
+          <p class="text-[11px] font-medium text-slate-400">특이사항 없음</p>
         </div>
       `;
     }).join('');
 
     return `
-      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-xs font-extrabold text-slate-700">${FIXED_CUTS.length}개 고정 부위</span>
-          <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${specialCount > 0 ? 'bg-red-100 text-[#B30E2A]' : 'bg-slate-100 text-slate-500'}">
+          <span class="text-xs font-extrabold text-slate-800">${FIXED_CUTS.length}개 부위</span>
+          <span class="px-2.5 py-0.5 rounded-md text-[11px] font-extrabold ${specialCount > 0 ? 'bg-[#B30E2A] text-white shadow-xs' : 'bg-slate-100 text-slate-500'}">
             특이사항 ${specialCount}건
           </span>
-          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 2달(60일) 후 자동 삭제</span>
-          ${!canAdmin ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자)</span>' : ''}
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             data-hs-copy-spec="1"
-            class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-900 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+            class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition whitespace-nowrap"
           >
-            💬 스펙 카톡 복사
+            카톡 복사
           </button>
           ${canAdmin ? `
             <button
               type="button"
               data-hs-reset-all="1"
-              class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+              class="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer transition whitespace-nowrap"
             >
-              전체 정상 초기화
+              전체 정상
             </button>
           ` : ''}
         </div>
@@ -889,28 +886,26 @@
     const grandTotal = chinTotal + purTotal;
 
     const toolbarHtml = `
-      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-1.5 flex-wrap">
           <span class="text-xs font-extrabold text-slate-800">소머리 합계</span>
-          <span class="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[11px] font-extrabold">총 ${formatNumberClean(grandTotal)}두</span>
-          <span class="px-2 py-0.5 rounded-full bg-red-50 text-[#B30E2A] text-[11px] font-extrabold">친한우 ${formatNumberClean(chinTotal)}두</span>
-          <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-extrabold">매입 ${formatNumberClean(purTotal)}두</span>
-          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 2달(60일) 후 자동 삭제</span>
-          ${!canAdmin ? '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">열람 전용 (수정: 관리자)</span>' : ''}
+          <span class="px-2.5 py-0.5 rounded-md bg-slate-900 text-white text-[11px] font-extrabold tabular-nums">총 ${formatNumberClean(grandTotal)}두</span>
+          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold tabular-nums">친한우 ${formatNumberClean(chinTotal)}두</span>
+          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold tabular-nums">매입 ${formatNumberClean(purTotal)}두</span>
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             data-hs-copy-head="1"
-            class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-900 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+            class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition whitespace-nowrap"
           >
-            💬 소머리 카톡 복사
+            카톡 복사
           </button>
           ${canAdmin ? `
             <button
               type="button"
               data-hs-reset-head="1"
-              class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+              class="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer transition whitespace-nowrap"
             >
               초기화
             </button>
@@ -1243,9 +1238,9 @@
                 </div>
                 ${canEdit ? `
                   <div class="flex items-center gap-1.5 shrink-0">
-                    <button type="button" data-hs-open-rollover="${esc(ord.id)}" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-extrabold cursor-pointer">이월</button>
-                    <button type="button" data-hs-edit-order="${esc(ord.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-extrabold cursor-pointer">수정</button>
-                    <button type="button" data-hs-del-order="${esc(ord.id)}" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer">삭제</button>
+                    <button type="button" data-hs-open-rollover="${esc(ord.id)}" class="px-2.5 py-1 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">이월</button>
+                    <button type="button" data-hs-edit-order="${esc(ord.id)}" class="px-2.5 py-1 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">수정</button>
+                    <button type="button" data-hs-del-order="${esc(ord.id)}" class="px-2 py-1 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 text-[11px] font-bold cursor-pointer transition">삭제</button>
                   </div>
                 ` : ''}
               </div>
@@ -1328,27 +1323,27 @@
     `;
 
     return `
-      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-xs font-extrabold text-slate-700">거래처 발주 ${hsState.orders.length}건</span>
-          <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10.5px] font-bold">⏱️ 2달(60일) 후 자동 삭제</span>
+          <span class="text-xs font-extrabold text-slate-800">거래처 발주</span>
+          <span class="text-xs font-bold text-slate-400 tabular-nums">${hsState.orders.length}건</span>
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
           ${canEdit ? `
             <button
               type="button"
               data-hs-toggle-order-form="1"
-              class="px-3.5 py-1.5 rounded-xl ${showOrderForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+              class="px-3.5 py-1.5 rounded-xl ${showOrderForm ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'ms-brand-btn bg-[#B30E2A] hover:bg-[#960B22] text-white shadow-xs'} text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
             >
-              ${showOrderForm ? '입력창 접기' : '+ 발주 추가'}
+              ${showOrderForm ? '접기' : '+ 발주 추가'}
             </button>
           ` : ''}
           <button
             type="button"
             data-hs-copy-order="1"
-            class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-900 text-xs font-extrabold cursor-pointer transition whitespace-nowrap"
+            class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition whitespace-nowrap"
           >
-            💬 발주 카톡 복사
+            카톡 복사
           </button>
         </div>
       </div>
@@ -1388,47 +1383,39 @@
     const headTotal = sumHeadQty(hsState.headSpecs.chinhanwoo) + sumHeadQty(hsState.headSpecs.purchase);
 
     const headerHtml = `
-      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 space-y-3">
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <div class="flex items-center gap-2">
-            <span class="text-sm font-extrabold text-slate-900">📋 한우 스펙&amp;발주</span>
-            <span class="px-2 py-0.5 rounded-md ${canAdmin ? 'bg-emerald-50 border border-emerald-200 text-emerald-700' : 'bg-sky-50 border border-sky-200 text-sky-700'} text-[10px] font-extrabold">${canAdmin ? '관리자 · 전체 수정 가능' : '전 직원 열람 · 발주 수정 가능'}</span>
-          </div>
-          <span class="text-[11px] font-bold text-slate-400">${esc(formatUpdated(hsState.updatedAt, hsState.updatedBy))}</span>
-        </div>
-
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3 space-y-2.5">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <!-- 내부 4개 탭: 등급판정서(맨앞) / 당일 가공 스펙 / 당일 소머리 스펙 / 당일 생산분 발주 -->
           <div class="inline-flex rounded-xl bg-slate-100 p-1 gap-1 flex-wrap">
             <button
               type="button"
               data-hs-subtab="grade"
-              class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isGrade ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isGrade ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
-              <span>📄 등급판정서</span>
-              ${gradeCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isGrade ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${gradeCount}</span>` : ''}
+              <span>등급판정서</span>
+              ${gradeCount > 0 ? `<span class="ms-subtab-badge px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isGrade ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${gradeCount}</span>` : ''}
             </button>
             <button
               type="button"
               data-hs-subtab="spec"
-              class="px-2.5 sm:px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isSpec ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="px-2.5 sm:px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isSpec ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
-              🔪 당일 가공 스펙
+              당일 가공 스펙
             </button>
             <button
               type="button"
               data-hs-subtab="head"
-              class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHead ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isHead ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
-              <span>🐮 소머리 스펙</span>
-              ${headTotal > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isHead ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${formatNumberClean(headTotal)}</span>` : ''}
+              <span>소머리 스펙</span>
+              ${headTotal > 0 ? `<span class="ms-subtab-badge px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${isHead ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${formatNumberClean(headTotal)}</span>` : ''}
             </button>
             <button
               type="button"
               data-hs-subtab="order"
-              class="px-2.5 sm:px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isOrder ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+              class="px-2.5 sm:px-3 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${isOrder ? 'ms-subtab-active bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
             >
-              📦 당일 생산분 발주
+              당일 생산분 발주
             </button>
           </div>
 
@@ -1462,6 +1449,7 @@
             </button>
           </div>
         </div>
+        ${hsState.updatedAt ? `<div class="text-right text-[11px] font-medium text-slate-400">${esc(formatUpdated(hsState.updatedAt, hsState.updatedBy))}</div>` : ''}
       </div>
     `;
 
