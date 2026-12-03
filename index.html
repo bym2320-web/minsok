@@ -1268,50 +1268,61 @@
           <div id="leaveCalendarGrid" class="grid grid-cols-7 border-l border-slate-100"></div>
         </div>
 
-        <!-- 내 연차 등록 폼 -->
-        <form id="leaveForm" class="rounded-2xl bg-slate-50/70 border border-slate-200/80 p-3.5 space-y-2.5" novalidate>
+        <!-- 내 연차 등록 폼 (기본 접힘) -->
+        <form id="leaveForm" class="rounded-2xl bg-slate-50/70 border border-slate-200/80 p-3 space-y-2.5" novalidate>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-extrabold text-slate-900">연차 등록</span>
-            <span id="leaveFormUserLabel" class="text-[11px] font-semibold text-slate-400"></span>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label for="leaveStartDateInput" class="block text-[11px] font-bold text-slate-500 mb-1">시작일</label>
-              <input id="leaveStartDateInput" type="date" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-xs font-extrabold text-slate-900">연차 등록</span>
+              <span id="leaveFormUserLabel" class="text-[11px] font-semibold text-slate-400 truncate"></span>
             </div>
-            <div>
-              <label for="leaveEndDateInput" class="block text-[11px] font-bold text-slate-500 mb-1">종료일</label>
-              <input id="leaveEndDateInput" type="date" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
-            </div>
-          </div>
-          <div class="grid grid-cols-[120px_1fr] gap-2">
-            <div>
-              <label for="leaveTypeSelect" class="block text-[11px] font-bold text-slate-500 mb-1">구분</label>
-              <select id="leaveTypeSelect" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold text-slate-800">
-                <option value="연차">연차</option>
-                <option value="오전반차">오전반차</option>
-                <option value="오후반차">오후반차</option>
-                <option value="병가/기타">병가/기타</option>
-              </select>
-            </div>
-            <div>
-              <label for="leaveMemoInput" class="block text-[11px] font-bold text-slate-500 mb-1">메모 <span class="text-slate-400 font-normal">(선택)</span></label>
-              <input id="leaveMemoInput" type="text" placeholder="예: 가족 행사, 병원 등" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-medium" />
-            </div>
-          </div>
-          <div class="flex justify-end pt-0.5">
-            <button type="submit" class="ms-brand-btn px-4 py-2 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-xs cursor-pointer transition">
-              연차 등록하기
+            <button
+              id="toggleLeaveFormBtn"
+              type="button"
+              class="ms-brand-btn px-3 py-1.5 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0"
+            >
+              + 연차 등록
             </button>
+          </div>
+          <div id="leaveFormBody" class="hidden space-y-2.5 pt-2 border-t border-slate-200/70">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="leaveStartDateInput" class="block text-[11px] font-bold text-slate-500 mb-1">시작일</label>
+                <input id="leaveStartDateInput" type="date" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
+              </div>
+              <div>
+                <label for="leaveEndDateInput" class="block text-[11px] font-bold text-slate-500 mb-1">종료일</label>
+                <input id="leaveEndDateInput" type="date" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
+              </div>
+            </div>
+            <div class="grid grid-cols-[120px_1fr] gap-2">
+              <div>
+                <label for="leaveTypeSelect" class="block text-[11px] font-bold text-slate-500 mb-1">구분</label>
+                <select id="leaveTypeSelect" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-bold text-slate-800">
+                  <option value="연차">연차</option>
+                  <option value="오전반차">오전반차</option>
+                  <option value="오후반차">오후반차</option>
+                  <option value="병가/기타">병가/기타</option>
+                </select>
+              </div>
+              <div>
+                <label for="leaveMemoInput" class="block text-[11px] font-bold text-slate-500 mb-1">메모 <span class="text-slate-400 font-normal">(선택)</span></label>
+                <input id="leaveMemoInput" type="text" placeholder="예: 가족 행사, 병원 등" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-medium" />
+              </div>
+            </div>
+            <div class="flex justify-end pt-0.5">
+              <button type="submit" class="ms-brand-btn px-4 py-2 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] active:scale-[0.98] text-white text-xs font-extrabold shadow-xs cursor-pointer transition">
+                연차 등록하기
+              </button>
+            </div>
           </div>
         </form>
 
-        <!-- 전 직원 연차 공유 현황 -->
+        <!-- 전 직원 연차 공유 현황 (날짜 클릭 시 해당 날짜 연차자 즉시 표시) -->
         <div class="space-y-2.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
-            <span class="text-xs font-extrabold text-slate-800">연차 공유 현황</span>
+            <span id="leaveShareTitle" class="text-xs font-extrabold text-slate-800">연차 공유 현황</span>
             <div class="inline-flex rounded-xl bg-slate-100 p-0.5 gap-0.5">
-              <button type="button" data-leave-filter="upcoming" class="leave-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-slate-900 text-white cursor-pointer transition">다가오는 연차</button>
+              <button type="button" data-leave-filter="date" class="leave-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-slate-900 text-white cursor-pointer transition">선택 날짜</button>
               <button type="button" data-leave-filter="month" class="leave-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 cursor-pointer transition">이번 달</button>
               <button type="button" data-leave-filter="mine" class="leave-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 cursor-pointer transition">내 연차</button>
             </div>
@@ -2019,7 +2030,8 @@
         minsokClosingDate: todayInitial,
         pendingPartOffAlerts: [],
         annualLeaves: [],
-        leaveFilter: 'upcoming', // 'upcoming' | 'month' | 'mine'
+        leaveFilter: 'date', // 'date' | 'month' | 'mine'
+        leaveFormOpen: false,
         leaveCalYear: nowDate.getFullYear(),
         leaveCalMonth: nowDate.getMonth(),
         leaveSelectedDate: null,
@@ -5440,16 +5452,33 @@
         if (modal) modal.classList.add('hidden');
       }
 
+      function syncLeaveFormUI() {
+        const body = document.getElementById('leaveFormBody');
+        const btn = document.getElementById('toggleLeaveFormBtn');
+        const open = !!state.leaveFormOpen;
+        if (body) body.classList.toggle('hidden', !open);
+        if (btn) {
+          btn.textContent = open ? '접기 ▲' : '+ 연차 등록';
+          btn.className = open
+            ? 'px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-extrabold cursor-pointer transition whitespace-nowrap shrink-0'
+            : 'ms-brand-btn px-3 py-1.5 rounded-xl bg-[#B30E2A] hover:bg-[#960B22] text-white text-xs font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0';
+        }
+      }
+
       function openLeaveModal() {
         const user = getCurrentUser();
         if (!user) return;
         const todayKey = getDateKey();
+        if (!state.leaveSelectedDate) state.leaveSelectedDate = todayKey;
+        state.leaveFilter = 'date';
+        state.leaveFormOpen = false;
         const startEl = document.getElementById('leaveStartDateInput');
         const endEl = document.getElementById('leaveEndDateInput');
-        if (startEl && !startEl.value) startEl.value = todayKey;
-        if (endEl && !endEl.value) endEl.value = todayKey;
+        if (startEl && !startEl.value) startEl.value = state.leaveSelectedDate;
+        if (endEl && !endEl.value) endEl.value = state.leaveSelectedDate;
         const userLbl = document.getElementById('leaveFormUserLabel');
         if (userLbl) userLbl.textContent = `작성자: ${user.name}`;
+        syncLeaveFormUI();
         renderLeaveModal();
         document.getElementById('leaveModal').classList.remove('hidden');
       }
@@ -5526,13 +5555,13 @@
             : `<span class="text-[11px] font-bold tabular-nums ${dayNumColor}">${cellDate.getDate()}</span>`;
 
           const countTag = dayLeaves.length >= 2
-            ? `<span class="px-1 py-0.5 rounded text-[9px] font-extrabold leading-none tabular-nums ${dayLeaves.length >= 4 ? 'bg-rose-100 text-[#B30E2A]' : 'bg-slate-100 text-slate-500'}">${dayLeaves.length}명</span>`
+            ? `<span class="px-1 py-0.5 rounded text-[8.5px] sm:text-[9px] font-extrabold leading-none tabular-nums whitespace-nowrap shrink-0 ${dayLeaves.length >= 4 ? 'bg-rose-100 text-[#B30E2A]' : 'bg-slate-100 text-slate-500'}">${dayLeaves.length}명</span>`
             : '';
 
           const pillsHtml = dayLeaves.map(function (lv) {
             const lvType = lv.type || '연차';
             const vis = getLeaveTypeVisual(lvType);
-            return `<div class="mt-0.5 px-1.5 py-0.5 rounded-md ${vis.pillCls} text-[10px] font-bold truncate leading-tight flex items-center gap-1" title="${escapeHtml(lv.userName)} (${escapeHtml(lvType)})"><span class="w-1.5 h-1.5 rounded-full ${vis.dotCls} shrink-0"></span><span class="truncate">${escapeHtml(lv.userName)}</span></div>`;
+            return `<div class="mt-0.5 px-0.5 sm:px-1.5 py-0.5 rounded-[5px] sm:rounded-md ${vis.pillCls} text-[9.5px] sm:text-[10px] tracking-tighter sm:tracking-normal font-bold truncate leading-tight flex items-center justify-center sm:justify-start gap-0 sm:gap-1" title="${escapeHtml(lv.userName)} (${escapeHtml(lvType)})"><span class="hidden sm:inline-block w-1.5 h-1.5 rounded-full ${vis.dotCls} shrink-0"></span><span class="truncate">${escapeHtml(lv.userName)}</span></div>`;
           }).join('');
 
           const cellBg = isSelected
@@ -5540,7 +5569,7 @@
             : (isCurrentMonth ? 'bg-white hover:bg-slate-50/80' : 'bg-slate-50/40');
 
           html += `
-            <div data-leave-cal-date="${cellKey}" class="relative min-h-[68px] sm:min-h-[82px] p-1 border-r border-b border-slate-100 cursor-pointer transition ${cellBg}">
+            <div data-leave-cal-date="${cellKey}" class="relative min-h-[68px] sm:min-h-[82px] p-0.5 sm:p-1 border-r border-b border-slate-100 cursor-pointer transition ${cellBg}">
               <div class="flex items-center justify-between gap-0.5">${dayNumHtml}${countTag}</div>
               <div class="mt-1">${pillsHtml}</div>
             </div>
@@ -5588,20 +5617,38 @@
             : 'leave-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 cursor-pointer transition';
         });
 
-        // 3. 연차 리스트 필터링
+        // 3. 연차 리스트 필터링 (선택 날짜 / 이번 달 / 내 연차)
+        const selectedKey = state.leaveSelectedDate || todayKey;
+        const calMonthPrefix = `${state.leaveCalYear}-${String(state.leaveCalMonth + 1).padStart(2, '0')}`;
         const filtered = (state.annualLeaves || []).filter(function (lv) {
           const s = lv.startDate || '';
           const e = lv.endDate || s;
-          if (state.leaveFilter === 'upcoming') return e >= todayKey;
-          if (state.leaveFilter === 'month') return s.startsWith(thisMonthPrefix) || e.startsWith(thisMonthPrefix);
+          if (state.leaveFilter === 'date') return s <= selectedKey && selectedKey <= e;
+          if (state.leaveFilter === 'month') return s.startsWith(calMonthPrefix) || e.startsWith(calMonthPrefix);
           if (state.leaveFilter === 'mine') return lv.userName === me.name;
           return true;
         });
 
+        const shareTitleEl = document.getElementById('leaveShareTitle');
+        if (shareTitleEl) {
+          if (state.leaveFilter === 'date') {
+            const sd = parseDateKey(selectedKey);
+            const wk = WEEKDAYS_KO[sd.getDay()];
+            shareTitleEl.textContent = `${sd.getMonth() + 1}/${sd.getDate()}(${wk}) 연차자 · ${filtered.length}명`;
+          } else if (state.leaveFilter === 'month') {
+            shareTitleEl.textContent = `${state.leaveCalMonth + 1}월 전체 연차 · ${filtered.length}건`;
+          } else {
+            shareTitleEl.textContent = `내 연차 · ${filtered.length}건`;
+          }
+        }
+
         const listEl = document.getElementById('leaveShareList');
         if (!listEl) return;
         if (filtered.length === 0) {
-          listEl.innerHTML = '<p class="py-6 text-center text-xs font-bold text-slate-400">표시할 연차 일정이 없습니다.</p>';
+          const emptyMsg = state.leaveFilter === 'date'
+            ? `${selectedKey}에 등록된 연차자가 없습니다.`
+            : '표시할 연차 일정이 없습니다.';
+          listEl.innerHTML = `<p class="py-6 text-center text-xs font-bold text-slate-400">${escapeHtml(emptyMsg)}</p>`;
           return;
         }
 
@@ -6678,7 +6725,7 @@
               state.leaveCalMonth = 11;
               state.leaveCalYear -= 1;
             }
-            renderLeaveCalendar();
+            renderLeaveModal();
           });
         }
         const leaveCalNextBtn = document.getElementById('leaveCalNextBtn');
@@ -6689,7 +6736,7 @@
               state.leaveCalMonth = 0;
               state.leaveCalYear += 1;
             }
-            renderLeaveCalendar();
+            renderLeaveModal();
           });
         }
         const leaveCalTodayBtn = document.getElementById('leaveCalTodayBtn');
@@ -6699,7 +6746,8 @@
             state.leaveCalYear = now.getFullYear();
             state.leaveCalMonth = now.getMonth();
             state.leaveSelectedDate = getDateKey(now);
-            renderLeaveCalendar();
+            state.leaveFilter = 'date';
+            renderLeaveModal();
           });
         }
         const leaveCalGrid = document.getElementById('leaveCalendarGrid');
@@ -6709,12 +6757,20 @@
             if (!cell) return;
             const dateKey = cell.dataset.leaveCalDate;
             state.leaveSelectedDate = dateKey;
+            state.leaveFilter = 'date';
             const sInput = document.getElementById('leaveStartDateInput');
             const eInput = document.getElementById('leaveEndDateInput');
             if (sInput) sInput.value = dateKey;
             if (eInput) eInput.value = dateKey;
-            renderLeaveCalendar();
-            showToast(`${dateKey} 선택됨 — 아래에서 바로 연차를 등록할 수 있습니다.`);
+            renderLeaveModal();
+          });
+        }
+
+        const toggleLeaveFormBtn = document.getElementById('toggleLeaveFormBtn');
+        if (toggleLeaveFormBtn) {
+          toggleLeaveFormBtn.addEventListener('click', function () {
+            state.leaveFormOpen = !state.leaveFormOpen;
+            syncLeaveFormUI();
           });
         }
 
@@ -6763,6 +6819,8 @@
             db.collection(COLLECTIONS.annualLeaves).doc(newLeave.id).set(newLeave)
               .then(function () {
                 document.getElementById('leaveMemoInput').value = '';
+                state.leaveFormOpen = false;
+                syncLeaveFormUI();
                 const todayKey = getDateKey();
                 if (startDate <= todayKey && todayKey <= endDate && user.workStatus !== 'off') {
                   return db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update({
