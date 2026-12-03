@@ -5156,15 +5156,7 @@
                     </div>
                     <p class="text-xs sm:text-[13px] font-bold text-slate-800 truncate leading-snug">${escapeHtml(summaryText)}</p>
                   </div>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    ${compactTaskBtnHtml}
-                    <button
-                      type="button"
-                      data-toggle-notice-card="${escapeHtml(item.id)}"
-                      class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 text-xs font-extrabold cursor-pointer transition flex items-center justify-center"
-                      title="펼치기"
-                    >▾</button>
-                  </div>
+                  ${compactTaskBtnHtml ? `<div class="flex items-center shrink-0">${compactTaskBtnHtml}</div>` : ''}
                 </div>
               </article>
             `;
@@ -5203,17 +5195,11 @@
                       class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-[11px] font-extrabold cursor-pointer transition"
                     >삭제</button>
                   ` : ''}
-                  <button
-                    type="button"
-                    data-toggle-notice-card="${escapeHtml(item.id)}"
-                    class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-extrabold cursor-pointer transition"
-                    title="접기"
-                  >접기 ▴</button>
                 </div>
               </div>
 
-              <!-- 본문 -->
-              ${item.content ? `<p class="text-sm font-medium text-slate-800 whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(item.content)}</p>` : ''}
+              <!-- 본문 (클릭 시 다시 접기) -->
+              ${item.content ? `<p data-toggle-notice-card="${escapeHtml(item.id)}" class="text-sm font-medium text-slate-800 whitespace-pre-wrap break-words leading-relaxed cursor-pointer">${escapeHtml(item.content)}</p>` : ''}
               ${item.photoId ? renderEphemeralPhotoBlock(item.photoId, item.photoCount || 1, item.photoExpiresAt, false, '알림사진') : ''}
 
               <!-- 하단 액션 행 (업무완료 / 처리완료 전용) -->
