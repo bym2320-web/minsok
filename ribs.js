@@ -202,6 +202,13 @@
     }
   }
 
+  function formatGradeBadgeText(grade) {
+    const g = String(grade || '').trim();
+    if (!g) return '';
+    if (g.endsWith('등급') || g === '기타') return g;
+    return g + ' 등급';
+  }
+
   function formatSingleOrderCopy(ord) {
     const daysPart = ord.days ? ` [${ord.days}]` : '';
     const donePart = ord.done ? ' (배정완료)' : '';
@@ -1261,7 +1268,7 @@
               <!-- 카드 중단 (핵심 강조): 등급 배지 + 수량 -->
               <div class="flex items-center justify-between gap-2 pt-0.5">
                 <div class="flex items-center gap-2.5 flex-wrap">
-                  <span class="px-3 py-1 rounded-xl text-xs sm:text-sm font-extrabold tracking-tight ${isDone ? 'bg-slate-400 text-white' : 'bg-[#B30E2A] text-white shadow-xs'}">${esc(ord.grade)} 등급</span>
+                  <span class="px-3 py-1 rounded-xl text-xs sm:text-sm font-extrabold tracking-tight ${isDone ? 'bg-slate-400 text-white' : 'bg-[#B30E2A] text-white shadow-xs'}">${esc(formatGradeBadgeText(ord.grade))}</span>
                   <span class="text-lg sm:text-xl font-extrabold tracking-tight ${isDone ? 'line-through text-slate-400' : 'text-slate-900'}">${esc(formatQtyText(ord.qty))}</span>
                 </div>
                 <span class="text-[11px] font-semibold text-slate-400 shrink-0">${esc(ord.authorName || '')} · ${esc(formatDateTime(ord.createdAt))}</span>
