@@ -652,6 +652,17 @@
               <span id="themeToggleLabel">네이비</span>
             </button>
 
+            <!-- 빠른 새로고침 버튼 (아이폰 PWA 포함 원클릭 새로고침) -->
+            <button
+              id="quickRefreshBtn"
+              type="button"
+              title="화면 새로고침"
+              aria-label="화면 새로고침"
+              class="ms-header-btn px-2 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer whitespace-nowrap flex items-center justify-center"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36" stroke-linecap="round"/><path d="M21 3v6h-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+
             <!-- 관리자 버튼 (관리자만 표시) -->
             <button
               id="openAdminBtn"
@@ -8581,8 +8592,15 @@
         }
       }
 
-      // 아이폰(iOS) 및 홈 화면 웹앱(PWA standalone) 전용 당겨서 새로고침
+      // 아이폰(iOS) 및 홈 화면 웹앱(PWA standalone) 전용 당겨서 새로고침 (터치 거리 + iOS 바운스 2중 감지)
       function initIosPullToRefresh() {
+        const quickRefreshBtn = document.getElementById('quickRefreshBtn');
+        if (quickRefreshBtn) {
+          quickRefreshBtn.addEventListener('click', function () {
+            window.location.reload();
+          });
+        }
+
         const ua = navigator.userAgent || '';
         const isIOS = /iP(hone|ad|od)/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         const isStandalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
@@ -8597,7 +8615,8 @@
         let startY = 0;
         let pulling = false;
         let ready = false;
-        const THRESHOLD = 72;
+        let maxBounce = 0;
+        const THRESHOLD = 60;
 
         function hasOpenOverlay() {
           const overlays = document.querySelectorAll('.fixed.inset-0:not(.hidden)');
@@ -8611,9 +8630,22 @@
           }
           return false;
         }
+        function updateIndicator(pullDist) {
+          const clamped = Math.min(110, Math.max(0, pullDist));
+          const yPos = Math.min(64, clamped - 16);
+          indicator.style.opacity = String(Math.min(1, clamped / 36));
+          indicator.style.transform = `translate(-50%, ${Math.round(yPos)}px)`;
+          ready = clamped >= THRESHOLD;
+          if (iconEl) {
+            iconEl.textContent = ready ? '↻' : '↓';
+            iconEl.style.transform = ready ? 'rotate(180deg)' : 'rotate(0deg)';
+          }
+          if (textEl) textEl.textContent = ready ? '놓으면 새로고침' : '당겨서 새로고침';
+        }
         function resetIndicator() {
           pulling = false;
           ready = false;
+          maxBounce = 0;
           indicator.style.opacity = '0';
           indicator.style.transform = 'translate(-50%, -48px)';
           if (iconEl) { iconEl.textContent = '↓'; iconEl.style.transform = 'rotate(0deg)'; }
@@ -8632,44 +8664,52 @@
           startY = e.touches[0].clientY;
           pulling = true;
           ready = false;
+          maxBounce = 0;
         }, { passive: true });
 
         document.addEventListener('touchmove', function (e) {
           if (!pulling || !e.touches || e.touches.length !== 1) return;
-          if ((window.scrollY || document.documentElement.scrollTop || 0) > 2) {
+          const sy = window.scrollY || document.documentElement.scrollTop || 0;
+          if (sy > 2) {
             resetIndicator();
             return;
           }
           const dx = e.touches[0].clientX - startX;
           const dy = e.touches[0].clientY - startY;
-          if (dy <= 6 || Math.abs(dy) < Math.abs(dx) * 1.3) {
-            if (dy < -8) resetIndicator();
+          const bouncePull = sy < 0 ? Math.abs(sy) : 0;
+          if (bouncePull > maxBounce) maxBounce = bouncePull;
+          const touchPull = (dy > 6 && Math.abs(dy) >= Math.abs(dx) * 1.1) ? dy * 0.65 : 0;
+          const dist = Math.max(touchPull, bouncePull, maxBounce);
+          if (dist <= 6) {
+            if (dy < -10) resetIndicator();
             return;
           }
-          const damped = Math.min(108, dy * 0.55);
-          const yPos = Math.min(64, damped - 24);
-          indicator.style.opacity = String(Math.min(1, damped / 45));
-          indicator.style.transform = `translate(-50%, ${Math.round(yPos)}px)`;
-          ready = damped >= THRESHOLD;
-          if (iconEl) {
-            iconEl.textContent = ready ? '↻' : '↓';
-            iconEl.style.transform = ready ? 'rotate(180deg)' : 'rotate(0deg)';
+          updateIndicator(dist);
+        }, { passive: true });
+
+        window.addEventListener('scroll', function () {
+          if (!pulling) return;
+          const sy = window.scrollY || document.documentElement.scrollTop || 0;
+          if (sy < -8) {
+            const b = Math.abs(sy);
+            if (b > maxBounce) maxBounce = b;
+            updateIndicator(maxBounce);
           }
-          if (textEl) textEl.textContent = ready ? '놓으면 새로고침' : '당겨서 새로고침';
         }, { passive: true });
 
         document.addEventListener('touchend', function () {
           if (!pulling) return;
-          if (ready) {
+          if (ready || maxBounce >= THRESHOLD) {
             if (textEl) textEl.textContent = '새로고침 중...';
             indicator.style.opacity = '1';
             indicator.style.transform = 'translate(-50%, 16px)';
-            setTimeout(function () { window.location.reload(); }, 120);
+            setTimeout(function () { window.location.reload(); }, 100);
           } else {
             resetIndicator();
           }
           pulling = false;
           ready = false;
+          maxBounce = 0;
         }, { passive: true });
 
         document.addEventListener('touchcancel', resetIndicator, { passive: true });
@@ -8707,14 +8747,14 @@
     })();
   </script>
   <!-- 냉동재고현황 분리 모듈 -->
-  <script src="/inventory.js"></script>
+  <script src="/inventory.js?v=20261204-2"></script>
   <!-- 짝갈비 배송 분리 모듈 -->
-  <script src="/ribs.js"></script>
+  <script src="/ribs.js?v=20261204-2"></script>
   <!-- 한우 스펙&발주 분리 모듈 -->
-  <script src="/hanwoo_spec.js"></script>
+  <script src="/hanwoo_spec.js?v=20261204-2"></script>
   <!-- 반품관리 분리 모듈 -->
-  <script src="/returns.js"></script>
+  <script src="/returns.js?v=20261204-2"></script>
   <!-- 업데이트 소식 안내 모듈 -->
-  <script src="/updates.js"></script>
+  <script src="/updates.js?v=20261204-2"></script>
 </body>
 </html>
