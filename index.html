@@ -247,39 +247,51 @@
     }
 
     @media (max-width: 639px) {
+      #officeCalendarCard {
+        padding: 8px 6px !important;
+      }
       .cal-day-cell {
-        min-height: 74px !important;
-        padding: 3px 2px !important;
+        min-height: 70px !important;
+        padding: 2px 1.5px !important;
       }
       .cal-day-num {
-        font-size: 11px !important;
+        font-size: 10.5px !important;
         line-height: 1.1 !important;
       }
       .cal-day-num-today {
-        width: 20px !important;
-        height: 20px !important;
-        font-size: 11px !important;
+        width: 19px !important;
+        height: 19px !important;
+        font-size: 10.5px !important;
       }
       .cal-schedule-item {
         font-size: 9px !important;
         line-height: 1.2 !important;
-        padding: 2px 3px !important;
+        letter-spacing: -0.04em !important;
+        padding: 2px 2.5px !important;
         margin-top: 2px !important;
         border-radius: 4px !important;
+        gap: 0 !important;
+      }
+      .cal-schedule-item.cal-has-memo {
+        border-left: 2px solid #2563EB !important;
+      }
+      .cal-schedule-icon {
+        display: none !important;
       }
       .cal-schedule-text {
         white-space: normal !important;
-        word-break: break-word !important;
+        word-break: break-all !important;
         overflow-wrap: anywhere !important;
-        display: -webkit-box !important;
-        -webkit-line-clamp: 3 !important;
-        -webkit-box-orient: vertical !important;
-        overflow: hidden !important;
+        display: block !important;
+        -webkit-line-clamp: unset !important;
+        -webkit-box-orient: initial !important;
+        overflow: visible !important;
       }
       .cal-count-badge {
         font-size: 8px !important;
-        padding: 1px 3px !important;
+        padding: 1px 2.5px !important;
         letter-spacing: -0.03em !important;
+        white-space: nowrap !important;
       }
     }
 
@@ -4790,7 +4802,7 @@
               <div
                 data-schedule-click="${escapeHtml(sch.id)}"
                 data-schedule-date="${escapeHtml(cellKey)}"
-                class="cal-schedule-item mt-0.5 px-1.5 py-0.5 rounded bg-blue-50 hover:bg-blue-100 border border-blue-200/70 text-[10px] font-bold text-blue-900 leading-tight cursor-pointer flex items-start justify-between gap-0.5 transition"
+                class="cal-schedule-item ${sch.memo ? 'cal-has-memo' : ''} mt-0.5 px-1.5 py-0.5 rounded bg-blue-50 hover:bg-blue-100 border border-blue-200/70 text-[10px] font-bold text-blue-900 leading-tight cursor-pointer flex items-start justify-between gap-0.5 transition"
               >
                 <span class="cal-schedule-text break-all line-clamp-2">${escapeHtml(timePrefix + sch.title)}</span>
                 ${hasMemoIcon}
@@ -8750,6 +8762,97 @@
         document.addEventListener('touchcancel', resetIndicator, { passive: true });
       }
 
+      // 새 배포(깃푸시) 자동 감지 및 안전 자동 새로고침 (HEAD 헤더만 조회 -> 전송량 ~0B, Firebase 0건)
+      function initAutoVersionUpdater() {
+        let initialSig = null;
+        let checking = false;
+        let pendingUpdate = false;
+        let lastCheckAt = 0;
+
+        function isUserBusy() {
+          const ae = document.activeElement;
+          if (ae) {
+            const tag = (ae.tagName || '').toUpperCase();
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+          }
+          if (document.querySelectorAll('.fixed.inset-0:not(.hidden)').length > 0) return true;
+          return false;
+        }
+
+        function triggerSafeReload() {
+          try {
+            const lastReload = Number(sessionStorage.getItem('minsok_auto_reload_ts') || '0');
+            if (Date.now() - lastReload < 15000) return;
+            sessionStorage.setItem('minsok_auto_reload_ts', String(Date.now()));
+          } catch (e) {}
+          showToast('새 업데이트를 자동 적용합니다...');
+          setTimeout(function () {
+            window.location.reload();
+          }, 700);
+        }
+
+        function checkServerVersion(force) {
+          const now = Date.now();
+          if (checking) return;
+          if (!force && now - lastCheckAt < 25000) return;
+          checking = true;
+          lastCheckAt = now;
+
+          fetch('/index.html?_vchk=' + now, { method: 'HEAD', cache: 'no-store' })
+            .then(function (res) {
+              if (!res || !res.ok) return;
+              const etag = res.headers.get('etag') || '';
+              const lm = res.headers.get('last-modified') || '';
+              const cl = res.headers.get('content-length') || '';
+              const sig = [etag, lm, cl].filter(Boolean).join('|');
+              if (!sig) return;
+              if (initialSig === null) {
+                initialSig = sig;
+                return;
+              }
+              if (sig !== initialSig) {
+                pendingUpdate = true;
+                if (!isUserBusy()) {
+                  triggerSafeReload();
+                } else {
+                  showToast('새 업데이트가 있습니다. 작성 완료 후 자동 적용됩니다.');
+                }
+              }
+            })
+            .catch(function () {})
+            .finally(function () {
+              checking = false;
+            });
+        }
+
+        // 초기 버전 지문 기록
+        checkServerVersion(true);
+
+        // 앱을 다시 열거나 화면으로 돌아올 때 즉시 확인
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') {
+            if (pendingUpdate && !isUserBusy()) {
+              triggerSafeReload();
+            } else {
+              checkServerVersion(false);
+            }
+          }
+        });
+
+        // 계속 켜둔 PC/모바일은 2분마다 자동 확인, 입력 중 대기 건은 10초마다 해제 확인
+        setInterval(function () {
+          if (document.visibilityState === 'visible') {
+            checkServerVersion(false);
+          }
+        }, 120000);
+
+        setInterval(function () {
+          if (pendingUpdate && document.visibilityState === 'visible' && !isUserBusy()) {
+            triggerSafeReload();
+          }
+        }, 10000);
+      }
+
       window.onload = function () {
         const authLogo = document.getElementById('authLogoSlot');
         const headerLogo = document.getElementById('headerLogoSlot');
@@ -8758,6 +8861,7 @@
 
         bindEvents();
         initIosPullToRefresh();
+        initAutoVersionUpdater();
         initPushDeepLinkAndForegroundListener();
         initFirestoreListeners();
         if (window.MinsokInventory && typeof window.MinsokInventory.init === 'function') {
