@@ -5236,18 +5236,29 @@
             `
             : '';
 
-          // [업무완료] / [처리완료] 버튼 (펼침 상태)
+          // [업무완료] / [처리완료] + [완료 취소] 버튼 (펼침 상태)
+          const canUndoTask = !!item.handledBy && (item.handledBy === user.name || canPerformTask || user.isAdmin === true);
           let taskBtnHtml = '';
           if (item.handledBy) {
-            taskBtnHtml = `
-              <button
-                type="button"
-                disabled
-                class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-extrabold cursor-not-allowed whitespace-nowrap"
-              >
-                처리완료
-              </button>
-            `;
+            taskBtnHtml = canUndoTask
+              ? `
+                <button
+                  type="button"
+                  data-undo-handle-notice="${escapeHtml(item.id)}"
+                  class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer transition whitespace-nowrap"
+                >
+                  완료 취소
+                </button>
+              `
+              : `
+                <button
+                  type="button"
+                  disabled
+                  class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-extrabold cursor-not-allowed whitespace-nowrap"
+                >
+                  처리완료
+                </button>
+              `;
           } else if (!isViewingToday) {
             taskBtnHtml = '';
           } else if (canPerformTask) {
@@ -5283,7 +5294,9 @@
           const commentCount = Array.isArray(item.comments) ? item.comments.length : 0;
           const summaryText = (item.content || '').replace(/\s+/g, ' ').trim() || (item.photoId ? '[사진 첨부]' : '(내용 없음)');
           const compactTaskBtnHtml = item.handledBy
-            ? '<span class="px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-[11px] font-extrabold whitespace-nowrap shrink-0">처리완료</span>'
+            ? (canUndoTask
+              ? `<button type="button" data-undo-handle-notice="${escapeHtml(item.id)}" title="클릭하면 처리완료를 취소할 수 있습니다" class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 text-emerald-700 text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap shrink-0">처리완료</button>`
+              : '<span class="px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-[11px] font-extrabold whitespace-nowrap shrink-0">처리완료</span>')
             : (!isViewingToday ? '' : (canPerformTask
               ? `<button type="button" data-handle-notice="${escapeHtml(item.id)}" class="ms-primary-btn px-3 py-1.5 rounded-xl active:scale-[0.98] text-white text-[11.5px] font-extrabold shadow-xs cursor-pointer transition whitespace-nowrap shrink-0">업무완료</button>`
               : `<span class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-400 text-[10.5px] font-bold whitespace-nowrap shrink-0">${escapeHtml(targetPart)} 전용</span>`));
@@ -6234,6 +6247,40 @@
             }).catch(function (err) {
               console.error('업무완료 처리 오류:', err);
               showToast('업무완료 처리 중 오류가 발생했습니다.');
+            });
+          }
+        });
+      }
+
+      function undoNoticeHandleByCurrentUser(noticeId) {
+        const user = getCurrentUser();
+        if (!user || !db) return;
+        const target = findNoticeById(noticeId);
+        if (!target || !target.handledBy) return;
+
+        const targetPart = normalizePartName(target.targetPart) || '전체';
+        const canUndo = target.handledBy === user.name || targetPart === '전체' || normalizePartName(user.part) === targetPart || user.isAdmin === true;
+        if (!canUndo) {
+          showToast('완료 처리한 본인, 담당 파트 또는 관리자만 되돌릴 수 있습니다.');
+          return;
+        }
+
+        openConfirmModal({
+          title: '처리완료 취소',
+          message: `${target.handledBy}님이 완료 처리한 알림을 다시 미완료 상태로 되돌리시겠습니까?`,
+          okText: '되돌리기',
+          cancelText: '취소',
+          onConfirm: function () {
+            const docRef = db.collection(COLLECTIONS.broadcasts).doc(noticeId);
+            docRef.update({
+              handledBy: null,
+              handledAt: null,
+              handledDateKey: null
+            }).then(function () {
+              showToast('처리완료가 취소되어 미완료 상태로 되돌아갔습니다.');
+            }).catch(function (err) {
+              console.error('처리완료 취소 오류:', err);
+              showToast('처리완료 취소 중 오류가 발생했습니다.');
             });
           }
         });
@@ -7758,6 +7805,12 @@
           const handleBtn = e.target.closest('[data-handle-notice]');
           if (handleBtn) {
             handleNoticeByCurrentUser(handleBtn.dataset.handleNotice);
+            return;
+          }
+
+          const undoHandleBtn = e.target.closest('[data-undo-handle-notice]');
+          if (undoHandleBtn) {
+            undoNoticeHandleByCurrentUser(undoHandleBtn.dataset.undoHandleNotice);
             return;
           }
 
