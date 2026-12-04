@@ -877,6 +877,271 @@
     return `${parts[0]}.${parts[1]}.${parts[2]}`;
   }
 
+  function formatPrintDateSpaced(dateKey) {
+    const parts = String(dateKey || getTodayKey()).split('-');
+    if (parts.length !== 3) return dateKey || '';
+    return `${parts[0]}. ${parts[1]}. ${parts[2]}`;
+  }
+
+  // 반품요청서 A4 인쇄 실행 (반품요청서.hwp 원본 양식 그대로 · 사진 제외)
+  function printReturnRequestSheet(data) {
+    const html = `<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<title>반품요청서</title>
+<style>
+  @page { size: A4 portrait; margin: 22mm 24mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0;
+    color: #000;
+    font-family: 'Malgun Gothic', '맑은 고딕', 'Apple SD Gothic Neo', sans-serif;
+    -webkit-print-color-adjust: exact;
+  }
+  .sheet {
+    width: 100%;
+    min-height: 245mm;
+    display: flex;
+    flex-direction: column;
+  }
+  .title-wrap {
+    text-align: center;
+    margin-top: 12mm;
+    margin-bottom: 26mm;
+  }
+  .title {
+    display: inline-block;
+    font-size: 25pt;
+    font-weight: 700;
+    letter-spacing: 0.45em;
+    padding: 0 10mm 2.5mm 14mm;
+    border-bottom: 4px double #000;
+    line-height: 1.25;
+  }
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 13mm;
+    padding-left: 6mm;
+  }
+  .row {
+    display: flex;
+    align-items: flex-start;
+    gap: 4mm;
+    font-size: 16pt;
+    line-height: 1.45;
+  }
+  .label-col {
+    width: 58mm;
+    flex-shrink: 0;
+  }
+  .label-main {
+    display: flex;
+    align-items: center;
+    gap: 2.5mm;
+  }
+  .diamond {
+    font-size: 17pt;
+    line-height: 1;
+  }
+  .chars {
+    display: inline-flex;
+    justify-content: space-between;
+    width: 40mm;
+    font-weight: 500;
+  }
+  .sub-note {
+    font-size: 10.5pt;
+    padding-left: 6mm;
+    margin-top: 1mm;
+    letter-spacing: 0.05em;
+  }
+  .val {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  .footer {
+    margin-top: 24mm;
+    text-align: center;
+    font-size: 20pt;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+  }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="title-wrap"><span class="title">반품요청서</span></div>
+    <div class="rows">
+      <div class="row">
+        <div class="label-col"><div class="label-main"><span class="diamond">◇</span><span class="chars"><span>업</span><span>체</span><span>상</span><span>호</span><span>명</span></span><span>:</span></div></div>
+        <div class="val">${esc(data.vendor)}</div>
+      </div>
+      <div class="row">
+        <div class="label-col"><div class="label-main"><span class="diamond">◇</span><span class="chars"><span>요</span><span>청</span><span>일</span><span>자</span></span><span>:</span></div></div>
+        <div class="val">${esc(data.date)}</div>
+      </div>
+      <div class="row">
+        <div class="label-col">
+          <div class="label-main"><span class="diamond">◇</span><span class="chars"><span>본</span><span>사</span><span>담</span><span>당</span><span>자</span></span><span>:</span></div>
+          <div class="sub-note">( 통화 및 협의 유무 )</div>
+        </div>
+        <div class="val">${esc(data.manager)}</div>
+      </div>
+      <div class="row">
+        <div class="label-col"><div class="label-main"><span class="diamond">◇</span><span class="chars"><span>제</span><span>품</span></span><span>:</span></div></div>
+        <div class="val">${esc(data.product)}</div>
+      </div>
+      <div class="row">
+        <div class="label-col"><div class="label-main"><span class="diamond">◇</span><span class="chars"><span>사</span><span>유</span></span><span>:</span></div></div>
+        <div class="val">${esc(data.reason)}</div>
+      </div>
+      <div class="row">
+        <div class="label-col"><div class="label-main"><span class="diamond">◇</span><span class="chars"><span>회</span><span>수</span><span>일</span><span>자</span></span><span>:</span></div></div>
+        <div class="val">${esc(data.pickup)}</div>
+      </div>
+      <div class="row">
+        <div class="label-col"><div class="label-main"><span class="diamond">◇</span><span class="chars"><span>회</span><span>수</span><span>담</span><span>당</span><span>자</span></span><span>:</span></div></div>
+        <div class="val">${esc(data.collector)}</div>
+      </div>
+    </div>
+    <div class="footer">위와 같이 반품을 요청합니다.</div>
+  </div>
+</body>
+</html>`;
+
+    let iframe = document.getElementById('retPrintHiddenFrame');
+    if (iframe) iframe.remove();
+    iframe = document.createElement('iframe');
+    iframe.id = 'retPrintHiddenFrame';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(html);
+    doc.close();
+    setTimeout(function () {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    }, 180);
+  }
+
+  // 1번 시안: 반품요청서 인쇄 전 확인·보완 모달 (협의 유무 등 필요 시 입력 후 바로 A4 인쇄)
+  function openReturnPrintModal(item) {
+    if (!item) return;
+    let modal = document.getElementById('retPrintConfirmModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'retPrintConfirmModal';
+      modal.className = 'hidden fixed inset-0 z-[82] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4';
+      modal.innerHTML = `
+        <form id="retPrintConfirmForm" class="w-full max-w-[440px] max-h-[92vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden" novalidate>
+          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">반품요청서 인쇄 확인</h3>
+              <p class="text-[11px] font-medium text-slate-400 mt-0.5">협의 유무 등 필요한 항목만 보완 후 바로 A4 인쇄하세요</p>
+            </div>
+            <button type="button" id="retPrintCloseX" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 font-bold cursor-pointer shrink-0">✕</button>
+          </div>
+          <div class="p-4 space-y-2.5 text-xs overflow-y-auto">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">업체상호명</label>
+                <input id="retPrtVendor" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-slate-400 outline-none font-bold" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">요청일자</label>
+                <input id="retPrtDate" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-slate-400 outline-none font-bold" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 mb-1">본사담당자 (통화 및 협의 유무)</label>
+              <div class="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
+                <input id="retPrtManager" type="text" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-slate-400 outline-none font-bold" />
+                <button type="button" data-ret-prt-consult="협의완료" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer whitespace-nowrap">+ 협의완료</button>
+                <button type="button" data-ret-prt-consult="통화완료" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer whitespace-nowrap">+ 통화완료</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">제품</label>
+                <input id="retPrtProduct" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-slate-400 outline-none font-bold" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-500 mb-1">사유</label>
+                <input id="retPrtReason" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-slate-400 outline-none font-bold" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-400 mb-1">회수일자 (빈칸 출력)</label>
+                <input id="retPrtPickup" type="text" placeholder="빈칸 출력" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-slate-400 outline-none font-medium" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-400 mb-1">회수담당자 (빈칸 출력)</label>
+                <input id="retPrtCollector" type="text" placeholder="빈칸 출력" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:border-slate-400 outline-none font-medium" />
+              </div>
+            </div>
+          </div>
+          <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+            <button type="button" id="retPrintCancelBtn" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer">취소</button>
+            <button type="submit" class="ms-primary-btn px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer">A4 인쇄하기</button>
+          </div>
+        </form>
+      `;
+      document.body.appendChild(modal);
+
+      const closeModal = function () { modal.classList.add('hidden'); };
+      modal.querySelector('#retPrintCloseX').addEventListener('click', closeModal);
+      modal.querySelector('#retPrintCancelBtn').addEventListener('click', closeModal);
+      modal.addEventListener('click', function (e) {
+        if (e.target === modal) closeModal();
+      });
+      modal.querySelectorAll('[data-ret-prt-consult]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const inp = modal.querySelector('#retPrtManager');
+          const tag = btn.dataset.retPrtConsult;
+          const base = inp.value.replace(/\s*\((협의완료|통화완료)\)\s*$/, '').trim();
+          inp.value = base ? `${base} (${tag})` : tag;
+        });
+      });
+      modal.querySelector('#retPrintConfirmForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        const payload = {
+          vendor: modal.querySelector('#retPrtVendor').value.trim(),
+          date: modal.querySelector('#retPrtDate').value.trim(),
+          manager: modal.querySelector('#retPrtManager').value.trim(),
+          product: modal.querySelector('#retPrtProduct').value.trim(),
+          reason: modal.querySelector('#retPrtReason').value.trim(),
+          pickup: modal.querySelector('#retPrtPickup').value.trim(),
+          collector: modal.querySelector('#retPrtCollector').value.trim()
+        };
+        closeModal();
+        printReturnRequestSheet(payload);
+      });
+    }
+
+    modal.querySelector('#retPrtVendor').value = item.vendor || '';
+    modal.querySelector('#retPrtDate').value = formatPrintDateSpaced(item.dateKey);
+    modal.querySelector('#retPrtManager').value = item.authorName || '';
+    modal.querySelector('#retPrtProduct').value = item.product || '';
+    modal.querySelector('#retPrtReason').value = item.reason || '';
+    modal.querySelector('#retPrtPickup').value = '';
+    modal.querySelector('#retPrtCollector').value = '';
+    modal.classList.remove('hidden');
+  }
+
   function renderMeatTypeBadge(meatType) {
     if (meatType === '한우') {
       return '<span class="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200/80 text-[#B30E2A] text-[10.5px] font-extrabold shrink-0">한우</span>';
@@ -1766,14 +2031,10 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
             <label class="block text-[11px] font-bold text-slate-500 mb-1">사유</label>
             <input id="retReasonInput" type="text" value="${esc(retState.reason)}" placeholder="예: 이자, 근출, 파손" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
-          </div>
-          <div>
-            <label class="block text-[11px] font-bold text-slate-500 mb-1">회수일자</label>
-            <input id="retPickupInput" type="text" value="${esc(retState.pickupDate)}" placeholder="예: 26.12.02 또는 화요일" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
           </div>
           <div>
             <label class="block text-[11px] font-bold text-slate-500 mb-1">처리방법</label>
@@ -1821,6 +2082,7 @@
             </div>
 
             <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+              <button type="button" data-ret-print-off="${esc(it.id)}" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-[11px] font-extrabold cursor-pointer transition">인쇄</button>
               <button type="button" data-ret-copy-off="${esc(it.id)}" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">복사</button>
               ${canEdit ? `<button type="button" data-ret-edit-off="${esc(it.id)}" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">수정</button>` : ''}
               ${canEdit ? (!it.done
@@ -2393,6 +2655,13 @@
       if (e.target.closest('[data-ret-cancel-edit-off]')) {
         resetOfficeForm();
         render();
+        return;
+      }
+
+      const printOffBtn = e.target.closest('[data-ret-print-off]');
+      if (printOffBtn) {
+        const found = retState.officeItems.find(function (x) { return x.id === printOffBtn.dataset.retPrintOff; });
+        if (found) openReturnPrintModal(found);
         return;
       }
 
