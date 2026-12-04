@@ -8785,10 +8785,7 @@
             if (Date.now() - lastReload < 15000) return;
             sessionStorage.setItem('minsok_auto_reload_ts', String(Date.now()));
           } catch (e) {}
-          showToast('새 업데이트를 자동 적용합니다...');
-          setTimeout(function () {
-            window.location.reload();
-          }, 700);
+          window.location.reload();
         }
 
         function checkServerVersion(force) {
@@ -8814,8 +8811,6 @@
                 pendingUpdate = true;
                 if (!isUserBusy()) {
                   triggerSafeReload();
-                } else {
-                  showToast('새 업데이트가 있습니다. 작성 완료 후 자동 적용됩니다.');
                 }
               }
             })
