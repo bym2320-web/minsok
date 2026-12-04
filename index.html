@@ -652,17 +652,6 @@
               <span id="themeToggleLabel">네이비</span>
             </button>
 
-            <!-- 빠른 새로고침 버튼 (아이폰 PWA 포함 원클릭 새로고침) -->
-            <button
-              id="quickRefreshBtn"
-              type="button"
-              title="화면 새로고침"
-              aria-label="화면 새로고침"
-              class="ms-header-btn px-2 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer whitespace-nowrap flex items-center justify-center"
-            >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36" stroke-linecap="round"/><path d="M21 3v6h-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-
             <!-- 관리자 버튼 (관리자만 표시) -->
             <button
               id="openAdminBtn"
@@ -8594,13 +8583,6 @@
 
       // 아이폰(iOS) 및 홈 화면 웹앱(PWA standalone) 전용 당겨서 새로고침 (터치 거리 + iOS 바운스 2중 감지)
       function initIosPullToRefresh() {
-        const quickRefreshBtn = document.getElementById('quickRefreshBtn');
-        if (quickRefreshBtn) {
-          quickRefreshBtn.addEventListener('click', function () {
-            window.location.reload();
-          });
-        }
-
         const ua = navigator.userAgent || '';
         const isIOS = /iP(hone|ad|od)/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         const isStandalone = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
