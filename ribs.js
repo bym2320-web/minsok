@@ -812,45 +812,44 @@
             </button>
           </div>
 
-          <!-- 우측 컴팩트 업체·지역 설정 버튼 -->
-          <button
-            type="button"
-            data-rib-toggle-vendors="1"
-            class="px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition whitespace-nowrap ${ribsState.showVendorManager ? 'ms-primary-btn bg-slate-900 text-white border-slate-900' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'}"
-          >
-            업체·지역 (${ribsState.vendors.length}) ${ribsState.showVendorManager ? '▴' : '▾'}
-          </button>
-        </div>
+          <!-- 우측: 날짜 선택기 (한우스펙&발주와 동일 위치·크기) + 업체·지역 설정 -->
+          <div class="flex items-center gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                data-rib-date-prev="1"
+                aria-label="이전 날짜"
+                class="w-8 h-8 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-extrabold flex items-center justify-center cursor-pointer shrink-0 transition"
+              >‹</button>
+              <input
+                id="ribDateInput"
+                type="date"
+                value="${esc(ribsState.selectedDate)}"
+                class="w-[144px] shrink-0 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-extrabold text-slate-800"
+              />
+              <button
+                type="button"
+                data-rib-date-next="1"
+                aria-label="다음 날짜"
+                class="w-8 h-8 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-extrabold flex items-center justify-center cursor-pointer shrink-0 transition"
+              >›</button>
+              <button
+                type="button"
+                data-rib-date-today="1"
+                class="px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap transition ${isTodaySelected ? 'ms-subtab-active bg-[#B30E2A] text-white border-transparent' : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-200'}"
+              >오늘</button>
+            </div>
 
-        <!-- 날짜별 조회 바 (하루씩 표시 · 지난 날짜 확인 가능) -->
-        <div class="px-3 py-2 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between gap-2 flex-wrap">
-          <div class="flex items-center gap-1.5">
             <button
               type="button"
-              data-rib-date-prev="1"
-              aria-label="이전 날짜"
-              class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-bold flex items-center justify-center cursor-pointer transition"
-            >‹</button>
-            <input
-              id="ribDateInput"
-              type="date"
-              value="${esc(ribsState.selectedDate)}"
-              class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white focus:border-[#B30E2A] outline-none text-xs font-extrabold text-slate-800"
-            />
-            <button
-              type="button"
-              data-rib-date-next="1"
-              aria-label="다음 날짜"
-              class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-bold flex items-center justify-center cursor-pointer transition"
-            >›</button>
-            <button
-              type="button"
-              data-rib-date-today="1"
-              class="px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer transition ${isTodaySelected ? 'ms-subtab-active bg-[#B30E2A] text-white border-transparent' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'}"
-            >오늘</button>
+              data-rib-toggle-vendors="1"
+              class="px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition whitespace-nowrap shrink-0 ${ribsState.showVendorManager ? 'ms-primary-btn bg-slate-900 text-white border-slate-900' : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'}"
+            >
+              업체·지역 (${ribsState.vendors.length}) ${ribsState.showVendorManager ? '▴' : '▾'}
+            </button>
           </div>
-          ${!isTodaySelected ? `<span class="text-[11px] font-bold text-amber-700">${esc(ribsState.selectedDate)} 기록</span>` : ''}
         </div>
+        ${!isTodaySelected ? `<div class="px-3.5 pb-2 text-right text-[11px] font-bold text-amber-700">${esc(ribsState.selectedDate)} 기록</div>` : ''}
 
         ${ribsState.showVendorManager ? `
           <div class="px-3.5 pb-3.5 pt-2.5 border-t border-slate-100 space-y-2.5 bg-slate-50/40">

@@ -1419,8 +1419,8 @@
             </button>
           </div>
 
-          <!-- 날짜 선택기 (모바일·폴드8 날짜 잘림 방지) -->
-          <div class="flex items-center gap-1.5 w-full sm:w-auto">
+          <!-- 날짜 선택기 (모바일·PC 공통 컴팩트 고정폭) -->
+          <div class="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               data-hs-date-prev="1"
@@ -1431,8 +1431,7 @@
               id="hsDateInput"
               type="date"
               value="${esc(hsState.selectedDate)}"
-              style="min-width: 138px;"
-              class="flex-1 sm:flex-initial px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-800 outline-none focus:border-[#B30E2A]"
+              class="w-[144px] shrink-0 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-800 outline-none focus:border-[#B30E2A]"
             />
             <button
               type="button"

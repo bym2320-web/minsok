@@ -2361,11 +2361,11 @@
               ${pendingFieldCount > 0 ? `<span class="ms-subtab-badge px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${!isOffice ? 'bg-white text-[#B30E2A]' : 'bg-[#B30E2A] text-white'}">${pendingFieldCount}</span>` : ''}
             </button>
           </div>
-          <div class="flex items-center gap-1.5">
-            <button type="button" data-ret-date-prev="1" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-bold cursor-pointer">‹</button>
-            <input id="retDateInput" type="date" value="${esc(retState.selectedDate)}" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-800 outline-none focus:border-[#B30E2A]" />
-            <button type="button" data-ret-date-next="1" class="w-7 h-7 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-sm font-bold cursor-pointer">›</button>
-            <button type="button" data-ret-date-today="1" class="px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer ${isToday ? 'ms-subtab-active bg-[#B30E2A] text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}">오늘</button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-ret-date-prev="1" class="w-8 h-8 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-extrabold flex items-center justify-center cursor-pointer shrink-0">‹</button>
+            <input id="retDateInput" type="date" value="${esc(retState.selectedDate)}" class="w-[144px] shrink-0 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-extrabold text-slate-800 outline-none focus:border-[#B30E2A]" />
+            <button type="button" data-ret-date-next="1" class="w-8 h-8 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-extrabold flex items-center justify-center cursor-pointer shrink-0">›</button>
+            <button type="button" data-ret-date-today="1" class="px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer shrink-0 whitespace-nowrap ${isToday ? 'ms-subtab-active bg-[#B30E2A] text-white border-transparent' : 'bg-white text-slate-600 border-slate-200'}">오늘</button>
           </div>
         </div>
 
