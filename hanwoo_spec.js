@@ -327,7 +327,7 @@
           const d = doc.data();
           if (d && d.id && d.dataUrl) list.push(d);
         });
-        list.sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+        list.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
         hsState.gradingSheets = list;
         render();
       }, function (err) {
@@ -384,9 +384,10 @@
     render();
 
     const baseCount = hsState.gradingSheets.length;
+    const batchTs = Date.now();
     const tasks = fileArr.map(function (file, idx) {
       return compressImageFile(file).then(function (res) {
-        const now = Date.now() + idx;
+        const now = batchTs + idx;
         const id = 'grd_' + now + '_' + Math.random().toString(36).slice(2, 6);
         const title = `${formatDateKo(hsState.selectedDate)} 등급판정서 #${baseCount + idx + 1}`;
         const docData = {
@@ -676,15 +677,19 @@
           <p class="text-xs font-medium text-slate-400">${canAdmin ? '위 버튼으로 단톡에서 받은 등급판정서 사진을 올려주세요.' : '관리자가 등급판정서를 등록하면 이곳에 표시됩니다.'}</p>
         </div>
       `
-      : sheets.map(function (sh) {
+      : sheets.map(function (sh, idx) {
           const sizeInfo = (sh.origSize && sh.compSize)
             ? `${formatBytes(sh.origSize)} → ${formatBytes(sh.compSize)}`
             : (sh.compSize ? formatBytes(sh.compSize) : '');
+          const latestBadge = (sheets.length > 1 && idx === 0)
+            ? '<span class="px-1.5 py-0.5 rounded bg-[#B30E2A] text-white text-[10px] font-extrabold shrink-0">최신</span>'
+            : '';
           return `
             <article class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
               <div class="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5 flex-wrap">
+                    ${latestBadge}
                     <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${esc(sh.title || '등급판정서')}</h3>
                     ${sizeInfo ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold">${esc(sizeInfo)}</span>` : ''}
                   </div>
