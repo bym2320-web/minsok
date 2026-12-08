@@ -104,7 +104,7 @@
   }
 
   function canEditNotice() {
-    return isAdminUser() && canEditCategoryRibs();
+    return canEditCategoryRibs();
   }
 
   function canEditOrder() {
@@ -403,7 +403,7 @@
     const b = getBridge();
     if (!b) return;
     if (!canEditNotice()) {
-      b.showToast('배송 공지는 관리자만 수정할 수 있습니다.');
+      b.showToast('짝갈비/생고기 열람 전용 권한입니다.');
       return;
     }
     const db = b.getDb();
@@ -471,7 +471,7 @@
     const b = getBridge();
     if (!b) return;
     if (!canEditNotice()) {
-      b.showToast('생고기 공지는 관리자만 등록·수정할 수 있습니다.');
+      b.showToast('짝갈비/생고기 열람 전용 권한입니다.');
       return;
     }
     const db = b.getDb();
@@ -1405,7 +1405,7 @@
       if (editBtn) {
         const b = getBridge();
         if (!canEditNotice()) {
-          if (b) b.showToast('배송 공지는 관리자만 수정할 수 있습니다.');
+          if (b) b.showToast('짝갈비/생고기 열람 전용 권한입니다.');
           return;
         }
         const id = editBtn.dataset.ribEdit;
@@ -1422,7 +1422,7 @@
       if (delNoticeBtn) {
         const b = getBridge();
         if (!canEditNotice()) {
-          if (b) b.showToast('배송 공지는 관리자만 삭제할 수 있습니다.');
+          if (b) b.showToast('짝갈비/생고기 열람 전용 권한입니다.');
           return;
         }
         const id = delNoticeBtn.dataset.ribDelete;
@@ -1516,7 +1516,7 @@
       if (rawEditBtn) {
         const b = getBridge();
         if (!canEditNotice()) {
-          if (b) b.showToast('생고기 공지는 관리자만 수정할 수 있습니다.');
+          if (b) b.showToast('짝갈비/생고기 열람 전용 권한입니다.');
           return;
         }
         const id = rawEditBtn.dataset.rawEdit;
@@ -1533,7 +1533,7 @@
       if (rawDelBtn) {
         const b = getBridge();
         if (!canEditNotice()) {
-          if (b) b.showToast('생고기 공지는 관리자만 삭제할 수 있습니다.');
+          if (b) b.showToast('짝갈비/생고기 열람 전용 권한입니다.');
           return;
         }
         const id = rawDelBtn.dataset.rawDelete;
