@@ -273,7 +273,7 @@
         gap: 0 !important;
       }
       .cal-schedule-item.cal-has-memo {
-        border-left: 2px solid #2563EB !important;
+        border-left: 2px solid #475569 !important;
       }
       .cal-schedule-icon {
         display: none !important;
@@ -780,10 +780,10 @@
           <div id="calendarGrid" class="grid grid-cols-7 border-l border-t border-slate-100 rounded-b-xl overflow-hidden"></div>
         </section>
 
-        <!-- 오른쪽 영역 (PC 460px 고정): 위쪽 [일정] + 아래쪽 [배송대기] -->
+        <!-- 오른쪽 영역 (PC 460px 고정): 선택한 날짜 [일정] 전체 높이 확장 -->
         <div id="officeRightColumn" class="min-w-0 flex flex-col gap-3.5">
 
-          <!-- 선택한 날짜 일정 목록 (기존 사무실 전달 사항 위치) -->
+          <!-- 선택한 날짜 일정 목록 -->
           <section class="pc-side-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
             <div class="shrink-0 px-4 py-2.5 bg-slate-50/60 border-b border-slate-100 flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
@@ -793,7 +793,7 @@
               <span id="officeSummaryText" class="text-xs font-semibold text-slate-500 shrink-0 whitespace-nowrap">0건</span>
             </div>
 
-            <div id="officePostList" class="pc-side-panel-list divide-y divide-slate-100 px-4 py-1 min-h-[76px]"></div>
+            <div id="officePostList" class="pc-side-panel-list divide-y divide-slate-100 px-4 py-1 min-h-[140px]"></div>
 
             <div class="shrink-0 px-3 py-2 bg-slate-50/70 border-t border-slate-100 flex items-center justify-end gap-2">
               <button
@@ -806,8 +806,8 @@
             </div>
           </section>
 
-          <!-- 배송대기 상품 (날짜 무관 고정 · 완료 건 하단 이동 및 15일 후 자동 삭제) -->
-          <section class="pc-side-panel bg-white rounded-2xl shadow-xs border border-slate-200/80 overflow-hidden">
+          <!-- 배송대기 상품 (UI 숨김 처리 · 기존 ID 유지로 하위 호환) -->
+          <section class="hidden" style="display:none;" aria-hidden="true">
             <div class="shrink-0 px-4 py-2.5 bg-slate-50/60 border-b border-slate-100 flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
                 <span class="px-2 py-0.5 rounded-md bg-slate-200/70 text-slate-700 text-[11px] font-extrabold shrink-0 whitespace-nowrap">배송대기</span>
@@ -817,7 +817,6 @@
 
             <div id="fieldReportList" class="pc-side-panel-list divide-y divide-slate-100 px-4 py-1 min-h-[76px]"></div>
 
-            <!-- 배송대기 입력 영역 (날짜와 무관하게 항상 작성 가능) -->
             <div id="fieldReportInputArea" class="shrink-0 p-3 bg-slate-50/70 border-t border-slate-100 space-y-2">
               <textarea
                 id="fieldReportInput"
@@ -959,12 +958,11 @@
           </div>
         </section>
 
-        <!-- 전파 목록 필터 바 (전체 / 미확인 / 긴급 / 냉동 / 민속마감 / 택배 / 한우정리) -->
+        <!-- 전파 목록 필터 바 (전체 / 배송 / 냉동 / 민속마감 / 택배) -->
         <div class="flex items-center justify-between gap-2 flex-wrap px-0.5">
           <div class="flex items-center gap-1.5 flex-wrap">
             <button data-notice-filter="all" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-900 text-white cursor-pointer transition">전체</button>
-            <button data-notice-filter="unread" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">미확인</button>
-            <button data-notice-filter="urgent" type="button" class="hidden notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">긴급</button>
+            <button data-notice-filter="배송" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">배송</button>
             <button data-notice-filter="냉동" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">냉동</button>
             <button data-notice-filter="민속마감" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">민속마감</button>
             <button data-notice-filter="택배" type="button" class="notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition">택배</button>
@@ -1511,33 +1509,33 @@
     </form>
   </div>
 
-  <!-- 배송대기 배차완료 확인 + 캘린더 일정 등록 팝업 -->
+  <!-- 배송 업무완료 확인 + 배송스케쥴 캘린더 일정 등록 팝업 -->
   <div id="dispatchCompleteModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
     <form id="dispatchCompleteForm" class="w-full max-w-[460px] max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 space-y-3.5" novalidate>
       <div class="flex items-start justify-between gap-2">
         <div>
-          <h3 class="text-base font-extrabold text-slate-900">🚚 배차완료 확인 및 일정 등록</h3>
-          <p class="text-[11px] font-semibold text-slate-500 mt-0.5">선택한 배송대기 내용을 다시 확인한 뒤 배차완료와 캘린더 일정을 등록합니다.</p>
+          <h3 id="dispatchModalTitle" class="text-base font-extrabold text-slate-900">배송 업무완료 · 캘린더 일정 추가</h3>
+          <p id="dispatchModalDesc" class="text-[11px] font-semibold text-slate-500 mt-0.5">전파된 배송 내용을 확인한 뒤 업무완료와 함께 배송스케쥴 캘린더에 바로 추가합니다.</p>
         </div>
         <button id="dispatchCompleteCloseX" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer shrink-0">✕</button>
       </div>
 
-      <!-- 선택한 배송대기 원문 확인 영역 (오클릭 방지) -->
-      <div class="rounded-2xl bg-amber-50/90 border border-amber-200 p-3.5 space-y-1.5">
+      <!-- 선택한 원문 확인 영역 -->
+      <div class="rounded-2xl bg-slate-50 border border-slate-200/90 p-3.5 space-y-1.5">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <span class="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10.5px] font-extrabold">선택한 배송대기</span>
-          <span id="dispatchDeliveryMeta" class="text-[11px] font-bold text-amber-800/80"></span>
+          <span id="dispatchPreviewBadge" class="px-2 py-0.5 rounded-md bg-slate-800 text-white text-[10.5px] font-extrabold">배송 알림</span>
+          <span id="dispatchDeliveryMeta" class="text-[11px] font-bold text-slate-500"></span>
         </div>
         <p id="dispatchDeliveryPreview" class="text-sm font-extrabold text-slate-900 whitespace-pre-wrap break-words leading-relaxed"></p>
       </div>
 
       <!-- 캘린더 일정 함께 등록 여부 -->
-      <label class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-blue-50/70 border border-blue-200/80 cursor-pointer select-none">
-        <span class="flex items-center gap-2 text-xs font-extrabold text-blue-900">
-          <input id="dispatchAddCalendarCheck" type="checkbox" checked class="w-4 h-4 rounded accent-blue-600 cursor-pointer" />
-          <span>📅 캘린더에 배차 일정 함께 등록</span>
+      <label id="dispatchAddCalendarWrap" class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-100/80 border border-slate-200 cursor-pointer select-none">
+        <span class="flex items-center gap-2 text-xs font-extrabold text-slate-800">
+          <input id="dispatchAddCalendarCheck" type="checkbox" checked class="w-4 h-4 rounded accent-slate-900 cursor-pointer" />
+          <span id="dispatchAddCalendarLabel">배송스케쥴 캘린더에 일정 바로 추가</span>
         </span>
-        <span class="text-[10.5px] font-bold text-blue-600">권장</span>
+        <span id="dispatchAddCalendarHint" class="text-[10.5px] font-bold text-slate-500">권장</span>
       </label>
 
       <!-- 캘린더 일정 입력 폼 -->
@@ -1545,16 +1543,16 @@
         <div class="grid grid-cols-2 gap-2.5">
           <div>
             <div class="flex items-center justify-between mb-1">
-              <label for="dispatchScheduleDateInput" class="block text-xs font-bold text-slate-700">배차 날짜</label>
+              <label id="dispatchScheduleDateLabel" for="dispatchScheduleDateInput" class="block text-xs font-bold text-slate-700">일정 날짜</label>
               <div class="flex items-center gap-1">
-                <button id="dispatchDateTodayBtn" type="button" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-blue-100 text-[10px] font-extrabold text-slate-600 hover:text-blue-700 cursor-pointer transition">오늘</button>
-                <button id="dispatchDateTomorrowBtn" type="button" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-blue-100 text-[10px] font-extrabold text-slate-600 hover:text-blue-700 cursor-pointer transition">내일</button>
+                <button id="dispatchDateTodayBtn" type="button" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-extrabold text-slate-700 cursor-pointer transition">오늘</button>
+                <button id="dispatchDateTomorrowBtn" type="button" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-extrabold text-slate-700 cursor-pointer transition">내일</button>
               </div>
             </div>
             <input
               id="dispatchScheduleDateInput"
               type="date"
-              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-xs font-bold"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs font-bold"
             />
           </div>
           <div>
@@ -1562,7 +1560,7 @@
             <input
               id="dispatchScheduleTimeInput"
               type="time"
-              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-xs font-bold"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs font-bold"
             />
           </div>
         </div>
@@ -1573,7 +1571,7 @@
             id="dispatchScheduleTitleInput"
             type="text"
             placeholder="캘린더에 표시될 일정 제목을 입력하세요"
-            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-sm font-medium"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-sm font-medium"
           />
         </div>
 
@@ -1583,7 +1581,7 @@
             id="dispatchScheduleMemoInput"
             rows="2"
             placeholder="상세 메모를 입력하세요 (선택)"
-            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-sm font-medium resize-none"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-sm font-medium resize-none"
           ></textarea>
         </div>
 
@@ -1593,7 +1591,7 @@
             id="dispatchScheduleActorInput"
             type="text"
             placeholder="이름 입력"
-            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-sm font-bold"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-sm font-bold"
           />
         </div>
       </div>
@@ -1611,9 +1609,9 @@
         <button
           id="dispatchCompleteSubmitBtn"
           type="submit"
-          class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm cursor-pointer transition"
+          class="ms-primary-btn px-4 py-2 rounded-xl text-white text-xs font-extrabold shadow-xs cursor-pointer transition"
         >
-          배차완료 + 일정 등록
+          업무완료 + 일정 추가
         </button>
       </div>
     </form>
@@ -1880,9 +1878,11 @@
       }
 
       const PARTS = ['냉동', '민속마감', '택배'];
-      const TARGET_PARTS = ['전체', '냉동', '민속마감', '택배'];
+      const TARGET_PARTS = ['전체', '배송', '냉동', '민속마감', '택배'];
+      const NOTICE_FILTER_PARTS = ['배송', '냉동', '민속마감', '택배'];
 
       const PART_STYLES = {
+        '배송': 'bg-slate-100 text-slate-800 border-slate-300',
         '냉동': 'bg-sky-100 text-sky-800 border-sky-200',
         '민속마감': 'bg-purple-100 text-purple-800 border-purple-200',
         '택배': 'bg-amber-100 text-amber-800 border-amber-200',
@@ -2072,12 +2072,13 @@
         composeType: 'normal', // 'normal' | 'urgent'
         composeTargetPart: '전체',
         composeTargetScope: 'all', // 'all' | 'field' | 'office'
-        noticeFilter: 'all', // 'all' | 'unread' | 'urgent' | '냉동' | '민속마감' | '택배' | '한우정리'
+        noticeFilter: 'all', // 'all' | '배송' | '냉동' | '민속마감' | '택배'
         expandedNoticeIds: new Set(),
 
         // 확인 모달 콜백 및 2중 잠금 텍스트
         editingDeliveryId: null,
         completingDelivery: null,
+        completingDispatchMode: 'delivery', // 'delivery' | 'notice'
         openCommentKeys: new Set(),
         globalSearchQuery: '',
         globalSearchFilter: 'all',
@@ -2575,7 +2576,7 @@
       function canUserPerformNoticeTask(user, notice) {
         if (!user || !notice) return false;
         const targetPart = normalizePartName(notice.targetPart) || '전체';
-        return targetPart === '전체' || normalizePartName(user.part) === targetPart || user.isAdmin === true;
+        return targetPart === '전체' || targetPart === '배송' || normalizePartName(user.part) === targetPart || user.isAdmin === true;
       }
 
       function isNoticePendingForUser(user, notice) {
@@ -4792,7 +4793,7 @@
           if (isCurrentMonth && dayOfWeek === 6) dayNumColor = 'text-blue-600';
 
           const dayNumHtml = isToday
-            ? `<span class="cal-day-num-today inline-flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-extrabold">${cellDate.getDate()}</span>`
+            ? `<span class="cal-day-num-today inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#B30E2A] text-white text-xs font-extrabold">${cellDate.getDate()}</span>`
             : `<span class="cal-day-num text-xs font-bold ${dayNumColor}">${cellDate.getDate()}</span>`;
 
           const schedulesHtml = schedules.map(function (sch) {
@@ -4802,7 +4803,7 @@
               <div
                 data-schedule-click="${escapeHtml(sch.id)}"
                 data-schedule-date="${escapeHtml(cellKey)}"
-                class="cal-schedule-item ${sch.memo ? 'cal-has-memo' : ''} mt-0.5 px-1.5 py-0.5 rounded bg-blue-50 hover:bg-blue-100 border border-blue-200/70 text-[10px] font-bold text-blue-900 leading-tight cursor-pointer flex items-start justify-between gap-0.5 transition"
+                class="cal-schedule-item ${sch.memo ? 'cal-has-memo' : ''} mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 text-[10px] font-bold text-slate-800 leading-tight cursor-pointer flex items-start justify-between gap-0.5 transition"
               >
                 <span class="cal-schedule-text break-all line-clamp-2">${escapeHtml(timePrefix + sch.title)}</span>
                 ${hasMemoIcon}
@@ -4813,7 +4814,7 @@
           const badgesHtml = '';
 
           const selectedRing = isSelected
-            ? 'ring-2 ring-inset ring-blue-600 bg-blue-50/35 z-10'
+            ? 'ring-2 ring-inset ring-slate-900 bg-slate-50/70 z-10'
             : (isCurrentMonth ? 'bg-white hover:bg-slate-50/80' : 'bg-slate-50/40 hover:bg-slate-50');
 
           html += `
@@ -4838,9 +4839,11 @@
         const fullDateLabel = formatFullDateKo(selectedKey);
         const canEditSchedule = canEditCategory('schedule');
 
-        // 권한(열람 전용 vs 수정)에 따라 일정 추가 버튼·배송대기 입력란 표시 제어
+        // 권한(열람 전용 vs 수정)에 따라 일정 추가 버튼 표시 제어
         const calAddBtn = document.getElementById('calAddScheduleBtn');
         if (calAddBtn) calAddBtn.classList.toggle('hidden', !canEditSchedule);
+        const sideAddBtn = document.getElementById('sideAddScheduleBtn');
+        if (sideAddBtn) sideAddBtn.classList.toggle('hidden', !canEditSchedule);
         const fieldReportInputArea = document.getElementById('fieldReportInputArea');
         if (fieldReportInputArea) fieldReportInputArea.classList.toggle('hidden', !canEditSchedule);
         if (!canEditSchedule && state.editingDeliveryId) {
@@ -4872,11 +4875,11 @@
                 <div
                   data-schedule-click="${escapeHtml(sch.id)}"
                   data-schedule-date="${escapeHtml(selectedKey)}"
-                  class="py-3 cursor-pointer hover:bg-blue-50/40 -mx-4 px-4 transition"
+                  class="py-3 cursor-pointer hover:bg-slate-50 -mx-4 px-4 transition"
                 >
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-1.5 min-w-0">
-                      <span class="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200/70 text-blue-700 text-[10.5px] font-extrabold shrink-0 whitespace-nowrap">${escapeHtml(timeLabel)}</span>
+                      <span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/80 text-slate-700 text-[10.5px] font-extrabold shrink-0 whitespace-nowrap">${escapeHtml(timeLabel)}</span>
                       <span class="text-xs sm:text-[13px] font-extrabold text-slate-900 break-words">${escapeHtml(sch.title || '')}</span>
                     </div>
                     <span class="text-[11px] font-semibold text-slate-400 shrink-0 whitespace-nowrap">${escapeHtml(sch.createdBy || '')}</span>
@@ -5188,12 +5191,19 @@
           ? `${scopeDesc} 대상`
           : `${scopeDesc} · ${state.composeTargetPart} 대상`;
 
-        // 5. 필터링 및 정렬 (미확인/업무미완료 상단 고정 최신순 -> 확인+업무완료 하단 최신순)
+        // 5. 필터링 및 정렬 (업무미완료 상단 고정 최신순 -> 처리완료 하단 최신순)
+        if (state.noticeFilter !== 'all' && !NOTICE_FILTER_PARTS.includes(state.noticeFilter)) {
+          state.noticeFilter = 'all';
+        }
+        document.querySelectorAll('.notice-filter-btn').forEach(function (b) {
+          const active = b.dataset.noticeFilter === state.noticeFilter;
+          b.className = active
+            ? 'notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-900 text-white cursor-pointer transition'
+            : 'notice-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-600 cursor-pointer transition';
+        });
         const allForDate = getNoticesForDateView(state.selectedNoticeDate, todayKey);
         const filtered = allForDate.filter(function (n) {
-          if (state.noticeFilter === 'unread') return isNoticePendingForUser(user, n);
-          if (state.noticeFilter === 'urgent') return !!n.isUrgent;
-          if (PARTS.includes(state.noticeFilter)) {
+          if (NOTICE_FILTER_PARTS.includes(state.noticeFilter)) {
             return normalizePartName(n.targetPart) === state.noticeFilter;
           }
           return true;
@@ -5232,18 +5242,27 @@
           const isDone = !!item.handledBy;
 
           const targetPart = normalizePartName(item.targetPart) || '전체';
-          // 업무 수행 권한: 전체 대상이거나, 해당 파트 담당자이거나, 관리자(isAdmin === true)인 경우 허용
-          const canPerformTask = targetPart === '전체' || normalizePartName(user.part) === targetPart || user.isAdmin === true;
+          // 업무 수행 권한: 전체/배송 대상이거나, 해당 파트 담당자이거나, 관리자(isAdmin === true)인 경우 허용
+          const canPerformTask = targetPart === '전체' || targetPart === '배송' || normalizePartName(user.part) === targetPart || user.isAdmin === true;
 
           // 처리자 정보
           const handlerUser = item.handledBy ? getUserByName(item.handledBy) : null;
           const handlerPart = handlerUser ? handlerUser.part : '';
+          const linkedDateLabel = item.linkedScheduleDate
+            ? (function () {
+                const ld = parseDateKey(item.linkedScheduleDate);
+                return `${ld.getMonth() + 1}/${ld.getDate()} 일정`;
+              })()
+            : '';
 
           const handledBadgeHtml = item.handledBy
             ? `
-              <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-extrabold">
-                <span>처리완료: ${escapeHtml(item.handledBy)}</span>
-                ${renderPartBadgeHtml(handlerPart)}
+              <div class="inline-flex items-center gap-1.5 flex-wrap">
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-extrabold">
+                  <span>처리완료: ${escapeHtml(item.handledBy)}</span>
+                  ${renderPartBadgeHtml(handlerPart)}
+                </div>
+                ${linkedDateLabel ? `<span class="px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200/80 text-slate-700 text-[11px] font-bold">캘린더 ${escapeHtml(linkedDateLabel)}</span>` : ''}
               </div>
             `
             : '';
@@ -5333,12 +5352,13 @@
                         ${escapeHtml((item.authorName || '').slice(0, 3))}
                       </span>
                       ${item.isUrgent ? '<span class="px-2 py-0.5 rounded-md bg-[#B30E2A] text-white text-[10.5px] font-extrabold">긴급</span>' : ''}
-                      ${targetPart !== '전체' ? `<span class="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200/70 text-sky-700 text-[10.5px] font-bold">${escapeHtml(targetPart)}</span>` : ''}
+                      ${targetPart !== '전체' ? `<span class="px-2 py-0.5 rounded-md ${targetPart === '배송' ? 'bg-slate-100 border border-slate-300 text-slate-800' : 'bg-sky-50 border border-sky-200/70 text-sky-700'} text-[10.5px] font-bold">${escapeHtml(targetPart)}</span>` : ''}
                       ${carryoverBadgeHtml}
                       <span class="text-[11px] font-medium text-slate-400 tabular-nums">${formatShortTime(item.createdAt)}</span>
                       ${item.photoId ? `<span class="text-[11px] font-semibold text-slate-400">· 사진 ${item.photoCount || 1}</span>` : ''}
                       ${commentCount > 0 ? `<span class="text-[11px] font-semibold text-slate-500">· 댓글 ${commentCount}</span>` : ''}
                       ${item.handledBy ? `<span class="text-[11px] font-bold text-emerald-700">· ${escapeHtml(item.handledBy)} 완료</span>` : ''}
+                      ${linkedDateLabel ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/80 text-slate-700 text-[10px] font-bold">${escapeHtml(linkedDateLabel)}</span>` : ''}
                     </div>
                     <p class="text-[13.5px] sm:text-[14px] ${isDone ? 'text-slate-500 font-medium' : 'text-slate-900 font-semibold'} truncate leading-snug">${escapeHtml(summaryText)}</p>
                   </div>
@@ -5363,7 +5383,7 @@
                   </span>
                   ${isMeAuthor ? '<span class="px-1.5 py-0.5 rounded-md bg-slate-800 text-white text-[10px] font-extrabold">나</span>' : ''}
                   ${renderPartBadgeHtml(authorPart)}
-                  ${targetPart !== '전체' ? `<span class="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200/70 text-sky-700 text-[10.5px] font-bold">${escapeHtml(targetPart)}</span>` : ''}
+                  ${targetPart !== '전체' ? `<span class="px-2 py-0.5 rounded-md ${targetPart === '배송' ? 'bg-slate-100 border border-slate-300 text-slate-800' : 'bg-sky-50 border border-sky-200/70 text-sky-700'} text-[10.5px] font-bold">${escapeHtml(targetPart)}</span>` : ''}
                   ${carryoverBadgeHtml}
                   <span class="text-[11px] font-medium text-slate-400 tabular-nums">${formatShortTime(item.createdAt)}</span>
                 </div>
@@ -5990,19 +6010,47 @@
         const chk = document.getElementById('dispatchAddCalendarCheck');
         const fields = document.getElementById('dispatchScheduleFields');
         const submitBtn = document.getElementById('dispatchCompleteSubmitBtn');
-        const checked = chk ? chk.checked : true;
+        const isNoticeMode = state.completingDispatchMode === 'notice';
+        const checked = chk ? (chk.checked && !chk.disabled) : true;
         if (fields) fields.classList.toggle('hidden', !checked);
-        if (submitBtn) submitBtn.textContent = checked ? '배차완료 + 일정 등록' : '배차완료 처리';
+        if (submitBtn) {
+          if (isNoticeMode) {
+            submitBtn.textContent = checked ? '업무완료 + 일정 추가' : '업무완료만 처리';
+          } else {
+            submitBtn.textContent = checked ? '배차완료 + 일정 등록' : '배차완료 처리';
+          }
+        }
       }
 
-      function openDispatchCompleteModal(delivery) {
-        if (!canEditCategory('schedule')) {
+      function openDispatchCompleteModal(item, mode) {
+        const resolvedMode = mode === 'notice' ? 'notice' : 'delivery';
+        const canEditSchedule = canEditCategory('schedule');
+        if (resolvedMode === 'delivery' && !canEditSchedule) {
           showToast('배송스케쥴 열람 전용 권한입니다.');
           return;
         }
-        if (!delivery) return;
+        if (!item) return;
         const user = getCurrentUser();
-        state.completingDelivery = delivery;
+        state.completingDelivery = item;
+        state.completingDispatchMode = resolvedMode;
+
+        const isNoticeMode = resolvedMode === 'notice';
+        const titleEl = document.getElementById('dispatchModalTitle');
+        const descEl = document.getElementById('dispatchModalDesc');
+        const badgeEl = document.getElementById('dispatchPreviewBadge');
+        const addCalLabel = document.getElementById('dispatchAddCalendarLabel');
+        const addCalHint = document.getElementById('dispatchAddCalendarHint');
+        const dateLabel = document.getElementById('dispatchScheduleDateLabel');
+
+        if (titleEl) titleEl.textContent = isNoticeMode ? '배송 업무완료 · 캘린더 일정 추가' : '배차완료 확인 및 일정 등록';
+        if (descEl) {
+          descEl.textContent = isNoticeMode
+            ? '전파된 배송 내용을 확인한 뒤 업무완료와 함께 배송스케쥴 캘린더에 바로 추가합니다.'
+            : '선택한 배송대기 내용을 다시 확인한 뒤 배차완료와 캘린더 일정을 등록합니다.';
+        }
+        if (badgeEl) badgeEl.textContent = isNoticeMode ? '배송 알림' : '선택한 배송대기';
+        if (addCalLabel) addCalLabel.textContent = isNoticeMode ? '배송스케쥴 캘린더에 일정 바로 추가' : '캘린더에 배차 일정 함께 등록';
+        if (dateLabel) dateLabel.textContent = isNoticeMode ? '일정 날짜' : '배차 날짜';
 
         const errEl = document.getElementById('dispatchCompleteError');
         if (errEl) {
@@ -6012,14 +6060,14 @@
 
         const metaEl = document.getElementById('dispatchDeliveryMeta');
         if (metaEl) {
-          metaEl.textContent = `작성: ${delivery.authorName || '-'} · ${formatMonthDayTime(delivery.createdAt)}`;
+          metaEl.textContent = `작성: ${item.authorName || '-'} · ${formatMonthDayTime(item.createdAt)}`;
         }
         const previewEl = document.getElementById('dispatchDeliveryPreview');
         if (previewEl) {
-          previewEl.textContent = delivery.content || '';
+          previewEl.textContent = item.content || '';
         }
 
-        const lines = String(delivery.content || '')
+        const lines = String(item.content || '')
           .split(/\r?\n/)
           .map(function (l) { return l.trim(); })
           .filter(Boolean);
@@ -6027,8 +6075,18 @@
         const defaultMemo = lines.length > 1 ? lines.slice(1).join('\n') : '';
 
         const chk = document.getElementById('dispatchAddCalendarCheck');
-        if (chk) chk.checked = true;
-        document.getElementById('dispatchScheduleDateInput').value = state.selectedCalDate || getDateKey();
+        if (chk) {
+          if (canEditSchedule) {
+            chk.disabled = false;
+            chk.checked = true;
+            if (addCalHint) addCalHint.textContent = '권장';
+          } else {
+            chk.disabled = true;
+            chk.checked = false;
+            if (addCalHint) addCalHint.textContent = '열람 전용';
+          }
+        }
+        document.getElementById('dispatchScheduleDateInput').value = isNoticeMode ? getDateKey() : (state.selectedCalDate || getDateKey());
         document.getElementById('dispatchScheduleTimeInput').value = '';
         document.getElementById('dispatchScheduleTitleInput').value = defaultTitle;
         document.getElementById('dispatchScheduleMemoInput').value = defaultMemo;
@@ -6045,6 +6103,7 @@
         const modal = document.getElementById('dispatchCompleteModal');
         if (modal) modal.classList.add('hidden');
         state.completingDelivery = null;
+        state.completingDispatchMode = 'delivery';
       }
 
       function goCalendarToday() {
@@ -6236,8 +6295,14 @@
           return;
         }
         const targetPart = normalizePartName(target.targetPart) || '전체';
-        if (targetPart !== '전체' && normalizePartName(user.part) !== targetPart && user.isAdmin !== true) {
+        if (targetPart !== '전체' && targetPart !== '배송' && normalizePartName(user.part) !== targetPart && user.isAdmin !== true) {
           showToast(`[${targetPart}] 파트 담당자 또는 관리자만 업무를 수행할 수 있습니다.`);
+          return;
+        }
+
+        // [배송] 알림은 업무완료 시 배송스케쥴 캘린더 일정 추가 팝업 표시
+        if (targetPart === '배송') {
+          openDispatchCompleteModal(target, 'notice');
           return;
         }
 
@@ -6247,6 +6312,7 @@
           okText: '업무완료',
           cancelText: '취소',
           onConfirm: function () {
+            state.expandedNoticeIds.delete(noticeId);
             const docRef = db.collection(COLLECTIONS.broadcasts).doc(noticeId);
             docRef.update({
               handledBy: user.name,
@@ -6254,7 +6320,9 @@
               handledDateKey: getDateKey(),
               confirmedBy: firebase.firestore.FieldValue.arrayUnion(user.name)
             }).then(function () {
+              state.expandedNoticeIds.delete(noticeId);
               closeOsNotification(noticeId);
+              renderFieldTab(user);
               showToast(`업무완료 처리되었습니다: ${user.name}`);
             }).catch(function (err) {
               console.error('업무완료 처리 오류:', err);
@@ -6271,25 +6339,42 @@
         if (!target || !target.handledBy) return;
 
         const targetPart = normalizePartName(target.targetPart) || '전체';
-        const canUndo = target.handledBy === user.name || targetPart === '전체' || normalizePartName(user.part) === targetPart || user.isAdmin === true;
+        const canUndo = target.handledBy === user.name || targetPart === '전체' || targetPart === '배송' || normalizePartName(user.part) === targetPart || user.isAdmin === true;
         if (!canUndo) {
           showToast('완료 처리한 본인, 담당 파트 또는 관리자만 되돌릴 수 있습니다.');
           return;
         }
 
+        const hasLinkedSch = !!target.linkedScheduleId;
+        const confirmMsg = hasLinkedSch
+          ? `${target.handledBy}님이 완료 처리한 알림을 다시 미완료 상태로 되돌리시겠습니까?\n(함께 추가된 ${target.linkedScheduleDate || ''} 캘린더 일정도 같이 삭제됩니다.)`
+          : `${target.handledBy}님이 완료 처리한 알림을 다시 미완료 상태로 되돌리시겠습니까?`;
+
         openConfirmModal({
           title: '처리완료 취소',
-          message: `${target.handledBy}님이 완료 처리한 알림을 다시 미완료 상태로 되돌리시겠습니까?`,
+          message: confirmMsg,
           okText: '되돌리기',
           cancelText: '취소',
           onConfirm: function () {
             const docRef = db.collection(COLLECTIONS.broadcasts).doc(noticeId);
-            docRef.update({
-              handledBy: null,
-              handledAt: null,
-              handledDateKey: null
-            }).then(function () {
-              showToast('처리완료가 취소되어 미완료 상태로 되돌아갔습니다.');
+            const tasks = [
+              docRef.update({
+                handledBy: null,
+                handledAt: null,
+                handledDateKey: null,
+                linkedScheduleId: null,
+                linkedScheduleDate: ''
+              })
+            ];
+            if (hasLinkedSch && canEditCategory('schedule')) {
+              tasks.push(
+                db.collection(COLLECTIONS.calendarEvents).doc(target.linkedScheduleId).delete().catch(function () {})
+              );
+            }
+            Promise.all(tasks).then(function () {
+              showToast(hasLinkedSch
+                ? '처리완료가 취소되고 연결된 캘린더 일정도 삭제되었습니다.'
+                : '처리완료가 취소되어 미완료 상태로 되돌아갔습니다.');
             }).catch(function (err) {
               console.error('처리완료 취소 오류:', err);
               showToast('처리완료 취소 중 오류가 발생했습니다.');
@@ -7437,7 +7522,9 @@
             if (!user) return;
 
             const target = state.completingDelivery;
-            const addCalendar = document.getElementById('dispatchAddCalendarCheck').checked;
+            const isNoticeMode = state.completingDispatchMode === 'notice';
+            const addCalChk = document.getElementById('dispatchAddCalendarCheck');
+            const addCalendar = !!(addCalChk && addCalChk.checked && !addCalChk.disabled && canEditCategory('schedule'));
             const dateVal = document.getElementById('dispatchScheduleDateInput').value;
             const timeVal = document.getElementById('dispatchScheduleTimeInput').value;
             const titleVal = document.getElementById('dispatchScheduleTitleInput').value.trim();
@@ -7447,7 +7534,7 @@
             const submitBtn = document.getElementById('dispatchCompleteSubmitBtn');
 
             if (addCalendar && (!dateVal || !titleVal)) {
-              errEl.textContent = '배차 날짜와 캘린더 일정 제목을 입력해 주세요.';
+              errEl.textContent = '일정 날짜와 캘린더 일정 제목을 입력해 주세요.';
               errEl.classList.remove('hidden');
               return;
             }
@@ -7458,37 +7545,57 @@
             const finalActor = actorVal || user.name;
             const newSchId = addCalendar ? ('sch_' + nowTs + '_' + Math.random().toString(36).slice(2, 6)) : null;
 
-            const deliveryUpdate = {
-              done: true,
-              doneBy: user.name,
-              doneAt: nowTs,
-              doneAtText: formatMonthDayTime(nowTs),
-              linkedScheduleId: newSchId,
-              linkedScheduleDate: addCalendar ? dateVal : ''
-            };
-
-            const tasks = [
-              db.collection(COLLECTIONS.pendingDeliveries).doc(target.id).update(deliveryUpdate)
-            ];
-
-            if (addCalendar) {
+            const tasks = [];
+            if (isNoticeMode) {
+              state.expandedNoticeIds.delete(target.id);
               tasks.push(
-                db.collection(COLLECTIONS.calendarEvents).doc(newSchId).set({
-                  id: newSchId,
-                  dateKey: dateVal,
-                  time: timeVal || '',
-                  title: titleVal,
-                  memo: memoVal,
-                  createdBy: finalActor,
-                  createdAt: nowTs,
-                  updatedBy: null,
-                  updatedAt: null,
-                  sourceDeliveryId: target.id
+                db.collection(COLLECTIONS.broadcasts).doc(target.id).update({
+                  handledBy: user.name,
+                  handledAt: nowTs,
+                  handledDateKey: getDateKey(),
+                  confirmedBy: firebase.firestore.FieldValue.arrayUnion(user.name),
+                  linkedScheduleId: newSchId,
+                  linkedScheduleDate: addCalendar ? dateVal : ''
+                })
+              );
+            } else {
+              tasks.push(
+                db.collection(COLLECTIONS.pendingDeliveries).doc(target.id).update({
+                  done: true,
+                  doneBy: user.name,
+                  doneAt: nowTs,
+                  doneAtText: formatMonthDayTime(nowTs),
+                  linkedScheduleId: newSchId,
+                  linkedScheduleDate: addCalendar ? dateVal : ''
                 })
               );
             }
 
+            if (addCalendar) {
+              const schDoc = {
+                id: newSchId,
+                dateKey: dateVal,
+                time: timeVal || '',
+                title: titleVal,
+                memo: memoVal,
+                createdBy: finalActor,
+                createdAt: nowTs,
+                updatedBy: null,
+                updatedAt: null
+              };
+              if (isNoticeMode) {
+                schDoc.sourceNoticeId = target.id;
+              } else {
+                schDoc.sourceDeliveryId = target.id;
+              }
+              tasks.push(db.collection(COLLECTIONS.calendarEvents).doc(newSchId).set(schDoc));
+            }
+
             Promise.all(tasks).then(function () {
+              if (isNoticeMode) {
+                state.expandedNoticeIds.delete(target.id);
+                closeOsNotification(target.id);
+              }
               if (addCalendar) {
                 state.selectedCalDate = dateVal;
                 const d = parseDateKey(dateVal);
@@ -7497,11 +7604,18 @@
               }
               closeDispatchCompleteModal();
               renderOfficeFieldTab(user);
-              showToast(addCalendar
-                ? `배차완료 및 캘린더 일정이 등록되었습니다. (${dateVal})`
-                : `배차완료 처리되었습니다. (${user.name})`);
+              if (isNoticeMode) {
+                renderFieldTab(user);
+                showToast(addCalendar
+                  ? `업무완료 및 배송스케쥴 캘린더에 일정이 추가되었습니다. (${dateVal})`
+                  : `업무완료 처리되었습니다: ${user.name}`);
+              } else {
+                showToast(addCalendar
+                  ? `배차완료 및 캘린더 일정이 등록되었습니다. (${dateVal})`
+                  : `배차완료 처리되었습니다. (${user.name})`);
+              }
             }).catch(function (err) {
-              console.error('배차완료/일정 등록 오류:', err);
+              console.error('완료/일정 등록 오류:', err);
               errEl.textContent = '처리 중 오류가 발생했습니다. 다시 시도해 주세요.';
               errEl.classList.remove('hidden');
               if (submitBtn) submitBtn.disabled = false;
@@ -8889,6 +9003,6 @@
   <!-- 반품관리 분리 모듈 -->
   <script src="/returns.js?v=20261204-4"></script>
   <!-- 업데이트 소식 안내 모듈 -->
-  <script src="/updates.js?v=20261204-4"></script>
+  <script src="/updates.js?v=20261208-1"></script>
 </body>
 </html>
