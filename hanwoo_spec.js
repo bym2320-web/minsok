@@ -79,10 +79,43 @@
     return base;
   }
 
+  function parseGrades(gradeStr) {
+    if (Array.isArray(gradeStr)) {
+      return gradeStr.map(function (g) { return String(g || '').trim(); }).filter(Boolean);
+    }
+    return String(gradeStr || '')
+      .split(/\s*[/,]\s*/)
+      .map(function (g) { return g.trim(); })
+      .filter(Boolean);
+  }
+
+  function formatGrades(gradeList) {
+    const uniq = [];
+    parseGrades(gradeList).forEach(function (g) {
+      if (uniq.indexOf(g) === -1) uniq.push(g);
+    });
+    uniq.sort(function (a, b) {
+      const ia = GRADES.indexOf(a);
+      const ib = GRADES.indexOf(b);
+      return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+    });
+    return uniq.join(' / ');
+  }
+
+  function renderGradeBadgesHtml(gradeStr) {
+    const list = parseGrades(gradeStr);
+    if (list.length === 0) {
+      return '<span class="px-1.5 py-0.5 rounded bg-slate-800 text-white text-[10px] font-extrabold">기타</span>';
+    }
+    return list.map(function (g) {
+      return `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-white text-[10px] font-extrabold">${esc(g)}</span>`;
+    }).join('');
+  }
+
   function createEmptyOrderItem() {
     return {
       id: 'itm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      grade: '1++(9)',
+      grade: '',
       partName: '',
       qty: '1두',
       note: '',
@@ -1164,27 +1197,39 @@
     const isEditing = canEdit && !!hsState.editingOrderId;
 
     const formRowsHtml = hsState.formItems.map(function (it, idx) {
-      const gradeOpts = GRADES.map(function (g) {
-        return `<option value="${esc(g)}" ${it.grade === g ? 'selected' : ''}>${esc(g)}</option>`;
+      const selectedGrades = parseGrades(it.grade);
+      const gradeBtnsHtml = GRADES.map(function (g) {
+        const active = selectedGrades.indexOf(g) !== -1;
+        return `
+          <button
+            type="button"
+            data-hs-toggle-grade="${esc(g)}"
+            data-hs-form-idx="${idx}"
+            class="px-2.5 py-1.5 rounded-lg border text-[11px] font-extrabold cursor-pointer transition ${active ? 'bg-slate-900 text-white border-slate-900 shadow-xs' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}"
+          >${esc(g)}</button>
+        `;
       }).join('');
 
       return `
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] font-extrabold text-slate-500">품목 #${idx + 1}</span>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[11px] font-extrabold text-slate-500">품목 #${idx + 1}</span>
+              <span class="text-[10.5px] font-semibold text-slate-400">등급 중복 선택 가능${selectedGrades.length > 0 ? ` · ${esc(selectedGrades.join(' / '))}` : ''}</span>
+            </div>
             ${hsState.formItems.length > 1 ? `
-              <button type="button" data-hs-remove-form-item="${idx}" class="text-[11px] font-bold text-red-500 hover:text-red-700 cursor-pointer">삭제</button>
+              <button type="button" data-hs-remove-form-item="${idx}" class="text-[11px] font-bold text-red-500 hover:text-red-700 cursor-pointer shrink-0">삭제</button>
             ` : ''}
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <select data-hs-form-idx="${idx}" data-hs-form-field="grade" class="px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-800 outline-none">
-              ${gradeOpts}
-            </select>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            ${gradeBtnsHtml}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input type="text" data-hs-form-idx="${idx}" data-hs-form-field="partName" value="${esc(it.partName)}" placeholder="부위/품목 (예: 정육)" class="px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-bold outline-none" />
             <div class="flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden">
-              <button type="button" data-hs-qty-step="-0.5" data-hs-form-idx="${idx}" class="px-2 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer shrink-0">−</button>
+              <button type="button" data-hs-qty-step="-0.5" data-hs-form-idx="${idx}" class="px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer shrink-0">−</button>
               <input type="text" data-hs-form-idx="${idx}" data-hs-form-field="qty" value="${esc(it.qty || '1두')}" placeholder="1두" class="w-full min-w-0 px-1 py-2 text-center text-xs font-extrabold text-slate-900 outline-none" />
-              <button type="button" data-hs-qty-step="0.5" data-hs-form-idx="${idx}" class="px-2 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer shrink-0">+</button>
+              <button type="button" data-hs-qty-step="0.5" data-hs-form-idx="${idx}" class="px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold cursor-pointer shrink-0">+</button>
             </div>
             <input type="text" data-hs-form-idx="${idx}" data-hs-form-field="note" value="${esc(it.note)}" placeholder="비고/단가 (예: 32000)" class="px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium outline-none" />
           </div>
@@ -1229,7 +1274,7 @@
                 />
                 <div class="flex-1 min-w-0 ${it.done ? 'line-through text-slate-400' : 'text-slate-800'}">
                   <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-white text-[10px] font-extrabold">${esc(it.grade)}</span>
+                    ${renderGradeBadgesHtml(it.grade)}
                     <span class="text-xs sm:text-sm font-extrabold">${esc(it.partName)}</span>
                     ${it.qty ? `<span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[11px] font-extrabold">${esc(it.qty)}</span>` : ''}
                   </div>
@@ -1952,6 +1997,21 @@
         return;
       }
 
+      const toggleGradeBtn = e.target.closest('[data-hs-toggle-grade]');
+      if (toggleGradeBtn) {
+        const idx = Number(toggleGradeBtn.dataset.hsFormIdx);
+        const gVal = toggleGradeBtn.dataset.hsToggleGrade;
+        if (hsState.formItems[idx] && gVal) {
+          const curList = parseGrades(hsState.formItems[idx].grade);
+          const pos = curList.indexOf(gVal);
+          if (pos === -1) curList.push(gVal);
+          else curList.splice(pos, 1);
+          hsState.formItems[idx].grade = formatGrades(curList);
+          render();
+        }
+        return;
+      }
+
       if (e.target.closest('[data-hs-add-form-item]')) {
         hsState.formItems.push(createEmptyOrderItem());
         render();
@@ -2010,7 +2070,7 @@
         }).map(function (it) {
           return {
             id: it.id || ('itm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
-            grade: it.grade || '기타',
+            grade: formatGrades(it.grade) || '기타',
             partName: (it.partName || '').trim(),
             qty: (it.qty || '').trim(),
             note: (it.note || '').trim(),
