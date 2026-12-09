@@ -82,7 +82,7 @@ messaging.onBackgroundMessage((payload) => {
   const options = {
     body: d.body || '새로운 알림이 도착했습니다.',
     icon: '/logo.png',
-    badge: '/logo.png',
+    badge: '/badge.png',
     tag: LATEST_PUSH_TAG,
     renotify: true,
     vibrate: [220, 100, 220, 100, 280],

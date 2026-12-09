@@ -99,7 +99,7 @@ module.exports = async (req, res) => {
           title: pushTitle,
           body: pushBody,
           icon: '/logo.png',
-          badge: '/logo.png',
+          badge: '/badge.png',
           tag: pushTag,
           renotify: true,
           requireInteraction: false, // PC에서 X를 누르지 않아도 자동으로 내려감
