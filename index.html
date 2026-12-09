@@ -1393,16 +1393,21 @@
 
   <!-- 캘린더 일정 상세 보기 팝업 -->
   <div id="scheduleDetailModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="w-full max-w-[420px] bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 space-y-4">
+    <div class="w-full max-w-[440px] max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 space-y-4">
       <div>
         <p id="detailScheduleDate" class="text-xs font-bold text-slate-500"></p>
         <div class="flex items-baseline gap-2 mt-1.5">
-          <span id="detailScheduleTime" class="text-sm font-extrabold text-blue-600 shrink-0 whitespace-nowrap">종일</span>
+          <span id="detailScheduleTime" class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200/80 text-xs font-extrabold text-slate-700 shrink-0 whitespace-nowrap">종일</span>
           <h3 id="detailScheduleTitle" class="text-base font-extrabold text-slate-900 break-words"></h3>
         </div>
       </div>
 
-      <div id="detailScheduleMemoBox" class="rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 text-sm text-slate-700 font-medium whitespace-pre-wrap break-words min-h-[60px]"></div>
+      <div id="detailScheduleSpecBox" class="hidden border-l-[3px] border-slate-400 pl-3 py-1 space-y-1.5 text-xs font-bold text-slate-700"></div>
+
+      <div>
+        <p class="text-[11px] font-bold text-slate-400 mb-1">메모</p>
+        <div id="detailScheduleMemoBox" class="rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 text-sm text-slate-700 font-medium whitespace-pre-wrap break-words min-h-[56px]"></div>
+      </div>
 
       <p id="detailScheduleMeta" class="text-xs font-semibold text-slate-500"></p>
 
@@ -1425,7 +1430,7 @@
           <button
             id="detailCloseBtn"
             type="button"
-            class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer transition"
+            class="ms-primary-btn px-4 py-2 rounded-xl text-white text-xs font-extrabold cursor-pointer transition"
           >
             닫기
           </button>
@@ -1436,8 +1441,17 @@
 
   <!-- 캘린더 일정 추가 / 수정 팝업 -->
   <div id="scheduleFormModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <form id="scheduleForm" class="w-full max-w-[440px] bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 space-y-3.5" novalidate>
-      <h3 id="scheduleFormTitle" class="text-base font-extrabold text-slate-900">일정 추가</h3>
+    <form id="scheduleForm" class="w-full max-w-[460px] max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 space-y-3.5" novalidate>
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="scheduleFormTitle" class="text-base font-extrabold text-slate-900">일정 추가</h3>
+        <button id="scheduleFormCloseX" type="button" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer shrink-0">✕</button>
+      </div>
+
+      <!-- 캘린더 자동 양식 미리보기 -->
+      <div class="rounded-2xl bg-slate-50 border border-slate-200/90 px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <span class="text-[11px] font-bold text-slate-500 shrink-0">캘린더 표시</span>
+        <span id="scheduleTitlePreview" class="px-2 py-0.5 rounded bg-slate-200/80 text-slate-800 text-xs font-extrabold truncate">업체(지역)-기사</span>
+      </div>
 
       <!-- 상단 2열 배치: 날짜 / 시간(선택) -->
       <div class="grid grid-cols-2 gap-2.5">
@@ -1446,7 +1460,7 @@
           <input
             id="scheduleDateInput"
             type="date"
-            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-xs font-bold"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs font-bold"
           />
         </div>
         <div>
@@ -1454,28 +1468,83 @@
           <input
             id="scheduleTimeInput"
             type="time"
-            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-xs font-bold"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs font-bold"
           />
         </div>
       </div>
 
+      <!-- 업체 / 지역 / 기사 3열 -->
+      <div class="grid grid-cols-3 gap-2">
+        <div>
+          <label for="scheduleVendorInput" class="block text-xs font-bold text-slate-700 mb-1">업체</label>
+          <input
+            id="scheduleVendorInput"
+            type="text"
+            placeholder="예: 대성"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs sm:text-sm font-semibold"
+          />
+        </div>
+        <div>
+          <label for="scheduleRegionInput" class="block text-xs font-bold text-slate-700 mb-1">지역</label>
+          <input
+            id="scheduleRegionInput"
+            type="text"
+            placeholder="예: 이천"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs sm:text-sm font-semibold"
+          />
+        </div>
+        <div>
+          <label for="scheduleDriverInput" class="block text-xs font-bold text-slate-700 mb-1">기사</label>
+          <input
+            id="scheduleDriverInput"
+            type="text"
+            placeholder="예: 기건우"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs sm:text-sm font-semibold"
+          />
+        </div>
+      </div>
+      <input id="scheduleTitleInput" type="hidden" value="" />
+
+      <!-- 냉장 / 냉동 버튼 선택 -->
       <div>
-        <label for="scheduleTitleInput" class="block text-xs font-bold text-slate-700 mb-1">일정</label>
-        <input
-          id="scheduleTitleInput"
-          type="text"
-          placeholder="일정 제목을 입력하세요"
-          class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-sm font-medium"
-        />
+        <label class="block text-xs font-bold text-slate-700 mb-1.5">냉장/냉동 <span class="text-slate-400 font-normal">(선택 · 다시 누르면 해제)</span></label>
+        <div id="scheduleStorageGroup" class="grid grid-cols-3 gap-2">
+          <button type="button" data-schedule-storage="냉장" class="schedule-storage-btn py-2 px-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 text-xs font-extrabold cursor-pointer transition">냉장</button>
+          <button type="button" data-schedule-storage="냉동" class="schedule-storage-btn py-2 px-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 text-xs font-extrabold cursor-pointer transition">냉동</button>
+          <button type="button" data-schedule-storage="냉장/냉동" class="schedule-storage-btn py-2 px-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 text-xs font-extrabold cursor-pointer transition">냉장/냉동</button>
+        </div>
+        <input id="scheduleStorageInput" type="hidden" value="" />
+      </div>
+
+      <!-- 품목 / 수량·중량 2열 -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label for="scheduleItemInput" class="block text-xs font-bold text-slate-700 mb-1">품목 <span class="text-slate-400 font-normal">(선택)</span></label>
+          <input
+            id="scheduleItemInput"
+            type="text"
+            placeholder="예: 4각머리, 짝갈비"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs sm:text-sm font-medium"
+          />
+        </div>
+        <div>
+          <label for="scheduleQtyWeightInput" class="block text-xs font-bold text-slate-700 mb-1">수량/중량 <span class="text-slate-400 font-normal">(선택)</span></label>
+          <input
+            id="scheduleQtyWeightInput"
+            type="text"
+            placeholder="예: 40개 / 200kg"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs sm:text-sm font-medium"
+          />
+        </div>
       </div>
 
       <div>
         <label for="scheduleMemoInput" class="block text-xs font-bold text-slate-700 mb-1">메모 <span class="text-slate-400 font-normal">(선택)</span></label>
         <textarea
           id="scheduleMemoInput"
-          rows="3"
-          placeholder="상세 메모를 입력하세요"
-          class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-sm font-medium resize-none"
+          rows="2"
+          placeholder="추가 전달 사항이나 특이사항을 입력하세요"
+          class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-sm font-medium resize-none"
         ></textarea>
       </div>
 
@@ -1485,7 +1554,7 @@
           id="scheduleActorInput"
           type="text"
           placeholder="이름 입력"
-          class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 outline-none text-sm font-bold"
+          class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-sm font-bold"
         />
       </div>
 
@@ -1501,7 +1570,7 @@
         </button>
         <button
           type="submit"
-          class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer transition"
+          class="ms-primary-btn px-4 py-2 rounded-xl text-white text-xs font-extrabold cursor-pointer transition"
         >
           저장
         </button>
@@ -2947,6 +3016,7 @@
             users.forEach(function (u) {
               if (!u || u.workStatus === 'off') return;
               if (u.name === senderName) return;
+              if (u.notifySpec === false) return;
               const isAllowed = u.isAdmin === true || normalizePartName(u.part) === '한우정리';
               if (!isAllowed) return;
               collectUserTokens(u, tokenSet);
@@ -3637,7 +3707,9 @@
           if (!canAccessTab('hanwooSpec', me)) { showToast('한우스펙&발주 접근 권한이 없습니다.'); return; }
           state.activeTab = 'hanwooSpec';
           renderTabUI();
-          if (window.MinsokHanwooSpec && typeof window.MinsokHanwooSpec.jumpToOrder === 'function') {
+          if (window.MinsokHanwooSpec && typeof window.MinsokHanwooSpec.jumpToSubTab === 'function') {
+            window.MinsokHanwooSpec.jumpToSubTab(subTab || (id ? 'order' : ''), dateKey || getDateKey(), id || null);
+          } else if (window.MinsokHanwooSpec && typeof window.MinsokHanwooSpec.jumpToOrder === 'function') {
             window.MinsokHanwooSpec.jumpToOrder(dateKey || getDateKey(), id || null);
           }
           return;
@@ -4448,14 +4520,14 @@
           if (allowSchedule) {
             Object.keys(state.calendarSchedules || {}).forEach(function (dKey) {
               (state.calendarSchedules[dKey] || []).forEach(function (sch) {
-                if (hasMatch([sch.title, sch.memo, sch.createdBy, dKey])) {
+                if (hasMatch([sch.title, sch.vendor, sch.region, sch.driver, sch.storageType, sch.itemName, sch.quantityWeight, sch.memo, sch.createdBy, dKey])) {
                   hits.push({
                     category: 'schedule',
                     badge: '📅 일정',
-                    badgeCls: 'bg-blue-50 text-blue-700 border-blue-200',
+                    badgeCls: 'bg-slate-100 text-slate-700 border-slate-200',
                     dateKey: dKey,
                     title: (sch.time ? sch.time + ' ' : '') + (sch.title || ''),
-                    subtitle: [sch.memo, sch.createdBy ? '작성: ' + sch.createdBy : ''].filter(Boolean).join(' · '),
+                    subtitle: [sch.storageType, sch.itemName, sch.quantityWeight, sch.memo, sch.createdBy ? '작성: ' + sch.createdBy : ''].filter(Boolean).join(' · '),
                     sortKey: dKey + '_' + String(sch.createdAt || 0),
                     target: { type: 'schedule', dateKey: dKey, id: sch.id }
                   });
@@ -4798,12 +4870,13 @@
 
           const schedulesHtml = schedules.map(function (sch) {
             const timePrefix = sch.time ? `${sch.time} ` : '';
-            const hasMemoIcon = sch.memo ? '<span class="cal-schedule-icon shrink-0 text-[9px] ml-0.5">📝</span>' : '';
+            const hasDetail = !!(sch.memo || sch.storageType || sch.itemName || sch.quantityWeight);
+            const hasMemoIcon = hasDetail ? '<span class="cal-schedule-icon shrink-0 text-[9px] ml-0.5">📝</span>' : '';
             return `
               <div
                 data-schedule-click="${escapeHtml(sch.id)}"
                 data-schedule-date="${escapeHtml(cellKey)}"
-                class="cal-schedule-item ${sch.memo ? 'cal-has-memo' : ''} mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 text-[10px] font-bold text-slate-800 leading-tight cursor-pointer flex items-start justify-between gap-0.5 transition"
+                class="cal-schedule-item ${hasDetail ? 'cal-has-memo' : ''} mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 text-[10px] font-bold text-slate-800 leading-tight cursor-pointer flex items-start justify-between gap-0.5 transition"
               >
                 <span class="cal-schedule-text break-all line-clamp-2">${escapeHtml(timePrefix + sch.title)}</span>
                 ${hasMemoIcon}
@@ -4871,6 +4944,7 @@
           } else {
             scheduleListEl.innerHTML = daySchedules.map(function (sch) {
               const timeLabel = sch.time ? sch.time : '종일';
+              const specRowsHtml = renderScheduleSpecLinesHtml(sch);
               return `
                 <div
                   data-schedule-click="${escapeHtml(sch.id)}"
@@ -4884,6 +4958,7 @@
                     </div>
                     <span class="text-[11px] font-semibold text-slate-400 shrink-0 whitespace-nowrap">${escapeHtml(sch.createdBy || '')}</span>
                   </div>
+                  ${specRowsHtml ? `<div class="mt-2 border-l-2 border-slate-400 pl-2.5 py-0.5 space-y-1 text-[11.5px] font-semibold text-slate-700">${specRowsHtml}</div>` : ''}
                   ${sch.memo && sch.memo.trim() ? `<p class="text-xs text-slate-600 font-medium mt-1.5 whitespace-pre-wrap break-words leading-relaxed bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100">${escapeHtml(sch.memo)}</p>` : ''}
                 </div>
               `;
@@ -5922,6 +5997,85 @@
         }).join('');
       }
 
+      function formatScheduleTitle(vendor, region, driver) {
+        const v = String(vendor || '').trim();
+        const r = String(region || '').trim();
+        const d = String(driver || '').trim();
+        const left = v ? (r ? `${v}(${r})` : v) : (r ? `(${r})` : '');
+        if (left && d) return `${left}-${d}`;
+        if (left) return left;
+        return d;
+      }
+
+      function parseLegacyScheduleTitle(title) {
+        const raw = String(title || '').trim();
+        if (!raw) return { vendor: '', region: '', driver: '' };
+        let m = raw.match(/^(.+?)\(([^)]+)\)\s*[-/]\s*(.+)$/);
+        if (m) return { vendor: m[1].trim(), region: m[2].trim(), driver: m[3].trim() };
+        m = raw.match(/^(.+?)\(([^)]+)\)$/);
+        if (m) return { vendor: m[1].trim(), region: m[2].trim(), driver: '' };
+        m = raw.match(/^(.+?)\s*[-/]\s*(.+)$/);
+        if (m) return { vendor: m[1].trim(), region: '', driver: m[2].trim() };
+        return { vendor: raw, region: '', driver: '' };
+      }
+
+      function renderScheduleStorageBadgeHtml(storageType) {
+        const s = String(storageType || '').trim();
+        if (!s) return '';
+        let cls = 'bg-slate-200/80 text-slate-800 border-slate-300';
+        if (s === '냉장') cls = 'bg-sky-50 text-sky-700 border-sky-200';
+        else if (s === '냉동') cls = 'bg-indigo-50 text-indigo-700 border-indigo-200';
+        return `<span class="inline-flex items-center px-1.5 py-0.5 rounded border text-[10.5px] font-extrabold ${cls}">${escapeHtml(s)}</span>`;
+      }
+
+      function renderScheduleSpecLinesHtml(sch) {
+        if (!sch) return '';
+        const rows = [];
+        if (sch.storageType && String(sch.storageType).trim()) {
+          rows.push(`<div class="flex items-center gap-1.5"><span class="text-slate-400 font-bold shrink-0">냉장/냉동:</span>${renderScheduleStorageBadgeHtml(sch.storageType)}</div>`);
+        }
+        if (sch.itemName && String(sch.itemName).trim()) {
+          rows.push(`<div class="flex items-start gap-1.5"><span class="text-slate-400 font-bold shrink-0">품목:</span><span class="text-slate-800 font-bold break-words">${escapeHtml(sch.itemName)}</span></div>`);
+        }
+        if (sch.quantityWeight && String(sch.quantityWeight).trim()) {
+          rows.push(`<div class="flex items-start gap-1.5"><span class="text-slate-400 font-bold shrink-0">수량/중량:</span><span class="text-slate-800 font-bold break-words">${escapeHtml(sch.quantityWeight)}</span></div>`);
+        }
+        return rows.join('');
+      }
+
+      function setScheduleStorageValue(val) {
+        const clean = String(val || '').trim();
+        const hidden = document.getElementById('scheduleStorageInput');
+        if (hidden) hidden.value = clean;
+        document.querySelectorAll('.schedule-storage-btn').forEach(function (btn) {
+          const btnVal = btn.dataset.scheduleStorage || '';
+          const active = clean !== '' && btnVal === clean;
+          if (active) {
+            let activeCls = 'bg-slate-900 text-white border-slate-900 shadow-xs';
+            if (btnVal === '냉장') activeCls = 'bg-sky-600 text-white border-sky-600 shadow-xs';
+            else if (btnVal === '냉동') activeCls = 'bg-indigo-600 text-white border-indigo-600 shadow-xs';
+            btn.className = `schedule-storage-btn py-2 px-2 rounded-xl border text-xs font-extrabold cursor-pointer transition ${activeCls}`;
+          } else {
+            btn.className = 'schedule-storage-btn py-2 px-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 text-xs font-extrabold cursor-pointer transition';
+          }
+        });
+      }
+
+      function syncScheduleFormPreview() {
+        const vEl = document.getElementById('scheduleVendorInput');
+        const rEl = document.getElementById('scheduleRegionInput');
+        const dEl = document.getElementById('scheduleDriverInput');
+        const titleHidden = document.getElementById('scheduleTitleInput');
+        const previewEl = document.getElementById('scheduleTitlePreview');
+        const formatted = formatScheduleTitle(vEl ? vEl.value : '', rEl ? rEl.value : '', dEl ? dEl.value : '');
+        if (titleHidden) titleHidden.value = formatted;
+        if (previewEl) {
+          previewEl.textContent = formatted || '업체(지역)-기사';
+          previewEl.classList.toggle('text-slate-400', !formatted);
+          previewEl.classList.toggle('text-slate-800', !!formatted);
+        }
+      }
+
       function openScheduleDetailModal(dateKey, scheduleId) {
         const list = state.calendarSchedules[dateKey] || [];
         const sch = list.find((s) => s.id === scheduleId);
@@ -5931,6 +6085,18 @@
         document.getElementById('detailScheduleDate').textContent = formatFullDateKo(dateKey);
         document.getElementById('detailScheduleTime').textContent = sch.time ? sch.time : '종일';
         document.getElementById('detailScheduleTitle').textContent = sch.title || '';
+
+        const specBox = document.getElementById('detailScheduleSpecBox');
+        if (specBox) {
+          const specHtml = renderScheduleSpecLinesHtml(sch);
+          if (specHtml) {
+            specBox.innerHTML = specHtml;
+            specBox.classList.remove('hidden');
+          } else {
+            specBox.innerHTML = '';
+            specBox.classList.add('hidden');
+          }
+        }
 
         const memoBox = document.getElementById('detailScheduleMemoBox');
         if (sch.memo && sch.memo.trim()) {
@@ -5984,7 +6150,18 @@
           document.getElementById('scheduleActorLabel').textContent = '수정자';
           document.getElementById('scheduleDateInput').value = editTarget.dateKey;
           document.getElementById('scheduleTimeInput').value = editTarget.time || '';
-          document.getElementById('scheduleTitleInput').value = editTarget.title || '';
+
+          const hasStructured = !!(editTarget.vendor || editTarget.region || editTarget.driver);
+          const parsed = hasStructured
+            ? { vendor: editTarget.vendor || '', region: editTarget.region || '', driver: editTarget.driver || '' }
+            : parseLegacyScheduleTitle(editTarget.title || '');
+
+          document.getElementById('scheduleVendorInput').value = parsed.vendor;
+          document.getElementById('scheduleRegionInput').value = parsed.region;
+          document.getElementById('scheduleDriverInput').value = parsed.driver;
+          setScheduleStorageValue(editTarget.storageType || '');
+          document.getElementById('scheduleItemInput').value = editTarget.itemName || '';
+          document.getElementById('scheduleQtyWeightInput').value = editTarget.quantityWeight || '';
           document.getElementById('scheduleMemoInput').value = editTarget.memo || '';
           document.getElementById('scheduleActorInput').value = user ? user.name : '';
         } else {
@@ -5993,11 +6170,17 @@
           document.getElementById('scheduleActorLabel').textContent = '작성자';
           document.getElementById('scheduleDateInput').value = state.selectedCalDate || getDateKey();
           document.getElementById('scheduleTimeInput').value = '';
-          document.getElementById('scheduleTitleInput').value = '';
+          document.getElementById('scheduleVendorInput').value = '';
+          document.getElementById('scheduleRegionInput').value = '';
+          document.getElementById('scheduleDriverInput').value = '';
+          setScheduleStorageValue('');
+          document.getElementById('scheduleItemInput').value = '';
+          document.getElementById('scheduleQtyWeightInput').value = '';
           document.getElementById('scheduleMemoInput').value = '';
           document.getElementById('scheduleActorInput').value = user ? user.name : '';
         }
 
+        syncScheduleFormPreview();
         document.getElementById('scheduleFormModal').classList.remove('hidden');
       }
 
@@ -7414,22 +7597,46 @@
 
         // --- 일정 추가 / 수정 모달 ---
         document.getElementById('scheduleCancelBtn').addEventListener('click', closeScheduleFormModal);
+        const scheduleCloseX = document.getElementById('scheduleFormCloseX');
+        if (scheduleCloseX) scheduleCloseX.addEventListener('click', closeScheduleFormModal);
         document.getElementById('scheduleFormModal').addEventListener('click', function (e) {
           if (e.target === this) closeScheduleFormModal();
         });
+
+        ['scheduleVendorInput', 'scheduleRegionInput', 'scheduleDriverInput'].forEach(function (inputId) {
+          const el = document.getElementById(inputId);
+          if (el) el.addEventListener('input', syncScheduleFormPreview);
+        });
+
+        const storageGroup = document.getElementById('scheduleStorageGroup');
+        if (storageGroup) {
+          storageGroup.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-schedule-storage]');
+            if (!btn) return;
+            const clicked = btn.dataset.scheduleStorage || '';
+            const cur = (document.getElementById('scheduleStorageInput') || {}).value || '';
+            setScheduleStorageValue(cur === clicked ? '' : clicked);
+          });
+        }
 
         document.getElementById('scheduleForm').addEventListener('submit', function (e) {
           e.preventDefault();
           if (!db) return;
           const dateVal = document.getElementById('scheduleDateInput').value;
           const timeVal = document.getElementById('scheduleTimeInput').value;
-          const titleVal = document.getElementById('scheduleTitleInput').value.trim();
+          const vendorVal = document.getElementById('scheduleVendorInput').value.trim();
+          const regionVal = document.getElementById('scheduleRegionInput').value.trim();
+          const driverVal = document.getElementById('scheduleDriverInput').value.trim();
+          const storageVal = (document.getElementById('scheduleStorageInput') || {}).value || '';
+          const itemVal = document.getElementById('scheduleItemInput').value.trim();
+          const qtyWeightVal = document.getElementById('scheduleQtyWeightInput').value.trim();
+          const titleVal = formatScheduleTitle(vendorVal, regionVal, driverVal);
           const memoVal = document.getElementById('scheduleMemoInput').value.trim();
           const actorVal = document.getElementById('scheduleActorInput').value.trim();
           const errEl = document.getElementById('scheduleFormError');
 
           if (!dateVal || !titleVal) {
-            errEl.textContent = '날짜와 일정 제목을 입력해 주세요.';
+            errEl.textContent = '날짜와 업체(또는 지역/기사)를 입력해 주세요.';
             errEl.classList.remove('hidden');
             return;
           }
@@ -7443,6 +7650,12 @@
               dateKey: dateVal,
               time: timeVal || '',
               title: titleVal,
+              vendor: vendorVal,
+              region: regionVal,
+              driver: driverVal,
+              storageType: storageVal,
+              itemName: itemVal,
+              quantityWeight: qtyWeightVal,
               memo: memoVal,
               updatedBy: finalActor,
               updatedAt: Date.now()
@@ -7456,6 +7669,12 @@
               dateKey: dateVal,
               time: timeVal || '',
               title: titleVal,
+              vendor: vendorVal,
+              region: regionVal,
+              driver: driverVal,
+              storageType: storageVal,
+              itemName: itemVal,
+              quantityWeight: qtyWeightVal,
               memo: memoVal,
               createdBy: finalActor,
               createdAt: Date.now(),
@@ -8999,10 +9218,10 @@
   <!-- 짝갈비 배송 분리 모듈 -->
   <script src="/ribs.js?v=20261208-2"></script>
   <!-- 한우 스펙&발주 분리 모듈 -->
-  <script src="/hanwoo_spec.js?v=20261208-3"></script>
+  <script src="/hanwoo_spec.js?v=20261209-1"></script>
   <!-- 반품관리 분리 모듈 -->
   <script src="/returns.js?v=20261204-4"></script>
   <!-- 업데이트 소식 안내 모듈 -->
-  <script src="/updates.js?v=20261208-1"></script>
+  <script src="/updates.js?v=20261209-1"></script>
 </body>
 </html>

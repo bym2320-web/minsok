@@ -335,7 +335,7 @@
       });
   }
 
-  function saveDoc(nextSpecs, nextHeadSpecs, nextOrders, toastMsg, pushTitle, pushBody, requireAdmin) {
+  function saveDoc(nextSpecs, nextHeadSpecs, nextOrders, toastMsg, pushTitle, pushBody, requireAdmin, pushSubTab) {
     const b = getBridge();
     if (!b || !hasViewAccess()) return;
     if (!canEditSpec()) {
@@ -356,11 +356,16 @@
       updatedBy: user.name
     };
 
+    const resolvedSubTab = pushSubTab || hsState.subTab || 'grade';
+
     db.collection(COLLECTION).doc(hsState.selectedDate).set(payload)
       .then(function () {
         if (toastMsg) b.showToast(toastMsg);
         if (pushTitle && typeof b.sendFcmPushForHanwooSpec === 'function') {
-          b.sendFcmPushForHanwooSpec(pushTitle, pushBody, user.name, { dateKey: hsState.selectedDate });
+          b.sendFcmPushForHanwooSpec(pushTitle, pushBody, user.name, {
+            subTab: resolvedSubTab,
+            dateKey: hsState.selectedDate
+          });
         }
       })
       .catch(function (err) {
@@ -421,7 +426,7 @@
             '[등급판정서] 등록',
             `${formatDateKo(hsState.selectedDate)} 등급판정서 ${results.length}장이 등록되었습니다.`,
             user.name,
-            { subTab: 'grading', dateKey: hsState.selectedDate }
+            { subTab: 'grade', dateKey: hsState.selectedDate }
           );
         }
         render();
@@ -1097,6 +1102,7 @@
           const pushBody = cmt.photoId ? (text ? `[사진] ${text}` : '[사진 첨부]') : text;
           b.sendFcmPushToAuthor(target.authorName, `[당일발주 댓글] ${user.name}${vendorTag}`, pushBody, user.name, {
             tab: 'hanwooSpec',
+            subTab: 'order',
             dateKey: hsState.selectedDate,
             id: target.id
           });
@@ -1581,7 +1587,9 @@
           hsState.orders,
           `${cut} 부위가 '정상'으로 변경되었습니다.`,
           '[한우 스펙] 업데이트',
-          `${formatDateKo(hsState.selectedDate)} ${cut}: 정상`
+          `${formatDateKo(hsState.selectedDate)} ${cut}: 정상`,
+          true,
+          'spec'
         );
         return;
       }
@@ -1601,7 +1609,9 @@
           hsState.orders,
           `${cut} 스펙이 저장되었습니다.`,
           '[한우 스펙] 업데이트',
-          `${formatDateKo(hsState.selectedDate)} ${cut}: ${finalVal}`
+          `${formatDateKo(hsState.selectedDate)} ${cut}: ${finalVal}`,
+          true,
+          'spec'
         );
         return;
       }
@@ -1620,7 +1630,9 @@
             hsState.orders,
             '모든 부위가 정상으로 초기화되었습니다.',
             '[한우 스펙] 전체 정상 초기화',
-            `${formatDateKo(hsState.selectedDate)} ${FIXED_CUTS.length}개 부위 전체 정상 초기화`
+            `${formatDateKo(hsState.selectedDate)} ${FIXED_CUTS.length}개 부위 전체 정상 초기화`,
+            true,
+            'spec'
           );
         };
         if (b && typeof b.openConfirmModal === 'function') {
@@ -1696,7 +1708,9 @@
           hsState.orders,
           `${grpLabel} 소머리(${newItem.type} ${newItem.qty}두)가 추가되었습니다.`,
           '[당일 소머리 스펙] 업데이트',
-          `${formatDateKo(hsState.selectedDate)} ${grpLabel} - ${newItem.type} ${newItem.qty}두${newItem.note ? ' (' + newItem.note + ')' : ''}`
+          `${formatDateKo(hsState.selectedDate)} ${grpLabel} - ${newItem.type} ${newItem.qty}두${newItem.note ? ' (' + newItem.note + ')' : ''}`,
+          true,
+          'head'
         );
         return;
       }
@@ -1799,13 +1813,18 @@
         hsState.gradingMemo = ta ? ta.value.trim() : '';
         hsState.gradingMemoDraft = hsState.gradingMemo;
         hsState.gradeMemoOpen = false;
+        const memoPreview = hsState.gradingMemo
+          ? hsState.gradingMemo.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).join(' / ').slice(0, 80)
+          : '';
         saveDoc(
           hsState.specs,
           hsState.headSpecs,
           hsState.orders,
           '등급판정서 비고가 저장되었습니다.',
-          '[등급판정서] 비고 업데이트',
-          `${formatDateKo(hsState.selectedDate)} 등급판정서 비고가 추가되었습니다.`
+          memoPreview ? '[등급판정서] 비고 업데이트' : null,
+          memoPreview ? `${formatDateKo(hsState.selectedDate)} ${memoPreview}` : null,
+          true,
+          'grade'
         );
         return;
       }
@@ -2035,7 +2054,8 @@
           isEdit ? `'${vendor}' 발주가 수정되었습니다.` : `'${vendor}' 발주가 등록되었습니다.`,
           '[한우 발주] 업데이트',
           `${formatDateKo(hsState.selectedDate)} ${vendor} (${validItems.length}건)`,
-          false
+          false,
+          'order'
         );
         return;
       }
@@ -2200,18 +2220,36 @@
     });
   }
 
-  function jumpToOrder(dateKey, orderId) {
+  function normalizeHanwooSubTab(subTab) {
+    const s = String(subTab || '').trim().toLowerCase();
+    if (s === 'grade' || s === 'grading') return 'grade';
+    if (s === 'spec' || s === 'cut') return 'spec';
+    if (s === 'head') return 'head';
+    if (s === 'order' || s === 'prod') return 'order';
+    return '';
+  }
+
+  function jumpToSubTab(subTab, dateKey, orderId) {
     const targetDate = dateKey || getTodayKey();
-    hsState.subTab = 'order';
+    const normalized = normalizeHanwooSubTab(subTab);
+    if (normalized) {
+      hsState.subTab = normalized;
+    } else if (orderId) {
+      hsState.subTab = 'order';
+    }
     const alreadySub = hsState.subscribedDateKey === targetDate && typeof hsState.unsubscribe === 'function';
     if (targetDate === hsState.selectedDate && alreadySub) {
       render();
-      if (orderId) scrollToOrderCard(orderId);
+      if (hsState.subTab === 'order' && orderId) scrollToOrderCard(orderId);
     } else {
       hsState.selectedDate = targetDate;
-      hsState.highlightOrderId = orderId || null;
+      hsState.highlightOrderId = (hsState.subTab === 'order' && orderId) ? orderId : null;
       subscribeDateDoc(targetDate);
     }
+  }
+
+  function jumpToOrder(dateKey, orderId) {
+    jumpToSubTab('order', dateKey, orderId);
   }
 
   function getCutoffDateKey(daysAgo) {
@@ -2261,6 +2299,7 @@
   window.MinsokHanwooSpec = {
     init: init,
     render: render,
+    jumpToSubTab: jumpToSubTab,
     jumpToOrder: jumpToOrder
   };
 })();
