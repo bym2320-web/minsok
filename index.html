@@ -1607,8 +1607,14 @@
         <span id="dispatchAddCalendarHint" class="text-[10.5px] font-bold text-slate-500">권장</span>
       </label>
 
-      <!-- 캘린더 일정 입력 폼 -->
+      <!-- 캘린더 일정 입력 폼 (일정추가와 동일 양식) -->
       <div id="dispatchScheduleFields" class="space-y-3">
+        <!-- 캘린더 자동 양식 미리보기 -->
+        <div class="rounded-2xl bg-slate-50 border border-slate-200/90 px-3.5 py-2 flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold text-slate-500 shrink-0">캘린더 표시</span>
+          <span id="dispatchTitlePreview" class="px-2 py-0.5 rounded bg-slate-200/80 text-slate-400 text-xs font-extrabold truncate">업체(지역)-기사</span>
+        </div>
+
         <div class="grid grid-cols-2 gap-2.5">
           <div>
             <div class="flex items-center justify-between mb-1">
@@ -1634,22 +1640,77 @@
           </div>
         </div>
 
+        <!-- 업체 / 지역 / 기사 3열 -->
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="dispatchVendorInput" class="block text-xs font-bold text-slate-700 mb-1">업체</label>
+            <input
+              id="dispatchVendorInput"
+              type="text"
+              placeholder="예: 대성"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs sm:text-sm font-semibold"
+            />
+          </div>
+          <div>
+            <label for="dispatchRegionInput" class="block text-xs font-bold text-slate-700 mb-1">지역</label>
+            <input
+              id="dispatchRegionInput"
+              type="text"
+              placeholder="예: 이천"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs sm:text-sm font-semibold"
+            />
+          </div>
+          <div>
+            <label for="dispatchDriverInput" class="block text-xs font-bold text-slate-700 mb-1">기사</label>
+            <input
+              id="dispatchDriverInput"
+              type="text"
+              placeholder="예: 기건우"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs sm:text-sm font-semibold"
+            />
+          </div>
+        </div>
+        <input id="dispatchScheduleTitleInput" type="hidden" value="" />
+
+        <!-- 냉장 / 냉동 버튼 선택 -->
         <div>
-          <label for="dispatchScheduleTitleInput" class="block text-xs font-bold text-slate-700 mb-1">캘린더 일정 제목</label>
-          <input
-            id="dispatchScheduleTitleInput"
-            type="text"
-            placeholder="캘린더에 표시될 일정 제목을 입력하세요"
-            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-sm font-medium"
-          />
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">냉장/냉동 <span class="text-slate-400 font-normal">(선택 · 다시 누르면 해제)</span></label>
+          <div id="dispatchStorageGroup" class="grid grid-cols-3 gap-2">
+            <button type="button" data-dispatch-storage="냉장" class="dispatch-storage-btn py-2 px-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 text-xs font-extrabold cursor-pointer transition">냉장</button>
+            <button type="button" data-dispatch-storage="냉동" class="dispatch-storage-btn py-2 px-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 text-xs font-extrabold cursor-pointer transition">냉동</button>
+            <button type="button" data-dispatch-storage="냉장/냉동" class="dispatch-storage-btn py-2 px-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 text-xs font-extrabold cursor-pointer transition">냉장/냉동</button>
+          </div>
+          <input id="dispatchStorageInput" type="hidden" value="" />
+        </div>
+
+        <!-- 품목 / 수량·중량 2열 -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="dispatchItemInput" class="block text-xs font-bold text-slate-700 mb-1">품목 <span class="text-slate-400 font-normal">(선택)</span></label>
+            <input
+              id="dispatchItemInput"
+              type="text"
+              placeholder="예: 4각머리, 짝갈비"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs sm:text-sm font-medium"
+            />
+          </div>
+          <div>
+            <label for="dispatchQtyWeightInput" class="block text-xs font-bold text-slate-700 mb-1">수량/중량 <span class="text-slate-400 font-normal">(선택)</span></label>
+            <input
+              id="dispatchQtyWeightInput"
+              type="text"
+              placeholder="예: 40개 / 200kg"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-xs sm:text-sm font-medium"
+            />
+          </div>
         </div>
 
         <div>
-          <label for="dispatchScheduleMemoInput" class="block text-xs font-bold text-slate-700 mb-1">메모 <span class="text-slate-400 font-normal">(선택 · 기사님/차량 등)</span></label>
+          <label for="dispatchScheduleMemoInput" class="block text-xs font-bold text-slate-700 mb-1">메모 <span class="text-slate-400 font-normal">(선택)</span></label>
           <textarea
             id="dispatchScheduleMemoInput"
             rows="2"
-            placeholder="상세 메모를 입력하세요 (선택)"
+            placeholder="추가 전달 사항이나 특이사항을 입력하세요"
             class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-slate-500 outline-none text-sm font-medium resize-none"
           ></textarea>
         </div>
@@ -6189,6 +6250,39 @@
         state.editingSchedule = null;
       }
 
+      function setDispatchStorageValue(val) {
+        const clean = String(val || '').trim();
+        const hidden = document.getElementById('dispatchStorageInput');
+        if (hidden) hidden.value = clean;
+        document.querySelectorAll('.dispatch-storage-btn').forEach(function (btn) {
+          const btnVal = btn.dataset.dispatchStorage || '';
+          const active = clean !== '' && btnVal === clean;
+          if (active) {
+            let activeCls = 'bg-slate-900 text-white border-slate-900 shadow-xs';
+            if (btnVal === '냉장') activeCls = 'bg-sky-600 text-white border-sky-600 shadow-xs';
+            else if (btnVal === '냉동') activeCls = 'bg-indigo-600 text-white border-indigo-600 shadow-xs';
+            btn.className = `dispatch-storage-btn py-2 px-2 rounded-xl border text-xs font-extrabold cursor-pointer transition ${activeCls}`;
+          } else {
+            btn.className = 'dispatch-storage-btn py-2 px-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 text-xs font-extrabold cursor-pointer transition';
+          }
+        });
+      }
+
+      function syncDispatchFormPreview() {
+        const vEl = document.getElementById('dispatchVendorInput');
+        const rEl = document.getElementById('dispatchRegionInput');
+        const dEl = document.getElementById('dispatchDriverInput');
+        const titleHidden = document.getElementById('dispatchScheduleTitleInput');
+        const previewEl = document.getElementById('dispatchTitlePreview');
+        const formatted = formatScheduleTitle(vEl ? vEl.value : '', rEl ? rEl.value : '', dEl ? dEl.value : '');
+        if (titleHidden) titleHidden.value = formatted;
+        if (previewEl) {
+          previewEl.textContent = formatted || '업체(지역)-기사';
+          previewEl.classList.toggle('text-slate-400', !formatted);
+          previewEl.classList.toggle('text-slate-800', !!formatted);
+        }
+      }
+
       function syncDispatchCalendarFieldsUI() {
         const chk = document.getElementById('dispatchAddCalendarCheck');
         const fields = document.getElementById('dispatchScheduleFields');
@@ -6250,12 +6344,10 @@
           previewEl.textContent = item.content || '';
         }
 
-        const lines = String(item.content || '')
-          .split(/\r?\n/)
-          .map(function (l) { return l.trim(); })
-          .filter(Boolean);
-        const defaultTitle = lines[0] || '';
-        const defaultMemo = lines.length > 1 ? lines.slice(1).join('\n') : '';
+        const rawContent = String(item.content || '').trim();
+        const hasChilled = rawContent.includes('냉장');
+        const hasFrozen = rawContent.includes('냉동');
+        const detectedStorage = (hasChilled && hasFrozen) ? '냉장/냉동' : (hasFrozen ? '냉동' : (hasChilled ? '냉장' : ''));
 
         const chk = document.getElementById('dispatchAddCalendarCheck');
         if (chk) {
@@ -6271,12 +6363,18 @@
         }
         document.getElementById('dispatchScheduleDateInput').value = isNoticeMode ? getDateKey() : (state.selectedCalDate || getDateKey());
         document.getElementById('dispatchScheduleTimeInput').value = '';
-        document.getElementById('dispatchScheduleTitleInput').value = defaultTitle;
-        document.getElementById('dispatchScheduleMemoInput').value = defaultMemo;
+        document.getElementById('dispatchVendorInput').value = '';
+        document.getElementById('dispatchRegionInput').value = '';
+        document.getElementById('dispatchDriverInput').value = '';
+        setDispatchStorageValue(detectedStorage);
+        document.getElementById('dispatchItemInput').value = '';
+        document.getElementById('dispatchQtyWeightInput').value = '';
+        document.getElementById('dispatchScheduleMemoInput').value = rawContent;
         document.getElementById('dispatchScheduleActorInput').value = user ? user.name : '';
 
         const submitBtn = document.getElementById('dispatchCompleteSubmitBtn');
         if (submitBtn) submitBtn.disabled = false;
+        syncDispatchFormPreview();
         syncDispatchCalendarFieldsUI();
 
         document.getElementById('dispatchCompleteModal').classList.remove('hidden');
@@ -7732,6 +7830,20 @@
             document.getElementById('dispatchScheduleDateInput').value = getDateKey(tm);
           });
         }
+        ['dispatchVendorInput', 'dispatchRegionInput', 'dispatchDriverInput'].forEach(function (inputId) {
+          const el = document.getElementById(inputId);
+          if (el) el.addEventListener('input', syncDispatchFormPreview);
+        });
+        const dispatchStorageGroup = document.getElementById('dispatchStorageGroup');
+        if (dispatchStorageGroup) {
+          dispatchStorageGroup.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-dispatch-storage]');
+            if (!btn) return;
+            const clicked = btn.dataset.dispatchStorage || '';
+            const cur = (document.getElementById('dispatchStorageInput') || {}).value || '';
+            setDispatchStorageValue(cur === clicked ? '' : clicked);
+          });
+        }
         const dispatchForm = document.getElementById('dispatchCompleteForm');
         if (dispatchForm) {
           dispatchForm.addEventListener('submit', function (e) {
@@ -7746,14 +7858,20 @@
             const addCalendar = !!(addCalChk && addCalChk.checked && !addCalChk.disabled && canEditCategory('schedule'));
             const dateVal = document.getElementById('dispatchScheduleDateInput').value;
             const timeVal = document.getElementById('dispatchScheduleTimeInput').value;
-            const titleVal = document.getElementById('dispatchScheduleTitleInput').value.trim();
+            const vendorVal = document.getElementById('dispatchVendorInput').value.trim();
+            const regionVal = document.getElementById('dispatchRegionInput').value.trim();
+            const driverVal = document.getElementById('dispatchDriverInput').value.trim();
+            const storageVal = (document.getElementById('dispatchStorageInput') || {}).value || '';
+            const itemVal = document.getElementById('dispatchItemInput').value.trim();
+            const qtyWeightVal = document.getElementById('dispatchQtyWeightInput').value.trim();
+            const titleVal = formatScheduleTitle(vendorVal, regionVal, driverVal);
             const memoVal = document.getElementById('dispatchScheduleMemoInput').value.trim();
             const actorVal = document.getElementById('dispatchScheduleActorInput').value.trim();
             const errEl = document.getElementById('dispatchCompleteError');
             const submitBtn = document.getElementById('dispatchCompleteSubmitBtn');
 
             if (addCalendar && (!dateVal || !titleVal)) {
-              errEl.textContent = '일정 날짜와 캘린더 일정 제목을 입력해 주세요.';
+              errEl.textContent = '일정 날짜와 업체(또는 지역/기사)를 입력해 주세요.';
               errEl.classList.remove('hidden');
               return;
             }
@@ -7796,6 +7914,12 @@
                 dateKey: dateVal,
                 time: timeVal || '',
                 title: titleVal,
+                vendor: vendorVal,
+                region: regionVal,
+                driver: driverVal,
+                storageType: storageVal,
+                itemName: itemVal,
+                quantityWeight: qtyWeightVal,
                 memo: memoVal,
                 createdBy: finalActor,
                 createdAt: nowTs,
