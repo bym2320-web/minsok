@@ -334,11 +334,11 @@
         const rawList = doc.data().list;
         const cleanedList = pruneExpiredDoneOrders(rawList);
         ribsState.orders = cleanedList;
+        // [2026-12-14] 기존에는 기기에 저장된 옛날 목록(캐시)을 그대로 서버에 덮어써서
+        // 새 발주가 사라지거나 완료건이 되살아나는 문제가 있었음.
+        // 이제는 서버 최신 목록을 다시 읽어 '만료된 완료건'만 빼는 트랜잭션으로 정리함.
         if (cleanedList.length !== rawList.length && canEditOrder()) {
-          db.collection(COLLECTION).doc('orders').set({
-            list: cleanedList,
-            updatedAt: Date.now()
-          }).catch(function () { });
+          pruneExpiredOrdersOnServer();
         }
       } else {
         ribsState.orders = [];
@@ -349,7 +349,44 @@
     });
   }
 
-  function saveVendorsToDb(nextList, successMsg) {
+  // [2026-12-14] 공통 저장 함수: 내 화면 목록을 통째로 덮어쓰지 않고
+  // 서버 최신 목록을 읽어 바뀐 부분만 반영한 뒤 저장(트랜잭션)
+  // mutator(serverList) → 새 목록 반환, 대상이 없으면 null 반환
+  // 결과: 'saved' | 'notFound'
+  function runListTransaction(docName, mutator, fallbackList) {
+    const b = getBridge();
+    const db = b ? b.getDb() : null;
+    if (!db) return Promise.reject(new Error('db-unavailable'));
+    const ref = db.collection(COLLECTION).doc(docName);
+    return db.runTransaction(function (tx) {
+      return tx.get(ref).then(function (snap) {
+        const serverList = (snap.exists && Array.isArray(snap.data().list))
+          ? snap.data().list.slice()
+          : (Array.isArray(fallbackList) ? fallbackList.slice() : []);
+        const nextList = mutator(serverList);
+        if (!nextList) return 'notFound';
+        tx.set(ref, { list: nextList, updatedAt: Date.now() });
+        return 'saved';
+      });
+    });
+  }
+
+  function showSaveErrorToast(b, err, defaultMsg) {
+    if (!b) return;
+    const offline = (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+      (err && (err.code === 'unavailable' || err.code === 'deadline-exceeded'));
+    b.showToast(offline
+      ? '인터넷 연결이 불안정해 저장하지 못했습니다. 연결 확인 후 다시 시도해 주세요.'
+      : (defaultMsg || '저장 중 오류가 발생했습니다.'));
+  }
+
+  function sortByCreatedDesc(list) {
+    return list.slice().sort(function (a, b) {
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+  }
+
+  function saveVendorsToDb(mutator, successMsg) {
     const b = getBridge();
     if (!b) return;
     if (!canEditOrder()) {
@@ -359,43 +396,92 @@
     const db = b.getDb();
     if (!db) return;
 
-    db.collection(COLLECTION).doc('vendors').set({
-      list: nextList,
-      updatedAt: Date.now()
-    }).then(function () {
+    runListTransaction('vendors', mutator, DEFAULT_VENDORS).then(function (result) {
+      if (result === 'notFound') {
+        b.showToast('이미 삭제된 업체입니다.');
+        return;
+      }
       if (successMsg) b.showToast(successMsg);
     }).catch(function (err) {
       console.error('업체-지역 저장 오류:', err);
-      b.showToast('업체-지역 저장 중 오류가 발생했습니다.');
+      showSaveErrorToast(b, err, '업체-지역 저장 중 오류가 발생했습니다.');
     });
   }
 
-  function saveOrdersToDb(nextList, toastMsg, pushBody) {
+  // 만료된 완료건 자동 정리: 서버 최신 목록 기준으로만 삭제 (동시에 여러 번 실행 방지)
+  let pruneInFlight = false;
+  function pruneExpiredOrdersOnServer() {
+    if (pruneInFlight) return;
+    const b = getBridge();
+    const db = b ? b.getDb() : null;
+    if (!db) return;
+    pruneInFlight = true;
+    const ref = db.collection(COLLECTION).doc('orders');
+    db.runTransaction(function (tx) {
+      return tx.get(ref).then(function (snap) {
+        if (!snap.exists || !Array.isArray(snap.data().list)) return;
+        const serverList = snap.data().list;
+        const cleaned = pruneExpiredDoneOrders(serverList);
+        if (cleaned.length === serverList.length) return; // 서버에는 정리할 것이 없음
+        tx.set(ref, { list: cleaned, updatedAt: Date.now() });
+      });
+    }).catch(function (err) {
+      console.warn('짝갈비 만료 발주 자동 정리 건너뜀:', err && err.code ? err.code : err);
+    }).then(function () {
+      pruneInFlight = false;
+    });
+  }
+
+  // 발주 저장: 내 화면의 목록을 통째로 덮어쓰지 않고,
+  // 서버의 최신 목록을 읽어서 바뀐 1건만 반영한 뒤 저장(트랜잭션)
+  // mutator(serverList) → 새 목록 반환, 대상이 없으면 null 반환
+  // options: { toastMsg, pushBody, notFoundMsg, onFail }
+  function updateOrdersOnServer(mutator, options) {
+    const opts = options || {};
     const b = getBridge();
     if (!b) return;
     if (!canEditOrder()) {
       b.showToast('관리자 또는 사무실 인원만 수정할 수 있습니다.');
+      if (typeof opts.onFail === 'function') opts.onFail();
       return;
     }
     const db = b.getDb();
     const user = b.getCurrentUser();
     if (!db) return;
 
-    const activeOnly = pruneExpiredDoneOrders(nextList);
-    // 최근 60건 유지
-    const trimmed = activeOnly.length > 60 ? activeOnly.slice(0, 60) : activeOnly;
-
-    db.collection(COLLECTION).doc('orders').set({
-      list: trimmed,
-      updatedAt: Date.now()
-    }).then(function () {
-      if (toastMsg) b.showToast(toastMsg);
-      if (pushBody && user && typeof b.sendFcmPushForRibs === 'function') {
-        b.sendFcmPushForRibs(pushBody, user.name, null, { subTab: 'order', dateKey: ribsState.selectedDate || getTodayKey() });
+    const ref = db.collection(COLLECTION).doc('orders');
+    db.runTransaction(function (tx) {
+      return tx.get(ref).then(function (snap) {
+        const serverList = (snap.exists && Array.isArray(snap.data().list))
+          ? snap.data().list.slice()
+          : [];
+        const nextList = mutator(serverList);
+        if (!nextList) return 'notFound';
+        const activeOnly = pruneExpiredDoneOrders(nextList);
+        // 최근 60건 유지 (기존 규칙 그대로)
+        const trimmed = activeOnly.length > 60 ? activeOnly.slice(0, 60) : activeOnly;
+        tx.set(ref, { list: trimmed, updatedAt: Date.now() });
+        return 'saved';
+      });
+    }).then(function (result) {
+      if (result === 'notFound') {
+        b.showToast(opts.notFoundMsg || '다른 사람이 이미 삭제한 발주입니다.');
+        render();
+        return;
+      }
+      if (opts.toastMsg) b.showToast(opts.toastMsg);
+      if (opts.pushBody && user && typeof b.sendFcmPushForRibs === 'function') {
+        b.sendFcmPushForRibs(opts.pushBody, user.name, null, { subTab: 'order', dateKey: ribsState.selectedDate || getTodayKey() });
       }
     }).catch(function (err) {
       console.error('짝갈비 발주 저장 오류:', err);
-      b.showToast('발주 저장 중 오류가 발생했습니다.');
+      const offline = (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+        (err && (err.code === 'unavailable' || err.code === 'deadline-exceeded'));
+      b.showToast(offline
+        ? '인터넷 연결이 불안정해 저장하지 못했습니다. 연결 확인 후 다시 시도해 주세요.'
+        : '발주 저장 중 오류가 발생했습니다. 다시 시도해 주세요.');
+      if (typeof opts.onFail === 'function') opts.onFail();
+      render(); // 체크박스 등 화면을 서버 상태로 되돌림
     });
   }
 
@@ -418,43 +504,48 @@
 
     const formatted = applyVendorRegions(raw);
     const now = Date.now();
-    let nextNotices = ribsState.notices.slice();
+    const isEdit = !!ribsState.editingNoticeId;
+    const editingId = ribsState.editingNoticeId;
+    const draftBackup = { draftText: ribsState.draftText, editingNoticeId: ribsState.editingNoticeId };
+    const newNotice = isEdit ? null : {
+      id: 'rib_' + now + '_' + Math.random().toString(36).slice(2, 6),
+      dateKey: ribsState.selectedDate || getTodayKey(),
+      content: formatted,
+      authorName: user.name,
+      createdAt: now,
+      updatedAt: null,
+      updatedBy: null
+    };
 
-    if (ribsState.editingNoticeId) {
-      nextNotices = nextNotices.map(function (item) {
-        if (item.id === ribsState.editingNoticeId) {
+    ribsState.draftText = '';
+    ribsState.editingNoticeId = null;
+
+    runListTransaction('notices', function (serverList) {
+      let next;
+      if (isEdit) {
+        let found = false;
+        next = serverList.map(function (item) {
+          if (item.id !== editingId) return item;
+          found = true;
           return Object.assign({}, item, {
             content: formatted,
             updatedAt: now,
             updatedBy: user.name
           });
-        }
-        return item;
-      });
-    } else {
-      nextNotices.unshift({
-        id: 'rib_' + now + '_' + Math.random().toString(36).slice(2, 6),
-        dateKey: ribsState.selectedDate || getTodayKey(),
-        content: formatted,
-        authorName: user.name,
-        createdAt: now,
-        updatedAt: null,
-        updatedBy: null
-      });
-    }
-
-    if (nextNotices.length > 30) {
-      nextNotices = nextNotices.slice(0, 30);
-    }
-
-    const isEdit = !!ribsState.editingNoticeId;
-    ribsState.draftText = '';
-    ribsState.editingNoticeId = null;
-
-    db.collection(COLLECTION).doc('notices').set({
-      list: nextNotices,
-      updatedAt: now
-    }).then(function () {
+        });
+        if (!found) return null;
+      } else {
+        next = sortByCreatedDesc(serverList);
+        next.unshift(newNotice);
+      }
+      // 최신 30건 유지 (기존 규칙 그대로)
+      return next.length > 30 ? next.slice(0, 30) : next;
+    }).then(function (result) {
+      if (result === 'notFound') {
+        b.showToast('다른 사람이 이미 삭제한 공지라 수정하지 못했습니다.');
+        render();
+        return;
+      }
       b.showToast(isEdit ? '짝갈비 배송 공지가 수정되었습니다.' : '짝갈비 배송 공지가 등록되었습니다.');
       if (typeof b.sendFcmPushForRibs === 'function') {
         const previewLine = formatted.split('\n').filter(Boolean).slice(0, 2).join(' / ');
@@ -463,7 +554,10 @@
       render();
     }).catch(function (err) {
       console.error('짝갈비 공지 저장 오류:', err);
-      b.showToast('공지 저장 중 오류가 발생했습니다.');
+      showSaveErrorToast(b, err, '공지 저장 중 오류가 발생했습니다.');
+      // 새로 입력을 시작하지 않았다면 작성하던 내용을 되살림
+      if (!ribsState.draftText && !ribsState.editingNoticeId) Object.assign(ribsState, draftBackup);
+      render();
     });
   }
 
@@ -485,43 +579,48 @@
     }
 
     const now = Date.now();
-    let nextList = ribsState.rawMeatNotices.slice();
     const isEdit = !!ribsState.editingRawMeatId;
+    const editingId = ribsState.editingRawMeatId;
+    const draftBackup = { rawMeatDraftText: ribsState.rawMeatDraftText, editingRawMeatId: ribsState.editingRawMeatId };
+    const newItem = isEdit ? null : {
+      id: 'raw_' + now + '_' + Math.random().toString(36).slice(2, 6),
+      dateKey: ribsState.selectedDate || getTodayKey(),
+      content: raw,
+      authorName: user.name,
+      createdAt: now,
+      updatedAt: null,
+      updatedBy: null
+    };
 
-    if (isEdit) {
-      nextList = nextList.map(function (item) {
-        if (item.id === ribsState.editingRawMeatId) {
+    ribsState.rawMeatDraftText = '';
+    ribsState.editingRawMeatId = null;
+
+    runListTransaction('rawMeatNotices', function (serverList) {
+      let next;
+      if (isEdit) {
+        let found = false;
+        next = serverList.map(function (item) {
+          if (item.id !== editingId) return item;
+          found = true;
           return Object.assign({}, item, {
             content: raw,
             updatedAt: now,
             updatedBy: user.name
           });
-        }
-        return item;
-      });
-    } else {
-      nextList.unshift({
-        id: 'raw_' + now + '_' + Math.random().toString(36).slice(2, 6),
-        dateKey: ribsState.selectedDate || getTodayKey(),
-        content: raw,
-        authorName: user.name,
-        createdAt: now,
-        updatedAt: null,
-        updatedBy: null
-      });
-    }
-
-    if (nextList.length > 30) {
-      nextList = nextList.slice(0, 30);
-    }
-
-    ribsState.rawMeatDraftText = '';
-    ribsState.editingRawMeatId = null;
-
-    db.collection(COLLECTION).doc('rawMeatNotices').set({
-      list: nextList,
-      updatedAt: now
-    }).then(function () {
+        });
+        if (!found) return null;
+      } else {
+        next = sortByCreatedDesc(serverList);
+        next.unshift(newItem);
+      }
+      // 최신 30건 유지 (기존 규칙 그대로)
+      return next.length > 30 ? next.slice(0, 30) : next;
+    }).then(function (result) {
+      if (result === 'notFound') {
+        b.showToast('다른 사람이 이미 삭제한 공지라 수정하지 못했습니다.');
+        render();
+        return;
+      }
       b.showToast(isEdit ? '생고기 공지가 수정되었습니다.' : '생고기 공지가 등록되었습니다.');
       if (typeof b.sendFcmPushForRibs === 'function') {
         const previewLine = raw.split('\n').filter(Boolean).slice(0, 2).join(' / ');
@@ -530,7 +629,9 @@
       render();
     }).catch(function (err) {
       console.error('생고기 공지 저장 오류:', err);
-      b.showToast('생고기 공지 저장 중 오류가 발생했습니다.');
+      showSaveErrorToast(b, err, '생고기 공지 저장 중 오류가 발생했습니다.');
+      if (!ribsState.rawMeatDraftText && !ribsState.editingRawMeatId) Object.assign(ribsState, draftBackup);
+      render();
     });
   }
 
@@ -566,51 +667,69 @@
     const note = String(ribsState.orderNote || '').trim();
     const now = Date.now();
 
-    let nextOrders = ribsState.orders.slice();
     const isEdit = !!ribsState.editingOrderId;
+    const editingId = ribsState.editingOrderId;
+    const newOrder = isEdit ? null : {
+      id: 'rord_' + now + '_' + Math.random().toString(36).slice(2, 6),
+      dateKey: ribsState.selectedDate || getTodayKey(),
+      vendor: vendor,
+      days: days,
+      grade: grade,
+      qty: qtyRaw,
+      note: note,
+      done: false,
+      authorName: user.name,
+      createdAt: now,
+      updatedAt: null,
+      updatedBy: null
+    };
 
-    if (isEdit) {
-      nextOrders = nextOrders.map(function (ord) {
-        if (ord.id === ribsState.editingOrderId) {
-          return Object.assign({}, ord, {
-            vendor: vendor,
-            days: days,
-            grade: grade,
-            qty: qtyRaw,
-            note: note,
-            updatedAt: now,
-            updatedBy: user.name
-          });
-        }
-        return ord;
-      });
-    } else {
-      nextOrders.unshift({
-        id: 'rord_' + now + '_' + Math.random().toString(36).slice(2, 6),
-        dateKey: ribsState.selectedDate || getTodayKey(),
-        vendor: vendor,
-        days: days,
-        grade: grade,
-        qty: qtyRaw,
-        note: note,
-        done: false,
-        authorName: user.name,
-        createdAt: now,
-        updatedAt: null,
-        updatedBy: null
-      });
-    }
+    // 저장 실패 시 입력 내용을 되살리기 위해 폼 상태 보관
+    const formBackup = {
+      editingOrderId: ribsState.editingOrderId,
+      orderVendor: ribsState.orderVendor,
+      orderDays: ribsState.orderDays,
+      orderGrade: ribsState.orderGrade,
+      orderQty: ribsState.orderQty,
+      orderNote: ribsState.orderNote
+    };
 
     resetOrderForm();
     render();
 
     const daysBadge = days ? ` (${days})` : '';
     const pushBody = `[짝갈비 발주] ${vendor} · ${grade} ${formatQtyText(qtyRaw)}${daysBadge}${note ? ' · ' + note : ''}`;
-    saveOrdersToDb(
-      nextOrders,
-      isEdit ? `'${vendor}' 발주가 수정되었습니다.` : `'${vendor}' 짝갈비 발주가 등록되었습니다.`,
-      pushBody
-    );
+    updateOrdersOnServer(function (serverList) {
+      if (!isEdit) {
+        serverList.unshift(newOrder);
+        return serverList;
+      }
+      let found = false;
+      const next = serverList.map(function (ord) {
+        if (ord.id !== editingId) return ord;
+        found = true;
+        // 서버에 있는 최신 상태(배정완료 여부 등)는 유지하고 입력한 항목만 변경
+        return Object.assign({}, ord, {
+          vendor: vendor,
+          days: days,
+          grade: grade,
+          qty: qtyRaw,
+          note: note,
+          updatedAt: now,
+          updatedBy: user.name
+        });
+      });
+      return found ? next : null;
+    }, {
+      toastMsg: isEdit ? `'${vendor}' 발주가 수정되었습니다.` : `'${vendor}' 짝갈비 발주가 등록되었습니다.`,
+      pushBody: pushBody,
+      notFoundMsg: '다른 사람이 이미 삭제한 발주라 수정하지 못했습니다.',
+      onFail: function () {
+        // 다른 입력을 시작하지 않았다면 방금 입력한 내용을 폼에 되살림
+        if (ribsState.orderFormOpen || ribsState.editingOrderId) return;
+        Object.assign(ribsState, formBackup, { orderFormOpen: true });
+      }
+    });
   }
 
   function renderRibsComments(scope, item) {
@@ -665,19 +784,26 @@
           cmt.photoCount = photoMeta.photoCount;
           cmt.photoExpiresAt = photoMeta.photoExpiresAt;
         }
-        const curList = isRaw ? ribsState.rawMeatNotices : ribsState.notices;
-        const nextList = curList.map(function (item) {
-          if (item.id !== itemId) return item;
-          const prev = Array.isArray(item.comments) ? item.comments : [];
-          return Object.assign({}, item, { comments: prev.concat([cmt]) });
-        });
         const docName = isRaw ? 'rawMeatNotices' : 'notices';
-        return db.collection(COLLECTION).doc(docName).set({
-          list: nextList,
-          updatedAt: Date.now()
-        }).then(function () { return cmt; });
+        return runListTransaction(docName, function (serverList) {
+          let found = false;
+          const next = serverList.map(function (item) {
+            if (item.id !== itemId) return item;
+            found = true;
+            const prev = Array.isArray(item.comments) ? item.comments : [];
+            return Object.assign({}, item, { comments: prev.concat([cmt]) });
+          });
+          return found ? next : null;
+        }).then(function (result) {
+          if (result === 'notFound') {
+            b.showToast('공지가 삭제되어 댓글을 등록하지 못했습니다.');
+            return null;
+          }
+          return cmt;
+        });
       })
       .then(function (cmt) {
+        if (!cmt) return;
         b.showToast(cmt.photoId ? '사진 댓글이 등록되었습니다. (24시간 보관)' : '댓글이 등록되었습니다.');
         if (typeof b.sendFcmPushToAuthor === 'function') {
           const pushTitle = isRaw ? `[생고기 공지 댓글] ${user.name}` : `[짝갈비 공지 댓글] ${user.name}`;
@@ -692,7 +818,7 @@
       })
       .catch(function (err) {
         console.error('공지 댓글 저장 오류:', err);
-        b.showToast('댓글 등록 중 오류가 발생했습니다.');
+        showSaveErrorToast(b, err, '댓글 등록 중 오류가 발생했습니다.');
       });
   }
 
@@ -723,21 +849,22 @@
       if (found.photoId && typeof b.deleteEphemeralPhoto === 'function') {
         b.deleteEphemeralPhoto(found.photoId);
       }
-      const nextList = sourceList.map(function (item) {
-        if (item.id !== itemId) return item;
-        return Object.assign({}, item, {
-          comments: (Array.isArray(item.comments) ? item.comments : []).filter(function (c) { return c.id !== cid; })
-        });
-      });
       const docName = isRaw ? 'rawMeatNotices' : 'notices';
-      db.collection(COLLECTION).doc(docName).set({
-        list: nextList,
-        updatedAt: Date.now()
+      runListTransaction(docName, function (serverList) {
+        let found = false;
+        const next = serverList.map(function (item) {
+          if (item.id !== itemId) return item;
+          found = true;
+          return Object.assign({}, item, {
+            comments: (Array.isArray(item.comments) ? item.comments : []).filter(function (c) { return c.id !== cid; })
+          });
+        });
+        return found ? next : null;
       }).then(function () {
         b.showToast('댓글이 삭제되었습니다.');
       }).catch(function (err) {
         console.error('공지 댓글 삭제 오류:', err);
-        b.showToast('댓글 삭제 중 오류가 발생했습니다.');
+        showSaveErrorToast(b, err, '댓글 삭제 중 오류가 발생했습니다.');
       });
     };
     if (typeof b.openConfirmModal === 'function') {
@@ -1359,13 +1486,16 @@
           if (b) b.showToast('업체명과 지역을 모두 입력해 주세요.');
           return;
         }
-        const nextList = ribsState.vendors.filter(function (v) { return v.name !== name; });
-        nextList.push({
+        const newVendor = {
           id: 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
           name: name,
           region: region
-        });
-        saveVendorsToDb(nextList, `'${name}(${region})' 등록 완료`);
+        };
+        saveVendorsToDb(function (serverList) {
+          const next = serverList.filter(function (v) { return v.name !== name; });
+          next.push(newVendor);
+          return next;
+        }, `'${name}(${region})' 등록 완료`);
         return;
       }
 
@@ -1373,8 +1503,10 @@
       const delVendorBtn = e.target.closest('[data-rib-del-vendor]');
       if (delVendorBtn) {
         const id = delVendorBtn.dataset.ribDelVendor;
-        const nextList = ribsState.vendors.filter(function (v) { return v.id !== id; });
-        saveVendorsToDb(nextList, '업체가 삭제되었습니다.');
+        saveVendorsToDb(function (serverList) {
+          const next = serverList.filter(function (v) { return v.id !== id; });
+          return next.length === serverList.length ? null : next;
+        }, '업체가 삭제되었습니다.');
         return;
       }
 
@@ -1429,12 +1561,14 @@
         const db = b ? b.getDb() : null;
         if (!db) return;
         const doDelete = function () {
-          const nextList = ribsState.notices.filter(function (x) { return x.id !== id; });
-          db.collection(COLLECTION).doc('notices').set({
-            list: nextList,
-            updatedAt: Date.now()
+          runListTransaction('notices', function (serverList) {
+            const next = serverList.filter(function (x) { return x.id !== id; });
+            return next.length === serverList.length ? null : next;
           }).then(function () {
             if (b) b.showToast('짝갈비 배송 공지가 삭제되었습니다.');
+          }).catch(function (err) {
+            console.error('짝갈비 공지 삭제 오류:', err);
+            showSaveErrorToast(b, err, '공지 삭제 중 오류가 발생했습니다.');
           });
         };
         if (b && typeof b.openConfirmModal === 'function') {
@@ -1540,12 +1674,14 @@
         const db = b ? b.getDb() : null;
         if (!db) return;
         const doDeleteRaw = function () {
-          const nextList = ribsState.rawMeatNotices.filter(function (x) { return x.id !== id; });
-          db.collection(COLLECTION).doc('rawMeatNotices').set({
-            list: nextList,
-            updatedAt: Date.now()
+          runListTransaction('rawMeatNotices', function (serverList) {
+            const next = serverList.filter(function (x) { return x.id !== id; });
+            return next.length === serverList.length ? null : next;
           }).then(function () {
             if (b) b.showToast('생고기 공지가 삭제되었습니다.');
+          }).catch(function (err) {
+            console.error('생고기 공지 삭제 오류:', err);
+            showSaveErrorToast(b, err, '생고기 공지 삭제 중 오류가 발생했습니다.');
           });
         };
         if (b && typeof b.openConfirmModal === 'function') {
@@ -1681,9 +1817,14 @@
         const found = ribsState.orders.find(function (o) { return o.id === id; });
         if (!found) return;
         const doDel = function () {
-          const nextOrders = ribsState.orders.filter(function (o) { return o.id !== id; });
           if (ribsState.editingOrderId === id) resetOrderForm();
-          saveOrdersToDb(nextOrders, `'${found.vendor}' 발주가 삭제되었습니다.`, null);
+          updateOrdersOnServer(function (serverList) {
+            const next = serverList.filter(function (o) { return o.id !== id; });
+            return next.length === serverList.length ? null : next;
+          }, {
+            toastMsg: `'${found.vendor}' 발주가 삭제되었습니다.`,
+            notFoundMsg: '이미 삭제된 발주입니다.'
+          });
         };
         if (b && typeof b.openConfirmModal === 'function') {
           b.openConfirmModal({
@@ -1732,15 +1873,22 @@
         const actorUser = getBridge() && typeof getBridge().getCurrentUser === 'function' ? getBridge().getCurrentUser() : null;
         const actorName = actorUser ? actorUser.name : '';
         const doneTs = Date.now();
-        const nextOrders = ribsState.orders.map(function (ord) {
-          if (ord.id !== id) return ord;
-          return Object.assign({}, ord, {
-            done: checked,
-            doneBy: checked ? actorName : null,
-            doneAt: checked ? doneTs : null
+        updateOrdersOnServer(function (serverList) {
+          let found = false;
+          const next = serverList.map(function (ord) {
+            if (ord.id !== id) return ord;
+            found = true;
+            return Object.assign({}, ord, {
+              done: checked,
+              doneBy: checked ? actorName : null,
+              doneAt: checked ? doneTs : null
+            });
           });
+          return found ? next : null;
+        }, {
+          toastMsg: checked ? '배정 완료 처리되었습니다.' : '배정 완료가 해제되었습니다.',
+          notFoundMsg: '다른 사람이 이미 삭제한 발주입니다.'
         });
-        saveOrdersToDb(nextOrders, checked ? '배정 완료 처리되었습니다.' : '배정 완료가 해제되었습니다.', null);
       }
     });
 
