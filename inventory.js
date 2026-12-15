@@ -73,6 +73,7 @@
       items: DEFAULT_HANDON_ITEMS.map(function (name, idx) {
         return { id: 'hd_' + (idx + 1), name: name, qty: '' };
       }),
+      dailyChanges: {},
       updatedAt: null,
       updatedBy: null
     };
@@ -113,10 +114,11 @@
   const invState = {
     subTab: 'chilled', // 'chilled' | 'hanwoo' | 'handon'
     hanwooFilter: 'all', // 'all' | 'hasStock' | 'shortage'
-    handonFilter: 'all', // 'all' | 'hasStock' | 'shortage'
+    handonFilter: 'all', // 'all' | 'changed' | 'hasStock' | 'shortage'
     chilledFilter: 'all', // 'all' | 'hasStock' | 'shortage'
     hanwoo: createDefaultHanwooData(),
     handon: createDefaultHandonData(),
+    handonSavedQtyMap: {},
     hanwooDirty: false,
     handonDirty: false,
     handonReorderMode: false,
@@ -164,6 +166,61 @@
     if (!ts) return '';
     const d = new Date(ts);
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+  }
+
+  function getTodayDateKey(ts) {
+    const d = ts ? new Date(ts) : new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatHourMin(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function syncHandonSavedQtyMap(items) {
+    const map = {};
+    (items || []).forEach(function (it) {
+      if (it && it.id) {
+        map[it.id] = it.qty != null ? String(it.qty) : '';
+      }
+    });
+    invState.handonSavedQtyMap = map;
+  }
+
+  function getActiveHandonDailyChanges() {
+    const todayKey = getTodayDateKey();
+    const raw = (invState.handon && invState.handon.dailyChanges) || {};
+    const validIds = {};
+    ((invState.handon && invState.handon.items) || []).forEach(function (it) {
+      if (it && it.id) validIds[it.id] = true;
+    });
+    const active = {};
+    Object.keys(raw).forEach(function (id) {
+      const rec = raw[id];
+      if (rec && rec.dateKey === todayKey && validIds[id]) {
+        active[id] = rec;
+      }
+    });
+    return active;
+  }
+
+  function formatHandonDiffBadge(prevQty, newQty, compact) {
+    const p = parseStockQty(prevQty);
+    const n = parseStockQty(newQty);
+    const diff = n - p;
+    const sizeCls = compact ? 'px-1 py-0.5 text-[10px]' : 'px-1.5 py-0.5 text-[11px]';
+    if (diff > 0) {
+      return `<span class="inline-flex items-center ${sizeCls} rounded-md bg-emerald-100 text-emerald-700 font-extrabold leading-none">+${formatStockNum(diff)}</span>`;
+    }
+    if (diff < 0) {
+      return `<span class="inline-flex items-center ${sizeCls} rounded-md bg-rose-100 text-[#B30E2A] font-extrabold leading-none">${formatStockNum(diff)}</span>`;
+    }
+    return `<span class="inline-flex items-center ${sizeCls} rounded-md bg-slate-100 text-slate-600 font-bold leading-none">변경</span>`;
   }
 
   function findWebItem(list, keywordsOrExact) {
@@ -783,6 +840,21 @@
     if (!remote || !Array.isArray(remote.items) || remote.items.length === 0) {
       return createDefaultHandonData();
     }
+    const dailyChanges = {};
+    if (remote.dailyChanges && typeof remote.dailyChanges === 'object') {
+      Object.keys(remote.dailyChanges).forEach(function (id) {
+        const rec = remote.dailyChanges[id];
+        if (rec && typeof rec === 'object' && rec.dateKey) {
+          dailyChanges[id] = {
+            prevQty: rec.prevQty != null ? String(rec.prevQty) : '',
+            newQty: rec.newQty != null ? String(rec.newQty) : '',
+            dateKey: String(rec.dateKey),
+            changedAt: Number(rec.changedAt || 0),
+            changedBy: rec.changedBy ? String(rec.changedBy) : ''
+          };
+        }
+      });
+    }
     return {
       items: remote.items.map(function (it, idx) {
         return {
@@ -791,6 +863,7 @@
           qty: it.qty != null ? String(it.qty) : ''
         };
       }),
+      dailyChanges: dailyChanges,
       updatedAt: remote.updatedAt || null,
       updatedBy: remote.updatedBy || null
     };
@@ -815,6 +888,7 @@
     db.collection(COLLECTION).doc('handon').onSnapshot(function (doc) {
       if (invState.handonDirty) return;
       invState.handon = doc.exists ? mergeHandonData(doc.data()) : createDefaultHandonData();
+      syncHandonSavedQtyMap(invState.handon.items);
       render();
     }, function (err) {
       console.error('frozenInventory/handon onSnapshot 오류:', err);
@@ -888,9 +962,44 @@
     const user = b.getCurrentUser();
     if (!db || !user) return;
 
+    const now = Date.now();
+    const todayKey = getTodayDateKey(now);
+    const prevMap = invState.handonSavedQtyMap || {};
+    const currentIdSet = {};
+    (invState.handon.items || []).forEach(function (it) {
+      if (it && it.id) currentIdSet[it.id] = true;
+    });
+
+    // 오늘 날짜의 기존 변경 기록만 유지 (자정이 지난 기록 및 삭제된 품목은 자동 정리)
+    const nextDailyChanges = {};
+    const existingChanges = (invState.handon && invState.handon.dailyChanges) || {};
+    Object.keys(existingChanges).forEach(function (id) {
+      const rec = existingChanges[id];
+      if (rec && rec.dateKey === todayKey && currentIdSet[id]) {
+        nextDailyChanges[id] = rec;
+      }
+    });
+
+    // 직전 저장 개수와 달라진 품목 기록 (직전 개수 기준)
+    (invState.handon.items || []).forEach(function (it) {
+      if (!it || !it.id) return;
+      const before = String(prevMap[it.id] != null ? prevMap[it.id] : '').trim();
+      const after = String(it.qty != null ? it.qty : '').trim();
+      if (before !== after) {
+        nextDailyChanges[it.id] = {
+          prevQty: before,
+          newQty: after,
+          dateKey: todayKey,
+          changedAt: now,
+          changedBy: user.name
+        };
+      }
+    });
+
     const payload = {
       items: invState.handon.items,
-      updatedAt: Date.now(),
+      dailyChanges: nextDailyChanges,
+      updatedAt: now,
       updatedBy: user.name
     };
 
@@ -899,8 +1008,10 @@
         invState.handonDirty = false;
         invState.handonReorderMode = false;
         invState.handonMoveSourceId = null;
+        invState.handon.dailyChanges = nextDailyChanges;
         invState.handon.updatedAt = payload.updatedAt;
         invState.handon.updatedBy = payload.updatedBy;
+        syncHandonSavedQtyMap(invState.handon.items);
         render();
         b.showToast('한돈 냉동재고가 저장되었습니다.');
         notifyFrozenUpdated(b, user.name);
@@ -1212,19 +1323,75 @@
       : null;
 
     const hasStockCount = items.filter(function (it) { return parseStockQty(it.qty) > 0; }).length;
+    const activeChanges = getActiveHandonDailyChanges();
+    const changedItems = items.filter(function (it) { return !!activeChanges[it.id]; });
     const filteredItems = items.filter(function (it) {
       const cmp = byId[it.id];
       const hasStock = parseStockQty(it.qty) > 0;
+      if (filter === 'changed') return !!activeChanges[it.id];
       if (filter === 'hasStock') return hasStock;
       if (filter === 'shortage') return !!(cmp && cmp.needUpload);
       return true;
     });
 
     const fBtnCls = function (key) {
+      if (key === 'changed') {
+        if (filter === 'changed') {
+          return 'px-3 py-2 rounded-xl text-xs font-extrabold bg-amber-500 text-white shadow-xs cursor-pointer transition';
+        }
+        return changedItems.length > 0
+          ? 'px-3 py-2 rounded-xl text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 cursor-pointer transition'
+          : 'px-3 py-2 rounded-xl text-xs font-extrabold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 cursor-pointer transition';
+      }
       return filter === key
         ? 'px-3 py-2 rounded-xl text-xs font-extrabold bg-slate-900 text-white cursor-pointer transition'
         : 'px-3 py-2 rounded-xl text-xs font-extrabold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 cursor-pointer transition';
     };
+
+    const todayChangesBannerHtml = (!isReorder && changedItems.length > 0)
+      ? `
+        <section class="rounded-2xl border border-amber-300/80 bg-amber-50/70 shadow-sm px-4 py-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2 flex-wrap min-w-0">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-500 text-white text-[11px] font-extrabold">오늘 변경</span>
+              <h3 class="text-xs sm:text-sm font-extrabold text-slate-900">오늘 수정된 품목 (${changedItems.length}건)</h3>
+              <span class="text-[11px] font-medium text-slate-500">· 자정 지나면 자동 숨김</span>
+            </div>
+            <button
+              type="button"
+              data-hd-filter="${filter === 'changed' ? 'all' : 'changed'}"
+              class="px-2.5 py-1 rounded-lg border border-amber-300 bg-white hover:bg-amber-100/70 text-amber-900 text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap"
+            >
+              ${filter === 'changed' ? '전체 품목 보기' : '변경 품목만 보기'}
+            </button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            ${changedItems.map(function (it) {
+              const rec = activeChanges[it.id];
+              const prevLabel = rec.prevQty !== '' ? rec.prevQty : '0';
+              const newLabel = rec.newQty !== '' ? rec.newQty : '0';
+              const metaParts = [];
+              if (rec.changedAt) metaParts.push(formatHourMin(rec.changedAt));
+              if (rec.changedBy) metaParts.push(rec.changedBy);
+              return `
+                <div class="rounded-xl border border-amber-200/80 bg-white px-3 py-2 flex items-center justify-between gap-2 shadow-2xs">
+                  <div class="min-w-0">
+                    <p class="text-xs font-extrabold text-slate-900 truncate" title="${esc(it.name)}">${esc(it.name)}</p>
+                    ${metaParts.length > 0 ? `<p class="text-[10.5px] font-medium text-slate-400 mt-0.5">${esc(metaParts.join(' · '))}</p>` : ''}
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0" style="font-variant-numeric:tabular-nums;">
+                    <span class="text-[11px] font-semibold text-slate-400 line-through">${esc(prevLabel)}</span>
+                    <span class="text-[11px] text-slate-400">→</span>
+                    <span class="text-xs sm:text-sm font-extrabold text-slate-900">${esc(newLabel)}</span>
+                    ${formatHandonDiffBadge(rec.prevQty, rec.newQty, false)}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      `
+      : '';
 
     const reorderGuideHtml = isReorder
       ? (moveSourceItem
@@ -1340,26 +1507,38 @@
     } else {
       const renderHandonRow = function (it) {
         const cmp = byId[it.id];
+        const rec = activeChanges[it.id];
         const hasStock = parseStockQty(it.qty) > 0;
         const isShort = !!(cmp && cmp.needUpload);
-        const rowBg = isShort ? 'bg-rose-50/70' : 'bg-white hover:bg-slate-50';
+        const rowBg = isShort
+          ? 'bg-rose-50/70'
+          : (rec ? 'bg-amber-50/60 hover:bg-amber-50' : 'bg-white hover:bg-slate-50');
         const nameCls = isShort ? 'font-extrabold text-[#B30E2A]' : (hasStock ? 'font-bold text-slate-900' : 'font-medium text-slate-500');
+        const inputBorderCls = rec ? 'border-amber-400' : 'border-slate-200';
         const stockCell = editable
-          ? `<input type="text" data-hd-qty="${esc(it.id)}" value="${esc(it.qty)}" placeholder="-" class="w-full px-1.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-center text-xs sm:text-sm font-extrabold text-slate-900" />`
+          ? `<input type="text" data-hd-qty="${esc(it.id)}" value="${esc(it.qty)}" placeholder="-" class="w-full px-1.5 py-1.5 rounded-lg border ${inputBorderCls} bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-center text-xs sm:text-sm font-extrabold text-slate-900" />`
           : (hasStock
               ? `<span class="font-extrabold text-slate-900">${esc(it.qty)}</span>`
               : `<span class="text-slate-300">${esc(it.qty || '-')}</span>`);
+        const prevQtyHint = rec
+          ? `<div class="mt-0.5 flex items-center ${editable ? 'justify-center' : 'justify-end'} gap-1 text-[10px] leading-tight">
+               <span class="text-slate-400 font-semibold">전 ${esc(rec.prevQty !== '' ? rec.prevQty : '0')}</span>
+               ${formatHandonDiffBadge(rec.prevQty, rec.newQty, true)}
+             </div>`
+          : '';
 
         return `
           <tr class="${rowBg} transition">
             <td class="py-2.5 pl-3.5 pr-1.5 text-xs sm:text-sm ${nameCls} truncate" title="${esc(it.name)}${cmp ? ' / 쇼핑몰: ' + esc(cmp.webName) : ''}">
               <div class="flex items-center gap-1 min-w-0">
+                ${rec ? '<span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" title="오늘 변경됨"></span>' : ''}
                 <span class="truncate">${esc(it.name)}</span>
                 ${editable ? `<button type="button" data-hd-delete="${esc(it.id)}" class="shrink-0 w-5 h-5 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 text-[10px] font-bold cursor-pointer transition" title="품목 삭제">✕</button>` : ''}
               </div>
             </td>
             <td class="py-1.5 px-1.5 ${editable ? '' : 'text-right'} whitespace-nowrap text-xs sm:text-sm" style="font-variant-numeric:tabular-nums;">
               ${stockCell}
+              ${prevQtyHint}
             </td>
             <td class="py-2 px-1.5 text-right whitespace-nowrap leading-tight text-xs sm:text-sm" style="font-variant-numeric:tabular-nums;">
               ${renderFrozenShopCellHtml(cmp, hasStock)}
@@ -1387,7 +1566,7 @@
               <thead>
                 <tr class="border-b border-slate-200 bg-slate-50 text-[11px] sm:text-xs text-slate-500">
                   <th class="py-2 pl-3.5 pr-1.5 font-bold">품목</th>
-                  <th class="py-2 px-1.5 font-bold ${editable ? 'text-center' : 'text-right'} w-[66px] sm:w-[74px]">보유 재고</th>
+                  <th class="py-2 px-1.5 font-bold ${editable ? 'text-center' : 'text-right'} w-[78px] sm:w-[88px]">보유 재고</th>
                   <th class="py-2 px-1.5 font-bold text-right w-[74px] sm:w-[82px]">쇼핑몰</th>
                   <th class="py-2 pl-1 pr-3 font-bold text-center w-[70px] sm:w-[76px]">상태</th>
                 </tr>
@@ -1454,11 +1633,14 @@
         ` : ''}
       </div>
 
+      ${todayChangesBannerHtml}
+
       ${!isReorder ? `
         <!-- 보기 필터 바 -->
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="inline-flex items-center gap-1.5 flex-wrap">
             <button type="button" data-hd-filter="all" class="${fBtnCls('all')}">전체 품목 (${items.length})</button>
+            <button type="button" data-hd-filter="changed" class="${fBtnCls('changed')}">오늘 변경만 (${changedItems.length})</button>
             <button type="button" data-hd-filter="hasStock" class="${fBtnCls('hasStock')}">보유 재고 있음 (${hasStockCount})</button>
             <button type="button" data-hd-filter="shortage" class="${fBtnCls('shortage')}">보충 필요만 (${alerts.length})</button>
           </div>
