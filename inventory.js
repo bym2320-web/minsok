@@ -1289,8 +1289,8 @@
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <div class="inline-flex items-center gap-1.5 flex-wrap">
           <button type="button" data-hw-filter="all" class="${fBtnCls('all')}">전체 품목 (${totalCount})</button>
-          <button type="button" data-hw-filter="hasStock" class="${fBtnCls('hasStock')}">보유 재고 있음 (${hasStockCount})</button>
-          <button type="button" data-hw-filter="shortage" class="${fBtnCls('shortage')}">보충 필요만 (${alerts.length})</button>
+          <button type="button" data-hw-filter="hasStock" class="${fBtnCls('hasStock')}">재고 품목 (${hasStockCount})</button>
+          <button type="button" data-hw-filter="shortage" class="${fBtnCls('shortage')}">보충 필요 품목 (${alerts.length})</button>
         </div>
         <span class="text-[11px] font-medium text-slate-400">* 보유 재고가 있고 쇼핑몰 수량이 15 미만일 때 보충 표시</span>
       </div>
@@ -1362,7 +1362,7 @@
               data-hd-filter="${filter === 'changed' ? 'all' : 'changed'}"
               class="px-2.5 py-1 rounded-lg border border-amber-300 bg-white hover:bg-amber-100/70 text-amber-900 text-[11px] font-extrabold cursor-pointer transition whitespace-nowrap"
             >
-              ${filter === 'changed' ? '전체 품목 보기' : '변경 품목만 보기'}
+              ${filter === 'changed' ? '전체 품목 보기' : '수정 품목만 보기'}
             </button>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -1640,9 +1640,9 @@
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="inline-flex items-center gap-1.5 flex-wrap">
             <button type="button" data-hd-filter="all" class="${fBtnCls('all')}">전체 품목 (${items.length})</button>
-            <button type="button" data-hd-filter="changed" class="${fBtnCls('changed')}">오늘 변경만 (${changedItems.length})</button>
-            <button type="button" data-hd-filter="hasStock" class="${fBtnCls('hasStock')}">보유 재고 있음 (${hasStockCount})</button>
-            <button type="button" data-hd-filter="shortage" class="${fBtnCls('shortage')}">보충 필요만 (${alerts.length})</button>
+            <button type="button" data-hd-filter="changed" class="${fBtnCls('changed')}">수정 품목 (${changedItems.length})</button>
+            <button type="button" data-hd-filter="hasStock" class="${fBtnCls('hasStock')}">재고 품목 (${hasStockCount})</button>
+            <button type="button" data-hd-filter="shortage" class="${fBtnCls('shortage')}">보충 필요 품목 (${alerts.length})</button>
           </div>
         </div>
       ` : ''}
@@ -1847,8 +1847,8 @@
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <div class="inline-flex items-center gap-1.5 flex-wrap">
           <button type="button" data-chilled-filter="all" class="${fBtnCls('all')}">전체 품목 (${rows.length})</button>
-          <button type="button" data-chilled-filter="hasStock" class="${fBtnCls('hasStock')}">보유 재고 있음 (${hasStockCount})</button>
-          <button type="button" data-chilled-filter="shortage" class="${fBtnCls('shortage')}">보충 필요만 (${alerts.length})</button>
+          <button type="button" data-chilled-filter="hasStock" class="${fBtnCls('hasStock')}">재고 품목 (${hasStockCount})</button>
+          <button type="button" data-chilled-filter="shortage" class="${fBtnCls('shortage')}">보충 필요 품목 (${alerts.length})</button>
         </div>
         <span class="text-[11px] font-medium text-slate-400">* 보유 재고가 있고 쇼핑몰 수량이 기준 이하일 때 보충 표시</span>
       </div>
