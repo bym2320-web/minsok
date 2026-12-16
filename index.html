@@ -1252,10 +1252,14 @@
         <!-- 오늘 휴무자 요약 -->
         <div id="todayLeaveSummaryBox" class="rounded-2xl bg-slate-50/80 border border-slate-200/80 px-3.5 py-3 space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-extrabold text-slate-800">오늘 휴무</span>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs font-extrabold text-slate-800">현재 휴무</span>
+              <span id="todayLeaveTimeHint" class="text-[11px] font-semibold text-slate-400"></span>
+            </div>
             <span id="todayLeaveCountBadge" class="text-xs font-extrabold text-[#B30E2A] tabular-nums">0명</span>
           </div>
           <div id="todayLeaveNamesList" class="flex flex-wrap gap-1.5 text-xs font-bold text-slate-600"></div>
+          <div id="todayLeaveOtherHalfBox" class="hidden pt-2 border-t border-slate-200/70"></div>
         </div>
 
         <!-- 직관적인 월간 연차 캘린더 -->
@@ -1270,8 +1274,8 @@
             <!-- 작은 색깔 구분 범례 -->
             <div class="flex items-center gap-2.5 text-[11px] font-bold text-slate-600">
               <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-[4px] bg-slate-700 inline-block"></span><span>연차</span></span>
-              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-[4px] bg-sky-500 inline-block"></span><span>오전반차</span></span>
-              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-[4px] bg-amber-500 inline-block"></span><span>오후반차</span></span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-[4px] bg-sky-500 inline-block"></span><span>오전반차(~11:59)</span></span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-[4px] bg-amber-500 inline-block"></span><span>오후반차(12:00~)</span></span>
             </div>
           </div>
           <div class="grid grid-cols-7 text-center text-[11px] font-bold py-1.5 border-b border-slate-100 bg-white">
@@ -2232,6 +2236,7 @@
       let toastTimer = null;
       let audioCtx = null;
       let lastKnownTodayKey = todayInitial;
+      let lastKnownHalfDayPeriod = todayInitial + ':' + (nowDate.getHours() < 12 ? 'AM' : 'PM');
       let lastFcmSyncedKey = null;
 
       // Firestore 실시간 동기화 상태 추적
@@ -2593,6 +2598,45 @@
         } catch (e) {}
       }
 
+      // 현재 시각의 오전/오후 구간 키 (YYYY-MM-DD:AM 또는 YYYY-MM-DD:PM)
+      function getHalfDayPeriodKey(dateObj) {
+        const d = dateObj || new Date();
+        return getDateKey(d) + ':' + (d.getHours() < 12 ? 'AM' : 'PM');
+      }
+
+      // 특정 연차 항목이 주어진 시각에 현재 휴무 적용 중인지 판별
+      // - 오전반차: 해당 날짜 11:59 AM까지 (hour < 12)
+      // - 오후반차: 해당 날짜 12:00 PM부터 (hour >= 12)
+      // - 연차/병가/기타: 해당 날짜 하루 종일
+      function isLeaveActiveAt(lv, nowDate) {
+        if (!lv) return false;
+        const d = nowDate || new Date();
+        const dateKey = getDateKey(d);
+        const start = lv.startDate || '';
+        const end = lv.endDate || start;
+        if (!start || start > dateKey || dateKey > end) return false;
+        const lvType = lv.type || '연차';
+        const hour = d.getHours();
+        if (lvType === '오전반차') return hour < 12;
+        if (lvType === '오후반차') return hour >= 12;
+        return true;
+      }
+
+      // 특정 사용자의 현재 시각 기준 활성 연차 객체 반환 (없으면 null)
+      function getActiveLeaveForUser(userName, nowDate) {
+        if (!userName) return null;
+        const d = nowDate || new Date();
+        const list = (state.annualLeaves || []).filter(function (lv) {
+          return lv && lv.userName === userName && isLeaveActiveAt(lv, d);
+        });
+        if (list.length === 0) return null;
+        const full = list.find(function (lv) {
+          const t = lv.type || '연차';
+          return t !== '오전반차' && t !== '오후반차';
+        });
+        return full || list[0];
+      }
+
       // 오늘 본인 연차가 설정되어 있으면 자동으로 근무 중 -> 휴무(연차) 전환
       function isUserOnLeaveOnDate(userName, dateKey) {
         if (!userName || !dateKey) return false;
@@ -2604,42 +2648,82 @@
         });
       }
 
+      // 특정 사용자의 현재 시각 기준 실질 휴무 여부 (앱 미접속 직원도 반차 시간대 반영)
+      function isUserEffectivelyOff(userObj, nowDate) {
+        if (!userObj) return true;
+        const d = nowDate || new Date();
+        const activeLeave = getActiveLeaveForUser(userObj.name, d);
+        const manualOverrideSamePeriod =
+          userObj.manualStatusPeriod && userObj.manualStatusPeriod === getHalfDayPeriodKey(d);
+        if (manualOverrideSamePeriod) {
+          return userObj.workStatus === 'off';
+        }
+        if (activeLeave) return true;
+        if (userObj.workStatus === 'off' && userObj.autoOffByLeave === true) return false;
+        return userObj.workStatus === 'off';
+      }
+
       function syncAutoLeaveStatusForCurrentUser() {
         const user = getCurrentUser();
         if (!user || !db) return;
-        const todayKey = getDateKey();
-        const onLeaveToday = isUserOnLeaveOnDate(user.name, todayKey);
+        const now = new Date();
+        const currentPeriod = getHalfDayPeriodKey(now);
+        const activeLeave = getActiveLeaveForUser(user.name, now);
 
-        if (onLeaveToday) {
+        // 같은 오전/오후 구간에서 사용자가 직접 근무/휴무 버튼을 누른 경우 수동 설정 존중
+        if (user.manualStatusPeriod && user.manualStatusPeriod === currentPeriod) {
+          return;
+        }
+
+        if (activeLeave) {
           if (user.workStatus !== 'off' || !user.autoOffByLeave) {
             const wasWorking = user.workStatus !== 'off';
+            const lvType = activeLeave.type || '연차';
             user.workStatus = 'off';
             user.autoOffByLeave = true;
+            user.manualStatusPeriod = '';
             lastFcmSyncedKey = null;
             db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update({
               workStatus: 'off',
-              autoOffByLeave: true
+              autoOffByLeave: true,
+              manualStatusPeriod: ''
             }).then(function () {
               renderMainApp();
               if (wasWorking) {
-                showToast('오늘 연차가 등록되어 있어 자동으로 휴무(연차)로 전환되었습니다.');
+                if (lvType === '오전반차') {
+                  showToast('오전반차(~11:59)가 등록되어 있어 자동으로 휴무(연차)로 전환되었습니다.');
+                } else if (lvType === '오후반차') {
+                  showToast('오후반차(12:00~) 시간이 되어 자동으로 휴무(연차)로 전환되었습니다.');
+                } else {
+                  showToast('오늘 연차가 등록되어 있어 자동으로 휴무(연차)로 전환되었습니다.');
+                }
               }
             }).catch(function (err) {
               console.error('자동 연차 전환 오류:', err);
             });
           }
         } else if (user.workStatus === 'off' && user.autoOffByLeave === true) {
-          // 연차가 종료된 다음 날(또는 오늘 연차 삭제 시) 자동으로 근무 중 복귀
+          // 연차/오전반차가 종료되었거나 오후반차 시작 전(오전)인 경우 자동으로 근무 중 복귀
+          const todayKey = getDateKey(now);
+          const hadMorningHalfToday = now.getHours() >= 12 && (state.annualLeaves || []).some(function (lv) {
+            const s = lv.startDate || '';
+            const e = lv.endDate || s;
+            return lv.userName === user.name && lv.type === '오전반차' && s <= todayKey && todayKey <= e;
+          });
           user.workStatus = 'working';
           user.autoOffByLeave = false;
+          user.manualStatusPeriod = '';
           lastFcmSyncedKey = null;
           db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update({
             workStatus: 'working',
-            autoOffByLeave: false
+            autoOffByLeave: false,
+            manualStatusPeriod: ''
           }).then(function () {
             renderMainApp();
             syncFcmTokenForCurrentUser(Object.assign({}, user, { workStatus: 'working', autoOffByLeave: false }));
-            showToast('연차가 종료되어 자동으로 근무 중으로 복귀되었습니다.');
+            showToast(hadMorningHalfToday
+              ? '오전반차가 종료되어 자동으로 근무 중으로 복귀되었습니다.'
+              : '연차가 종료되어 자동으로 근무 중으로 복귀되었습니다.');
           }).catch(function (err) {
             console.error('자동 근무 복귀 오류:', err);
           });
@@ -2936,7 +3020,7 @@
           getUsersForPush().then(function (users) {
             const tokenSet = new Set();
             users.forEach(function (u) {
-              if (!u || u.workStatus === 'off') return;
+              if (!u || isUserEffectivelyOff(u)) return;
               if (u.notifyField === false) return;
               if (u.name === senderName) return;
               if (targetPart !== '전체' && normalizePartName(u.part) !== targetPart) return;
@@ -2974,7 +3058,7 @@
           getUsersForPush().then(function (users) {
             const tokenSet = new Set();
             users.forEach(function (u) {
-              if (!u || u.workStatus === 'off') return;
+              if (!u || isUserEffectivelyOff(u)) return;
               if (u.name === senderName) return;
               if (u.isAdmin !== true || normalizeWorkplace(u.workplace) !== 'office') return;
               if (u.notifyReturns === false) return;
@@ -3007,7 +3091,7 @@
           getUsersForPush().then(function (users) {
             const tokenSet = new Set();
             users.forEach(function (u) {
-              if (!u || u.workStatus === 'off') return;
+              if (!u || isUserEffectivelyOff(u)) return;
               if (u.notifyOffice === false) return;
               if (u.name === senderName) return;
               collectUserTokens(u, tokenSet);
@@ -3041,7 +3125,7 @@
           getUsersForPush().then(function (users) {
             const tokenSet = new Set();
             users.forEach(function (u) {
-              if (!u || u.workStatus === 'off') return;
+              if (!u || isUserEffectivelyOff(u)) return;
               if (u.name === senderName) return;
               collectUserTokens(u, tokenSet);
             });
@@ -3075,7 +3159,7 @@
           getUsersForPush().then(function (users) {
             const tokenSet = new Set();
             users.forEach(function (u) {
-              if (!u || u.workStatus === 'off') return;
+              if (!u || isUserEffectivelyOff(u)) return;
               if (u.name === senderName) return;
               if (u.notifySpec === false) return;
               const isAllowed = u.isAdmin === true || normalizePartName(u.part) === '한우정리';
@@ -3114,7 +3198,7 @@
 
           getUsersForPush().then(function (users) {
             const targetUser = users.find(function (u) { return u && u.name === targetName; });
-            if (!targetUser || targetUser.workStatus === 'off') return;
+            if (!targetUser || isUserEffectivelyOff(targetUser)) return;
             const tokenSet = new Set();
             collectUserTokens(targetUser, tokenSet);
             const tokens = Array.from(tokenSet);
@@ -3571,13 +3655,13 @@
 
       function isUserWorking() {
         const me = getCurrentUser();
-        return !!(me && me.workStatus !== 'off');
+        return !!(me && !isUserEffectivelyOff(me));
       }
 
       // 카테고리별 자체 알림(OS 알림·배너·알림음·진동) 허용 여부 확인
       function isCategoryNotificationEnabled(category) {
         const me = getCurrentUser();
-        if (!me || me.workStatus === 'off') return false;
+        if (!me || isUserEffectivelyOff(me)) return false;
         if (category === 'office') return me.notifyOffice !== false;
         if (category === 'spec') return me.notifySpec !== false;
         if (category === 'frozen') return me.notifyFrozen !== false;
@@ -4166,9 +4250,17 @@
         // 2. 근무 중 / 휴무(연차) 상태 토글 버튼
         const workBtn = document.getElementById('workStatusToggleBtn');
         if (workBtn) {
-          if (user.workStatus === 'off') {
+          const isOffNow = isUserEffectivelyOff(user);
+          const activeLeave = isOffNow ? getActiveLeaveForUser(user.name) : null;
+          if (isOffNow) {
             workBtn.className = 'ms-header-btn px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap flex items-center gap-1.5 opacity-80';
-            workBtn.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span><span>휴무</span>';
+            if (activeLeave && activeLeave.type === '오전반차') {
+              workBtn.innerHTML = '<span class="w-2 h-2 rounded-full bg-sky-500 shrink-0"></span><span>오전반차 (~11:59)</span>';
+            } else if (activeLeave && activeLeave.type === '오후반차') {
+              workBtn.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span><span>오후반차 (12:00~)</span>';
+            } else {
+              workBtn.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span><span>휴무</span>';
+            }
           } else {
             workBtn.className = 'ms-header-btn px-2.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap flex items-center gap-1.5';
             workBtn.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span><span>근무 중</span>';
@@ -4412,11 +4504,10 @@
           pendingReturnCount = window.MinsokReturns.getTodayPendingCount();
         }
 
-        // 3. 오늘 연차/휴무 인원 수 (연차 관리 모달과 100% 동일한 기준으로 집계 -> 읽기 0건)
+        // 3. 현재 시각 기준 연차/휴무 인원 수 (오전반차 ~11:59, 오후반차 12:00~ 반영 -> 읽기 0건)
+        const nowForLeave = new Date();
         const todayOffCount = (state.annualLeaves || []).filter(function (lv) {
-          const s = lv.startDate || '';
-          const e = lv.endDate || s;
-          return s && s <= todayKey && todayKey <= e;
+          return isLeaveActiveAt(lv, nowForLeave);
         }).length;
 
         const chips = [];
@@ -4453,7 +4544,7 @@
             data-summary-jump="todayLeave"
             class="inline-flex items-center gap-1.5 py-0.5 text-[11.5px] sm:text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition text-slate-600 hover:text-slate-900"
           >
-            <span>오늘 휴무</span>
+            <span>현재 휴무</span>
             <span class="font-extrabold tabular-nums ${todayOffCount > 0 ? 'text-slate-900' : 'text-slate-400'}">${todayOffCount}명</span>
           </button>
         `);
@@ -5747,10 +5838,13 @@
             ? `<span class="px-1 py-0.5 rounded text-[8.5px] sm:text-[9px] font-extrabold leading-none tabular-nums whitespace-nowrap shrink-0 ${dayLeaves.length >= 4 ? 'bg-rose-100 text-[#B30E2A]' : 'bg-slate-100 text-slate-500'}">${dayLeaves.length}명</span>`
             : '';
 
+          const nowForCal = new Date();
           const pillsHtml = dayLeaves.map(function (lv) {
             const lvType = lv.type || '연차';
             const vis = getLeaveTypeVisual(lvType);
-            return `<div class="mt-0.5 px-0.5 sm:px-1.5 py-0.5 rounded-[5px] sm:rounded-md ${vis.pillCls} text-[9.5px] sm:text-[10px] tracking-tighter sm:tracking-normal font-bold truncate leading-tight flex items-center justify-center sm:justify-start gap-0 sm:gap-1" title="${escapeHtml(lv.userName)} (${escapeHtml(lvType)})"><span class="hidden sm:inline-block w-1.5 h-1.5 rounded-full ${vis.dotCls} shrink-0"></span><span class="truncate">${escapeHtml(lv.userName)}</span></div>`;
+            const inactiveToday = isToday && !isLeaveActiveAt(lv, nowForCal);
+            const fadeCls = inactiveToday ? 'opacity-45 line-through decoration-slate-400/70' : '';
+            return `<div class="mt-0.5 px-0.5 sm:px-1.5 py-0.5 rounded-[5px] sm:rounded-md ${vis.pillCls} ${fadeCls} text-[9.5px] sm:text-[10px] tracking-tighter sm:tracking-normal font-bold truncate leading-tight flex items-center justify-center sm:justify-start gap-0 sm:gap-1" title="${escapeHtml(lv.userName)} (${escapeHtml(lvType)})"><span class="hidden sm:inline-block w-1.5 h-1.5 rounded-full ${vis.dotCls} shrink-0"></span><span class="truncate">${escapeHtml(lv.userName)}</span></div>`;
           }).join('');
 
           const cellBg = isSelected
@@ -5775,26 +5869,59 @@
 
         renderLeaveCalendar();
 
-        // 1. 오늘 휴무자 요약
-        const todayLeaves = (state.annualLeaves || []).filter(function (lv) {
+        // 1. 현재 시각 기준 휴무자 요약 (오전반차 ~11:59, 오후반차 12:00~)
+        const nowForModal = new Date();
+        const isAMNow = nowForModal.getHours() < 12;
+        const todayAllLeaves = (state.annualLeaves || []).filter(function (lv) {
           const s = lv.startDate || '';
           const e = lv.endDate || s;
           return s <= todayKey && todayKey <= e;
         });
+        const todayActiveLeaves = todayAllLeaves.filter(function (lv) {
+          return isLeaveActiveAt(lv, nowForModal);
+        });
+        const todayInactiveLeaves = todayAllLeaves.filter(function (lv) {
+          return !isLeaveActiveAt(lv, nowForModal);
+        });
+        const timeHintEl = document.getElementById('todayLeaveTimeHint');
+        if (timeHintEl) {
+          timeHintEl.textContent = isAMNow ? '(오전 ~11:59 기준)' : '(오후 12:00~ 기준)';
+        }
         const countBadge = document.getElementById('todayLeaveCountBadge');
-        if (countBadge) countBadge.textContent = `${todayLeaves.length}명`;
+        if (countBadge) countBadge.textContent = `${todayActiveLeaves.length}명`;
         const namesList = document.getElementById('todayLeaveNamesList');
         if (namesList) {
-          if (todayLeaves.length === 0) {
-            namesList.innerHTML = '<span class="text-[11px] font-medium text-slate-400">오늘 등록된 연차/휴무 인원이 없습니다.</span>';
+          if (todayActiveLeaves.length === 0) {
+            namesList.innerHTML = '<span class="text-[11px] font-medium text-slate-400">현재 휴무 중인 인원이 없습니다.</span>';
           } else {
-            namesList.innerHTML = todayLeaves.map(function (lv) {
+            namesList.innerHTML = todayActiveLeaves.map(function (lv) {
               const u = getUserByName(lv.userName);
               const part = u ? u.part : (lv.userPart || '');
               const lvType = lv.type || '연차';
               const vis = getLeaveTypeVisual(lvType);
-              return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${vis.pillCls} text-xs font-bold"><span class="w-1.5 h-1.5 rounded-full ${vis.dotCls}"></span><span>${escapeHtml(lv.userName)}</span>${renderPartBadgeHtml(part)}<span class="text-[10.5px] font-semibold ${vis.subTextCls}">${escapeHtml(lvType)}</span></span>`;
+              const lvLabel = lvType === '오전반차' ? '오전반차 ~11:59' : (lvType === '오후반차' ? '오후반차 12:00~' : lvType);
+              return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${vis.pillCls} text-xs font-bold"><span class="w-1.5 h-1.5 rounded-full ${vis.dotCls}"></span><span>${escapeHtml(lv.userName)}</span>${renderPartBadgeHtml(part)}<span class="text-[10.5px] font-semibold ${vis.subTextCls}">${escapeHtml(lvLabel)}</span></span>`;
             }).join('');
+          }
+        }
+        const otherHalfBox = document.getElementById('todayLeaveOtherHalfBox');
+        if (otherHalfBox) {
+          if (todayInactiveLeaves.length === 0) {
+            otherHalfBox.classList.add('hidden');
+            otherHalfBox.innerHTML = '';
+          } else {
+            const otherTitle = isAMNow ? '오후 12:00~ 예정 (현재 근무 중)' : '오전 ~11:59 종료 (근무 복귀)';
+            otherHalfBox.classList.remove('hidden');
+            otherHalfBox.innerHTML = `
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[11px] font-bold text-slate-400">${otherTitle}:</span>
+                ${todayInactiveLeaves.map(function (lv) {
+                  const lvType = lv.type || '연차';
+                  const vis = getLeaveTypeVisual(lvType);
+                  return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] font-semibold text-slate-500"><span class="w-1.5 h-1.5 rounded-full ${vis.dotCls} opacity-60"></span><span>${escapeHtml(lv.userName)}</span><span class="text-[10px] text-slate-400">${escapeHtml(lvType)}</span></span>`;
+                }).join('')}
+              </div>
+            `;
           }
         }
 
@@ -5846,11 +5973,25 @@
           const part = u ? u.part : (lv.userPart || '');
           const s = lv.startDate || '';
           const e = lv.endDate || s;
-          const isTodayActive = s <= todayKey && todayKey <= e;
+          const isTodayItem = s <= todayKey && todayKey <= e;
+          const isActiveNow = isTodayItem && isLeaveActiveAt(lv, nowForModal);
           const dateRangeText = s === e ? s : `${s} ~ ${e}`;
           const canDelete = lv.userName === me.name || me.isAdmin === true;
           const lvType = lv.type || '연차';
           const vis = getLeaveTypeVisual(lvType);
+
+          let todayBadgeHtml = '';
+          if (isTodayItem) {
+            if (isActiveNow) {
+              todayBadgeHtml = '<span class="px-2 py-0.5 rounded-md bg-rose-50 text-[#B30E2A] text-[10px] font-extrabold">현재 휴무 중</span>';
+            } else if (lvType === '오후반차') {
+              todayBadgeHtml = '<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">근무 중 · 12:00부터 휴무</span>';
+            } else if (lvType === '오전반차') {
+              todayBadgeHtml = '<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">오전반차 종료 · 근무 복귀</span>';
+            } else {
+              todayBadgeHtml = '<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">오늘</span>';
+            }
+          }
 
           return `
             <div class="rounded-2xl border px-3.5 py-3 flex items-start justify-between gap-2 bg-white border-slate-200/90">
@@ -5859,7 +6000,7 @@
                   <span class="text-xs sm:text-sm font-extrabold text-slate-900">${escapeHtml(lv.userName)}</span>
                   ${renderPartBadgeHtml(part)}
                   <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md ${vis.pillCls} text-[10.5px] font-extrabold"><span class="w-1.5 h-1.5 rounded-full ${vis.dotCls}"></span>${escapeHtml(lvType)}</span>
-                  ${isTodayActive ? '<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">오늘</span>' : ''}
+                  ${todayBadgeHtml}
                 </div>
                 <p class="text-xs font-semibold text-slate-500 tabular-nums">${escapeHtml(dateRangeText)}</p>
                 ${lv.memo ? `<p class="text-[11px] font-medium text-slate-500 break-words">${escapeHtml(lv.memo)}</p>` : ''}
@@ -6003,7 +6144,7 @@
                       <span class="text-sm font-extrabold text-slate-900">${escapeHtml(u.name)}</span>
                       ${isMe ? '<span class="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold">나</span>' : ''}
                       ${u.isAdmin ? '<span class="px-1.5 py-0.5 rounded bg-[#B30E2A] text-white text-[10px] font-bold">관리자</span>' : ''}
-                      <span class="text-[10.5px] font-bold ${u.workStatus === 'off' ? 'text-slate-400' : 'text-emerald-600'}">${u.workStatus === 'off' ? '🌙 휴무' : '🟢 근무'}</span>
+                      <span class="text-[10.5px] font-bold ${isUserEffectivelyOff(u) ? 'text-slate-400' : 'text-emerald-600'}">${isUserEffectivelyOff(u) ? '🌙 휴무' : '🟢 근무'}</span>
                     </div>
                   </div>
                 </div>
@@ -6976,11 +7117,14 @@
         document.getElementById('workStatusToggleBtn').addEventListener('click', function () {
           const user = getCurrentUser();
           if (!user || !db) return;
-          const nextStatus = user.workStatus === 'off' ? 'working' : 'off';
+          const currentlyOff = isUserEffectivelyOff(user);
+          const nextStatus = currentlyOff ? 'working' : 'off';
+          const currentPeriod = getHalfDayPeriodKey();
 
           db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update({
             workStatus: nextStatus,
-            autoOffByLeave: false
+            autoOffByLeave: false,
+            manualStatusPeriod: currentPeriod
           }).then(function () {
             if (nextStatus === 'working') {
               lastFcmSyncedKey = null;
@@ -7254,14 +7398,25 @@
                 document.getElementById('leaveMemoInput').value = '';
                 state.leaveFormOpen = false;
                 syncLeaveFormUI();
-                const todayKey = getDateKey();
-                if (startDate <= todayKey && todayKey <= endDate && user.workStatus !== 'off') {
+                const nowForSubmit = new Date();
+                const todayKey = getDateKey(nowForSubmit);
+                const isTodayRange = startDate <= todayKey && todayKey <= endDate;
+                if (isLeaveActiveAt(newLeave, nowForSubmit) && !isUserEffectivelyOff(user, nowForSubmit)) {
                   return db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update({
                     workStatus: 'off',
-                    autoOffByLeave: true
+                    autoOffByLeave: true,
+                    manualStatusPeriod: ''
                   }).then(function () {
-                    showToast('연차가 등록되어 자동으로 휴무(연차)로 전환되었습니다.');
+                    if (type === '오전반차') {
+                      showToast('오전반차가 등록되어 11:59 AM까지 휴무(연차)로 전환되었습니다.');
+                    } else if (type === '오후반차') {
+                      showToast('오후반차가 등록되어 휴무(연차)로 전환되었습니다.');
+                    } else {
+                      showToast('연차가 등록되어 자동으로 휴무(연차)로 전환되었습니다.');
+                    }
                   });
+                } else if (isTodayRange && type === '오후반차' && nowForSubmit.getHours() < 12) {
+                  showToast('오후반차가 등록되었습니다. 12:00 PM부터 자동으로 휴무(연차)로 전환됩니다.');
                 } else {
                   showToast('연차가 등록되어 전 직원에게 공유되었습니다.');
                 }
@@ -8834,8 +8989,10 @@
         }
 
         const currentTodayKey = getDateKey(now);
+        const currentHalfDayPeriod = getHalfDayPeriodKey(now);
         if (currentTodayKey !== lastKnownTodayKey) {
           lastKnownTodayKey = currentTodayKey;
+          lastKnownHalfDayPeriod = currentHalfDayPeriod;
           pruneOldNotices();
           state.selectedNoticeDate = currentTodayKey;
           state.selectedCalDate = currentTodayKey;
@@ -8844,7 +9001,21 @@
           if (getCurrentUser()) {
             syncAutoLeaveStatusForCurrentUser();
             renderMainApp();
+            const leaveModal = document.getElementById('leaveModal');
+            if (leaveModal && !leaveModal.classList.contains('hidden')) {
+              renderLeaveModal();
+            }
             showToast('자정이 지나 오늘 날짜로 자동 전환되었습니다.');
+          }
+        } else if (currentHalfDayPeriod !== lastKnownHalfDayPeriod) {
+          lastKnownHalfDayPeriod = currentHalfDayPeriod;
+          if (getCurrentUser()) {
+            syncAutoLeaveStatusForCurrentUser();
+            renderMainApp();
+            const leaveModal = document.getElementById('leaveModal');
+            if (leaveModal && !leaveModal.classList.contains('hidden')) {
+              renderLeaveModal();
+            }
           }
         }
       }
@@ -8891,7 +9062,7 @@
           getUsersForPush().then(function (users) {
             const tokenSet = new Set();
             users.forEach(function (u) {
-              if (!u || u.workStatus === 'off') return;
+              if (!u || isUserEffectivelyOff(u)) return;
               if (u.name === senderName) return;
               collectUserTokens(u, tokenSet);
             });
