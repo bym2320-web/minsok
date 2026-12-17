@@ -2208,6 +2208,9 @@
         composeTargetScope: 'all', // 'all' | 'field' | 'office'
         noticeFilter: 'all', // 'all' | '배송' | '냉동' | '민속마감' | '택배'
         expandedNoticeIds: new Set(),
+        editingNoticeId: null,
+        editingNoticeTargetPart: '전체',
+        editingNoticeDraft: '',
 
         // 확인 모달 콜백 및 2중 잠금 텍스트
         editingDeliveryId: null,
@@ -5450,6 +5453,32 @@
         document.getElementById('noticeCountSummary').textContent = `${filtered.length}건`;
 
         const listEl = document.getElementById('noticeList');
+        let restoreEditFocus = null;
+        if (state.editingNoticeId) {
+          const editingTarget = findNoticeById(state.editingNoticeId);
+          const canKeepEditing = !!editingTarget && !editingTarget.handledBy && (editingTarget.authorName === user.name || user.isAdmin === true);
+          if (!canKeepEditing) {
+            const wasCompleted = !!(editingTarget && editingTarget.handledBy);
+            state.editingNoticeId = null;
+            state.editingNoticeTargetPart = '전체';
+            state.editingNoticeDraft = '';
+            if (wasCompleted) {
+              showToast('이미 업무완료 처리되어 수정이 종료되었습니다.');
+            }
+          } else {
+            const activeEditEl = listEl ? listEl.querySelector(`[data-notice-edit-input="${state.editingNoticeId}"]`) : null;
+            if (activeEditEl) {
+              state.editingNoticeDraft = activeEditEl.value;
+              if (document.activeElement === activeEditEl) {
+                restoreEditFocus = {
+                  id: state.editingNoticeId,
+                  start: activeEditEl.selectionStart,
+                  end: activeEditEl.selectionEnd
+                };
+              }
+            }
+          }
+        }
         if (filtered.length === 0) {
           listEl.innerHTML = `
             <div class="bg-white rounded-2xl border border-slate-200/80 py-12 px-4 text-center">
@@ -5465,8 +5494,10 @@
           const authorPart = authorUser ? authorUser.part : '';
           const confirmedBy = Array.isArray(item.confirmedBy) ? item.confirmedBy : [];
           const isMeAuthor = item.authorName === user.name;
-          const isExpanded = state.expandedNoticeIds.has(item.id);
           const isDone = !!item.handledBy;
+          const canEditNotice = !isDone && (isMeAuthor || user.isAdmin === true);
+          const isEditingNotice = state.editingNoticeId === item.id && canEditNotice;
+          const isExpanded = isEditingNotice || state.expandedNoticeIds.has(item.id);
 
           const targetPart = normalizePartName(item.targetPart) || '전체';
           // 업무 수행 권한: 전체/배송 대상이거나, 해당 파트 담당자이거나, 관리자(isAdmin === true)인 경우 허용
@@ -5582,6 +5613,7 @@
                       ${targetPart !== '전체' ? `<span class="px-2 py-0.5 rounded-md ${targetPart === '배송' ? 'bg-slate-100 border border-slate-300 text-slate-800' : 'bg-sky-50 border border-sky-200/70 text-sky-700'} text-[10.5px] font-bold">${escapeHtml(targetPart)}</span>` : ''}
                       ${carryoverBadgeHtml}
                       <span class="text-[11px] font-medium text-slate-400 tabular-nums">${formatShortTime(item.createdAt)}</span>
+                      ${item.updatedBy ? `<span class="text-[10px] font-semibold text-blue-600">(수정: ${escapeHtml(item.updatedBy)})</span>` : ''}
                       ${item.photoId ? `<span class="text-[11px] font-semibold text-slate-400">· 사진 ${item.photoCount || 1}</span>` : ''}
                       ${commentCount > 0 ? `<span class="text-[11px] font-semibold text-slate-500">· 댓글 ${commentCount}</span>` : ''}
                       ${item.handledBy ? `<span class="text-[11px] font-bold text-emerald-700">· ${escapeHtml(item.handledBy)} 완료</span>` : ''}
@@ -5613,9 +5645,17 @@
                   ${targetPart !== '전체' ? `<span class="px-2 py-0.5 rounded-md ${targetPart === '배송' ? 'bg-slate-100 border border-slate-300 text-slate-800' : 'bg-sky-50 border border-sky-200/70 text-sky-700'} text-[10.5px] font-bold">${escapeHtml(targetPart)}</span>` : ''}
                   ${carryoverBadgeHtml}
                   <span class="text-[11px] font-medium text-slate-400 tabular-nums">${formatShortTime(item.createdAt)}</span>
+                  ${item.updatedBy ? `<span class="text-[10.5px] font-semibold text-blue-600">(수정: ${escapeHtml(item.updatedBy)})</span>` : ''}
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   ${item.isUrgent ? '<span class="px-2 py-0.5 rounded-md bg-[#B30E2A] text-white text-[10.5px] font-extrabold shrink-0">긴급</span>' : ''}
+                  ${(canEditNotice && !isEditingNotice) ? `
+                    <button
+                      type="button"
+                      data-edit-notice="${escapeHtml(item.id)}"
+                      class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-bold cursor-pointer transition"
+                    >수정</button>
+                  ` : ''}
                   ${(isMeAuthor || user.isAdmin === true) ? `
                     <button
                       type="button"
@@ -5626,19 +5666,62 @@
                 </div>
               </div>
 
-              <!-- 본문 (클릭 시 다시 접기) -->
-              ${item.content ? `<p data-toggle-notice-card="${escapeHtml(item.id)}" class="text-sm font-medium text-slate-800 whitespace-pre-wrap break-words leading-relaxed cursor-pointer">${escapeHtml(item.content)}</p>` : ''}
+              <!-- 본문 또는 인라인 수정 폼 -->
+              ${isEditingNotice ? `
+                <div class="space-y-2.5">
+                  <div>
+                    <p class="text-[11px] font-bold text-slate-500 mb-1.5">전파 대상</p>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      ${TARGET_PARTS.map(function (p) {
+                        const activePart = (state.editingNoticeTargetPart || '전체') === p;
+                        const partCls = activePart
+                          ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100';
+                        return `
+                          <button
+                            type="button"
+                            data-edit-notice-part="${escapeHtml(p)}"
+                            class="px-2.5 py-1 rounded-xl border text-[11.5px] font-extrabold cursor-pointer transition whitespace-nowrap ${partCls}"
+                          >${escapeHtml(p)}</button>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                  <textarea
+                    data-notice-edit-input="${escapeHtml(item.id)}"
+                    rows="3"
+                    placeholder="수정할 내용을 입력하세요..."
+                    class="w-full px-3 py-2 rounded-xl border border-blue-400 bg-white focus:ring-2 focus:ring-blue-500/20 outline-none text-sm font-medium text-slate-800 resize-none"
+                  >${escapeHtml(state.editingNoticeDraft)}</textarea>
+                  <div class="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      data-cancel-notice-edit="1"
+                      class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-extrabold cursor-pointer transition"
+                    >취소</button>
+                    <button
+                      type="button"
+                      data-save-notice="${escapeHtml(item.id)}"
+                      class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-xs cursor-pointer transition"
+                    >수정 저장</button>
+                  </div>
+                </div>
+              ` : `
+                ${item.content ? `<p data-toggle-notice-card="${escapeHtml(item.id)}" class="text-sm font-medium text-slate-800 whitespace-pre-wrap break-words leading-relaxed cursor-pointer">${escapeHtml(item.content)}</p>` : ''}
+              `}
               ${item.photoId ? renderEphemeralPhotoBlock(item.photoId, item.photoCount || 1, item.photoExpiresAt, false, '알림사진') : ''}
 
               <!-- 하단 액션 행 (업무완료 / 처리완료 전용) -->
-              <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-                <div class="min-w-0">${handledBadgeHtml}</div>
-                <div class="flex items-center gap-1.5 flex-wrap justify-end ml-auto">
-                  ${taskBtnHtml}
+              ${isEditingNotice ? '' : `
+                <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                  <div class="min-w-0">${handledBadgeHtml}</div>
+                  <div class="flex items-center gap-1.5 flex-wrap justify-end ml-auto">
+                    ${taskBtnHtml}
+                  </div>
                 </div>
-              </div>
+              `}
 
-              ${renderCommentsHtml(item.comments, { scope: 'notice', itemId: item.id, isOpen: state.openCommentKeys.has('notice:' + item.id) })}
+              ${isEditingNotice ? '' : renderCommentsHtml(item.comments, { scope: 'notice', itemId: item.id, isOpen: state.openCommentKeys.has('notice:' + item.id) })}
             </article>
           `;
         }
@@ -5661,6 +5744,17 @@
           `);
         }
         listEl.innerHTML = sections.join('');
+        if (restoreEditFocus) {
+          const restoredInput = listEl.querySelector(`[data-notice-edit-input="${restoreEditFocus.id}"]`);
+          if (restoredInput) {
+            restoredInput.focus();
+            if (typeof restoreEditFocus.start === 'number' && typeof restoreEditFocus.end === 'number') {
+              try {
+                restoredInput.setSelectionRange(restoreEditFocus.start, restoreEditFocus.end);
+              } catch (_) {}
+            }
+          }
+        }
       }
 
       // =========================================================
@@ -6703,6 +6797,55 @@
         }).catch(function (err) {
           console.error('확인 처리 오류:', err);
           showToast('확인 처리 중 오류가 발생했습니다.');
+        });
+      }
+
+      function saveEditedNotice(noticeId) {
+        const user = getCurrentUser();
+        if (!user || !db) return;
+        const target = findNoticeById(noticeId);
+        if (!target) {
+          state.editingNoticeId = null;
+          state.editingNoticeDraft = '';
+          renderFieldTab(user);
+          return;
+        }
+        if (target.handledBy) {
+          state.editingNoticeId = null;
+          state.editingNoticeDraft = '';
+          renderFieldTab(user);
+          showToast('이미 업무완료 처리된 알림은 수정할 수 없습니다.');
+          return;
+        }
+        if (target.authorName !== user.name && user.isAdmin !== true) {
+          showToast('본인이 작성한 알림 또는 관리자만 수정할 수 있습니다.');
+          return;
+        }
+        const ta = document.querySelector(`[data-notice-edit-input="${noticeId}"]`);
+        const rawContent = ta ? ta.value.trim() : String(state.editingNoticeDraft || '').trim();
+        const nextContent = rawContent || (target.photoId ? '[사진 첨부]' : '');
+        if (!nextContent) {
+          showToast('수정할 내용을 입력해 주세요.');
+          return;
+        }
+        const chosenPart = TARGET_PARTS.includes(state.editingNoticeTargetPart)
+          ? state.editingNoticeTargetPart
+          : (normalizePartName(target.targetPart) || '전체');
+
+        db.collection(COLLECTIONS.broadcasts).doc(noticeId).update({
+          content: nextContent,
+          targetPart: chosenPart,
+          updatedBy: user.name,
+          updatedAt: Date.now()
+        }).then(function () {
+          state.editingNoticeId = null;
+          state.editingNoticeTargetPart = '전체';
+          state.editingNoticeDraft = '';
+          renderFieldTab(user);
+          showToast('알림이 수정되었습니다.');
+        }).catch(function (err) {
+          console.error('알림 수정 오류:', err);
+          showToast('알림 수정 중 오류가 발생했습니다.');
         });
       }
 
@@ -8428,7 +8571,72 @@
 
           const handleBtn = e.target.closest('[data-handle-notice]');
           if (handleBtn) {
+            if (state.editingNoticeId === handleBtn.dataset.handleNotice) {
+              state.editingNoticeId = null;
+              state.editingNoticeTargetPart = '전체';
+              state.editingNoticeDraft = '';
+            }
             handleNoticeByCurrentUser(handleBtn.dataset.handleNotice);
+            return;
+          }
+
+          const editNoticeBtn = e.target.closest('[data-edit-notice]');
+          if (editNoticeBtn) {
+            const id = editNoticeBtn.dataset.editNotice;
+            const user = getCurrentUser();
+            if (!user) return;
+            const target = findNoticeById(id);
+            if (!target) return;
+            if (target.handledBy) {
+              showToast('이미 업무완료 처리된 알림은 수정할 수 없습니다.');
+              return;
+            }
+            if (target.authorName !== user.name && user.isAdmin !== true) {
+              showToast('본인이 작성한 알림 또는 관리자만 수정할 수 있습니다.');
+              return;
+            }
+            state.expandedNoticeIds.add(id);
+            state.editingNoticeId = id;
+            state.editingNoticeTargetPart = normalizePartName(target.targetPart) || '전체';
+            state.editingNoticeDraft = target.content || '';
+            renderFieldTab(user);
+            setTimeout(function () {
+              const ta = document.querySelector(`[data-notice-edit-input="${id}"]`);
+              if (ta) {
+                ta.focus();
+                ta.setSelectionRange(ta.value.length, ta.value.length);
+              }
+            }, 30);
+            return;
+          }
+
+          const editPartBtn = e.target.closest('[data-edit-notice-part]');
+          if (editPartBtn) {
+            const nextPart = editPartBtn.dataset.editNoticePart;
+            if (TARGET_PARTS.includes(nextPart)) {
+              const activeTa = state.editingNoticeId
+                ? document.querySelector(`[data-notice-edit-input="${state.editingNoticeId}"]`)
+                : null;
+              if (activeTa) state.editingNoticeDraft = activeTa.value;
+              state.editingNoticeTargetPart = nextPart;
+              const me = getCurrentUser();
+              if (me) renderFieldTab(me);
+            }
+            return;
+          }
+
+          if (e.target.closest('[data-cancel-notice-edit]')) {
+            state.editingNoticeId = null;
+            state.editingNoticeTargetPart = '전체';
+            state.editingNoticeDraft = '';
+            const me = getCurrentUser();
+            if (me) renderFieldTab(me);
+            return;
+          }
+
+          const saveNoticeBtn = e.target.closest('[data-save-notice]');
+          if (saveNoticeBtn) {
+            saveEditedNotice(saveNoticeBtn.dataset.saveNotice);
             return;
           }
 
@@ -8441,6 +8649,9 @@
           const cardToggleEl = e.target.closest('[data-toggle-notice-card]');
           if (cardToggleEl) {
             const id = cardToggleEl.dataset.toggleNoticeCard;
+            if (state.editingNoticeId === id) {
+              return;
+            }
             if (state.expandedNoticeIds.has(id)) {
               state.expandedNoticeIds.delete(id);
             } else {
@@ -8509,6 +8720,11 @@
               okText: '삭제',
               cancelText: '취소',
               onConfirm: function () {
+                if (state.editingNoticeId === id) {
+                  state.editingNoticeId = null;
+                  state.editingNoticeTargetPart = '전체';
+                  state.editingNoticeDraft = '';
+                }
                 closeOsNotification(id);
                 if (target.photoId) deleteEphemeralPhoto(target.photoId);
                 (Array.isArray(target.comments) ? target.comments : []).forEach(function (c) {
@@ -8524,6 +8740,29 @@
                   });
               }
             });
+          }
+        });
+
+        document.getElementById('noticeList').addEventListener('input', function (e) {
+          const editInput = e.target.closest('[data-notice-edit-input]');
+          if (editInput && state.editingNoticeId === editInput.dataset.noticeEditInput) {
+            state.editingNoticeDraft = editInput.value;
+          }
+        });
+
+        document.getElementById('noticeList').addEventListener('keydown', function (e) {
+          const editInput = e.target.closest('[data-notice-edit-input]');
+          if (!editInput) return;
+          if (e.ctrlKey && e.key === 'Enter') {
+            e.preventDefault();
+            saveEditedNotice(editInput.dataset.noticeEditInput);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            state.editingNoticeId = null;
+            state.editingNoticeTargetPart = '전체';
+            state.editingNoticeDraft = '';
+            const me = getCurrentUser();
+            if (me) renderFieldTab(me);
           }
         });
 
