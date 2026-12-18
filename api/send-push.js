@@ -12,6 +12,9 @@ module.exports = async (req, res) => {
 
   const {
     tokens,
+    latestTokens,
+    stackTokens,
+    displayMode,
     title,
     body,
     targetTab,
@@ -19,18 +22,34 @@ module.exports = async (req, res) => {
     targetDate,
     targetId,
   } = req.body || {};
-  const uniqueTokens = Array.from(
-    new Set((Array.isArray(tokens) ? tokens : []).filter((t) => typeof t === 'string' && t.trim().length > 0))
-  );
 
-  if (uniqueTokens.length === 0) {
+  const normalizeTokenList = (arr) =>
+    Array.from(
+      new Set((Array.isArray(arr) ? arr : []).filter((t) => typeof t === 'string' && t.trim().length > 0))
+    );
+
+  let groupLatest = [];
+  let groupStack = [];
+  if (Array.isArray(latestTokens) || Array.isArray(stackTokens)) {
+    groupStack = normalizeTokenList(stackTokens);
+    const stackSet = new Set(groupStack);
+    groupLatest = normalizeTokenList(latestTokens).filter((t) => !stackSet.has(t));
+  } else {
+    const legacyTokens = normalizeTokenList(tokens);
+    if (displayMode === 'stack') {
+      groupStack = legacyTokens;
+    } else {
+      groupLatest = legacyTokens;
+    }
+  }
+
+  if (groupLatest.length === 0 && groupStack.length === 0) {
     return res.status(200).json({ message: '보낼 대상 없음', success: 0, failure: 0, invalidTokens: [] });
   }
 
   const pushTitle = String(title || '민속 알림');
   const pushBody = String(body || '');
-  // 고정 태그 사용: PC/웹에서 알림이 위로 쌓이지 않고 항상 제일 최신 알림으로 교체됨
-  const pushTag = 'minsok-latest';
+  const nowTs = Date.now();
 
   // 알림 클릭 시 해당 페이지(탭·서브탭·날짜·항목)로 바로 이동하는 딥링크 URL 생성
   const qs = new URLSearchParams();
@@ -43,42 +62,57 @@ module.exports = async (req, res) => {
     ? `https://minsok.vercel.app/?${queryStr}`
     : 'https://minsok.vercel.app/';
 
-  const payloadData = {
-    title: pushTitle,
-    body: pushBody,
-    url: targetUrl,
-    pushTab: String(targetTab || ''),
-    pushSubTab: String(targetSubTab || ''),
-    pushDate: String(targetDate || ''),
-    pushId: String(targetId || ''),
-    ts: String(Date.now()),
-  };
+  const buildMulticastPayload = (groupTokens, mode) => {
+    const isStack = mode === 'stack';
+    // latest: 고정 태그로 최신 1건 교체 + 자동 닫힘 / stack: 고유 태그로 순서대로 쌓기 + 직접 닫기 전까지 유지
+    const pushTag = isStack
+      ? `minsok-stack-${nowTs}-${Math.random().toString(36).slice(2, 6)}`
+      : 'minsok-latest';
 
-  try {
-    const response = await admin.messaging().sendEachForMulticast({
-      tokens: uniqueTokens,
+    const payloadData = {
+      title: pushTitle,
+      body: pushBody,
+      url: targetUrl,
+      pushTab: String(targetTab || ''),
+      pushSubTab: String(targetSubTab || ''),
+      pushDate: String(targetDate || ''),
+      pushId: String(targetId || ''),
+      displayMode: isStack ? 'stack' : 'latest',
+      ts: String(nowTs),
+    };
+
+    const androidConfig = {
+      priority: 'high',
+      ttl: 3600 * 1000, // 1시간 (절전 해제 시 오래된 밀린 알림이 뒤죽박죽 쏟아지는 현상 방지)
+      notification: {
+        tag: pushTag,
+        sound: 'default',
+        priority: 'max',
+        defaultVibrateTimings: true,
+      },
+    };
+    if (!isStack) {
+      androidConfig.collapseKey = pushTag;
+    }
+
+    const apnsHeaders = {
+      'apns-priority': '10',
+      'apns-push-type': 'alert',
+    };
+    if (!isStack) {
+      apnsHeaders['apns-collapse-id'] = pushTag;
+    }
+
+    return {
+      tokens: groupTokens,
       notification: {
         title: pushTitle,
         body: pushBody,
       },
       data: payloadData,
-      android: {
-        priority: 'high',
-        ttl: 3600 * 1000, // 1시간 (절전 해제 시 오래된 밀린 알림이 뒤죽박죽 쏟아지는 현상 방지)
-        collapseKey: pushTag,
-        notification: {
-          tag: pushTag,
-          sound: 'default',
-          priority: 'max',
-          defaultVibrateTimings: true,
-        },
-      },
+      android: androidConfig,
       apns: {
-        headers: {
-          'apns-priority': '10',
-          'apns-push-type': 'alert',
-          'apns-collapse-id': pushTag,
-        },
+        headers: apnsHeaders,
         payload: {
           aps: {
             alert: {
@@ -101,8 +135,8 @@ module.exports = async (req, res) => {
           icon: '/logo.png',
           badge: '/badge.png',
           tag: pushTag,
-          renotify: true,
-          requireInteraction: false, // PC에서 X를 누르지 않아도 자동으로 내려감
+          renotify: !isStack,
+          requireInteraction: isStack, // stack 모드: 클릭/X 전까지 유지, latest 모드: 자동 닫힘
           silent: false,
           vibrate: [200, 100, 200],
           data: payloadData,
@@ -111,27 +145,48 @@ module.exports = async (req, res) => {
           link: targetUrl,
         },
       },
-    });
+    };
+  };
 
-    // 만료·삭제된 기기 토큰을 클라이언트에서 정리할 수 있도록 반환
-    const invalidTokens = [];
-    if (Array.isArray(response.responses)) {
-      response.responses.forEach((r, idx) => {
-        if (!r.success && r.error) {
-          const code = r.error.code || '';
-          if (
-            code === 'messaging/registration-token-not-registered' ||
-            code === 'messaging/invalid-registration-token'
-          ) {
-            invalidTokens.push(uniqueTokens[idx]);
-          }
-        }
-      });
+  try {
+    const jobs = [];
+    if (groupLatest.length > 0) {
+      jobs.push({ tokens: groupLatest, mode: 'latest' });
+    }
+    if (groupStack.length > 0) {
+      jobs.push({ tokens: groupStack, mode: 'stack' });
     }
 
+    const results = await Promise.all(
+      jobs.map((job) => admin.messaging().sendEachForMulticast(buildMulticastPayload(job.tokens, job.mode)))
+    );
+
+    let totalSuccess = 0;
+    let totalFailure = 0;
+    const invalidTokens = [];
+
+    results.forEach((response, jobIdx) => {
+      totalSuccess += response.successCount || 0;
+      totalFailure += response.failureCount || 0;
+      const jobTokens = jobs[jobIdx].tokens;
+      if (Array.isArray(response.responses)) {
+        response.responses.forEach((r, idx) => {
+          if (!r.success && r.error) {
+            const code = r.error.code || '';
+            if (
+              code === 'messaging/registration-token-not-registered' ||
+              code === 'messaging/invalid-registration-token'
+            ) {
+              invalidTokens.push(jobTokens[idx]);
+            }
+          }
+        });
+      }
+    });
+
     res.status(200).json({
-      success: response.successCount,
-      failure: response.failureCount,
+      success: totalSuccess,
+      failure: totalFailure,
       invalidTokens,
     });
   } catch (error) {

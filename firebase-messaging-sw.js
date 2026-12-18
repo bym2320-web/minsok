@@ -79,14 +79,18 @@ messaging.onBackgroundMessage((payload) => {
   if (payload.notification) return;
   const d = payload.data || {};
   const title = d.title || '민속 알림';
+  const isStack = d.displayMode === 'stack';
+  const pushTag = isStack
+    ? `minsok-stack-${d.ts || Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    : LATEST_PUSH_TAG;
   const options = {
     body: d.body || '새로운 알림이 도착했습니다.',
     icon: '/logo.png',
     badge: '/badge.png',
-    tag: LATEST_PUSH_TAG,
-    renotify: true,
+    tag: pushTag,
+    renotify: !isStack,
     vibrate: [220, 100, 220, 100, 280],
-    requireInteraction: false,
+    requireInteraction: isStack,
     data: {
       url: d.url || '/',
       pushTab: d.pushTab || '',
@@ -96,6 +100,7 @@ messaging.onBackgroundMessage((payload) => {
     }
   };
   self.registration.showNotification(title, options).then(() => {
+    if (isStack) return;
     setTimeout(() => {
       self.registration.getNotifications({ tag: LATEST_PUSH_TAG }).then((list) => {
         list.forEach((n) => n.close());

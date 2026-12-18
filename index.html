@@ -1094,6 +1094,33 @@
           </div>
         </div>
 
+        <!-- 개인 알림 표시 방식 선택 (최신 1건 자동닫힘 / 순서대로 쌓기 유지) -->
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+          <div>
+            <p class="text-sm font-extrabold text-slate-900">🔔 알림 표시 방식</p>
+            <p class="text-[11px] font-medium text-slate-500 mt-0.5">내 계정에 적용되는 PC·푸시 알림 표시 방식을 선택하세요.</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              id="selectNotifyModeLatestBtn"
+              type="button"
+              class="px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition flex items-center justify-center gap-1.5 bg-white border-slate-900 text-slate-900 shadow-xs"
+            >
+              <span>최신 1건 (5초 자동)</span>
+            </button>
+            <button
+              id="selectNotifyModeStackBtn"
+              type="button"
+              class="px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition flex items-center justify-center gap-1.5 bg-white border-slate-200 text-slate-500 hover:text-slate-800"
+            >
+              <span>순서대로 쌓기 (유지)</span>
+            </button>
+          </div>
+          <p id="notifyDisplayModeHint" class="text-[11px] font-medium text-slate-500 leading-snug">
+            새 알림이 오면 이전 알림을 덮어쓰고 최신 1건만 5초간 표시됩니다.
+          </p>
+        </div>
+
         <!-- 현장 알림 ON/OFF -->
         <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
           <div class="min-w-0">
@@ -1214,13 +1241,13 @@
           </button>
         </div>
 
-        <!-- 알림 동작 미리보기 테스트 (최신 1건 교체 · 5초 자동닫힘 · 클릭 시 해당 페이지 이동) -->
+        <!-- 알림 동작 미리보기 테스트 (개인 알림 표시 방식 반영 · 클릭 시 해당 페이지 이동) -->
         <div class="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-extrabold text-emerald-900">🧪 알림 미리보기 테스트</span>
-            <span class="text-[10px] font-bold text-emerald-700">최신 1건 · 5초 자동닫힘</span>
+            <span id="notifyPreviewModeBadge" class="text-[10px] font-bold text-emerald-700">최신 1건 · 5초 자동닫힘</span>
           </div>
-          <p class="text-[11px] font-medium text-slate-600 leading-snug">
+          <p id="notifyPreviewModeDesc" class="text-[11px] font-medium text-slate-600 leading-snug">
             버튼을 연속으로 눌러 위로 쌓이지 않고 최신 1개만 뜨는지, 5초 뒤 자동으로 내려가는지, 클릭하면 해당 페이지로 이동하는지 바로 확인해 보세요.
           </p>
           <div class="grid grid-cols-3 gap-1.5">
@@ -2870,6 +2897,32 @@
         if (u.fcmToken) tokenSet.add(u.fcmToken);
       }
 
+      function getUserNotifyDisplayMode(user) {
+        return (user && user.notifyDisplayMode === 'stack') ? 'stack' : 'latest';
+      }
+
+      function createPushTokenBuckets() {
+        return { latest: new Set(), stack: new Set() };
+      }
+
+      function collectUserTokensByMode(u, buckets) {
+        if (!u || !buckets) return;
+        const mode = getUserNotifyDisplayMode(u);
+        collectUserTokens(u, mode === 'stack' ? buckets.stack : buckets.latest);
+      }
+
+      function dispatchFcmPushByBuckets(buckets, basePayload) {
+        if (!buckets) return;
+        const stackTokens = Array.from(buckets.stack || []);
+        const stackSet = new Set(stackTokens);
+        const latestTokens = Array.from(buckets.latest || []).filter(function (t) { return !stackSet.has(t); });
+        if (latestTokens.length === 0 && stackTokens.length === 0) return;
+        dispatchFcmPushRequest(Object.assign({}, basePayload, {
+          latestTokens: latestTokens,
+          stackTokens: stackTokens
+        }));
+      }
+
       function syncFcmTokenForCurrentUser(user, forcePrompt) {
         try {
           if (!IS_PROD_HOST) {
@@ -3021,7 +3074,7 @@
           const targetPart = normalizePartName(notice.targetPart) || '전체';
 
           getUsersForPush().then(function (users) {
-            const tokenSet = new Set();
+            const buckets = createPushTokenBuckets();
             users.forEach(function (u) {
               if (!u || isUserEffectivelyOff(u)) return;
               if (u.notifyField === false) return;
@@ -3030,18 +3083,14 @@
               const sc = normalizeBroadcastScope(notice.targetScope);
               if (sc === 'field' && normalizeWorkplace(u.workplace) !== 'field') return;
               if (sc === 'office' && normalizeWorkplace(u.workplace) !== 'office') return;
-              collectUserTokens(u, tokenSet);
+              collectUserTokensByMode(u, buckets);
             });
-
-            const tokens = Array.from(tokenSet);
-            if (tokens.length === 0) return;
 
             const targetSuffix = targetPart !== '전체' ? ` [${targetPart}]` : '';
             const title = `[알림] ${notice.isUrgent ? '[긴급] ' : ''}${notice.authorName} · 민속 알림${targetSuffix}`;
             const body = notice.content || '';
 
-            dispatchFcmPushRequest({
-              tokens: tokens,
+            dispatchFcmPushByBuckets(buckets, {
               title: title,
               body: body,
               targetTab: 'field',
@@ -3059,21 +3108,17 @@
           if (!db) return;
 
           getUsersForPush().then(function (users) {
-            const tokenSet = new Set();
+            const buckets = createPushTokenBuckets();
             users.forEach(function (u) {
               if (!u || isUserEffectivelyOff(u)) return;
               if (u.name === senderName) return;
               if (u.isAdmin !== true || normalizeWorkplace(u.workplace) !== 'office') return;
               if (u.notifyReturns === false) return;
-              collectUserTokens(u, tokenSet);
+              collectUserTokensByMode(u, buckets);
             });
 
-            const tokens = Array.from(tokenSet);
-            if (tokens.length === 0) return;
-
             const nav = navOpts || {};
-            dispatchFcmPushRequest({
-              tokens: tokens,
+            dispatchFcmPushByBuckets(buckets, {
               title: '[반품관리] 업데이트',
               body: (bodyText || '반품관리 내역이 업데이트되었습니다.').slice(0, 120),
               targetTab: 'returns',
@@ -3092,22 +3137,18 @@
           if (!db || !post) return;
 
           getUsersForPush().then(function (users) {
-            const tokenSet = new Set();
+            const buckets = createPushTokenBuckets();
             users.forEach(function (u) {
               if (!u || isUserEffectivelyOff(u)) return;
               if (u.notifyOffice === false) return;
               if (u.name === senderName) return;
-              collectUserTokens(u, tokenSet);
+              collectUserTokensByMode(u, buckets);
             });
-
-            const tokens = Array.from(tokenSet);
-            if (tokens.length === 0) return;
 
             const title = `[배송스케쥴] ${post.authorName} (${postTypeLabel})`;
             const body = post.content || '';
 
-            dispatchFcmPushRequest({
-              tokens: tokens,
+            dispatchFcmPushByBuckets(buckets, {
               title: title,
               body: body,
               targetTab: 'officeField',
@@ -3126,22 +3167,18 @@
           if (!db) return;
 
           getUsersForPush().then(function (users) {
-            const tokenSet = new Set();
+            const buckets = createPushTokenBuckets();
             users.forEach(function (u) {
               if (!u || isUserEffectivelyOff(u)) return;
               if (u.name === senderName) return;
-              collectUserTokens(u, tokenSet);
+              collectUserTokensByMode(u, buckets);
             });
-
-            const tokens = Array.from(tokenSet);
-            if (tokens.length === 0) return;
 
             const title = customTitle || '짝갈비 / 생고기 업데이트';
             const body = (bodyText || '짝갈비 / 생고기 내역이 업데이트되었습니다.').slice(0, 120);
             const nav = navOpts || {};
 
-            dispatchFcmPushRequest({
-              tokens: tokens,
+            dispatchFcmPushByBuckets(buckets, {
               title: title,
               body: body,
               targetTab: 'ribs',
@@ -3160,25 +3197,21 @@
           if (!db) return;
 
           getUsersForPush().then(function (users) {
-            const tokenSet = new Set();
+            const buckets = createPushTokenBuckets();
             users.forEach(function (u) {
               if (!u || isUserEffectivelyOff(u)) return;
               if (u.name === senderName) return;
               if (u.notifySpec === false) return;
               const isAllowed = u.isAdmin === true || normalizePartName(u.part) === '한우정리';
               if (!isAllowed) return;
-              collectUserTokens(u, tokenSet);
+              collectUserTokensByMode(u, buckets);
             });
-
-            const tokens = Array.from(tokenSet);
-            if (tokens.length === 0) return;
 
             const title = titleText || '[한우 스펙&발주] 업데이트';
             const body = (bodyText || '한우 스펙/발주 내역이 업데이트되었습니다.').slice(0, 120);
             const nav = navOpts || {};
 
-            dispatchFcmPushRequest({
-              tokens: tokens,
+            dispatchFcmPushByBuckets(buckets, {
               title: title,
               body: body,
               targetTab: 'hanwooSpec',
@@ -3202,14 +3235,11 @@
           getUsersForPush().then(function (users) {
             const targetUser = users.find(function (u) { return u && u.name === targetName; });
             if (!targetUser || isUserEffectivelyOff(targetUser)) return;
-            const tokenSet = new Set();
-            collectUserTokens(targetUser, tokenSet);
-            const tokens = Array.from(tokenSet);
-            if (tokens.length === 0) return;
+            const buckets = createPushTokenBuckets();
+            collectUserTokensByMode(targetUser, buckets);
 
             const nav = navOpts || {};
-            dispatchFcmPushRequest({
-              tokens: tokens,
+            dispatchFcmPushByBuckets(buckets, {
               title: String(titleText || '[댓글 알림]'),
               body: String(bodyText || '').slice(0, 120),
               targetTab: nav.tab || '',
@@ -4010,8 +4040,13 @@
         if (!nav.forceShow && !isCategoryNotificationEnabled(cat)) return;
         try {
           if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-          // PC 카톡 스타일: 이전 알림 닫고 항상 제일 최신 알림 1개만 표시 + 5초 뒤 자동 종료
-          closeAllOsNotifications();
+          const displayMode = getUserNotifyDisplayMode(getCurrentUser());
+          const isStackMode = displayMode === 'stack';
+
+          // 최신 1건 모드: 이전 알림 닫고 최신 1개만 표시 / 순서대로 쌓기 모드: 기존 알림 유지
+          if (!isStackMode) {
+            closeAllOsNotifications();
+          }
 
           const iconUrl = getNotificationIconUrl();
           const prefixMap = {
@@ -4028,26 +4063,38 @@
           lastForegroundPushSig = sig;
           lastForegroundPushAt = Date.now();
 
+          const uniqueTag = 'minsok-stack-' + (notice.id || 'n') + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+          const mapKey = notice.id || uniqueTag;
           const n = new Notification(title, {
             body: notice.content || '',
             icon: iconUrl,
             badge: '/badge.png',
-            tag: 'minsok-latest',
-            renotify: true,
-            requireInteraction: false
+            tag: isStackMode ? uniqueTag : 'minsok-latest',
+            renotify: !isStackMode,
+            requireInteraction: isStackMode
           });
-          activeOsNotification = n;
-          if (notice.id) {
-            activeNotificationsMap[notice.id] = n;
+          if (!isStackMode) {
+            activeOsNotification = n;
           }
-          // X를 누르지 않아도 5초 뒤 자동으로 내려감
-          activeOsNotificationTimer = setTimeout(function () {
-            try { n.close(); } catch (e) {}
+          activeNotificationsMap[mapKey] = n;
+
+          n.onclose = function () {
             if (activeOsNotification === n) activeOsNotification = null;
-            if (notice.id && activeNotificationsMap[notice.id] === n) {
-              delete activeNotificationsMap[notice.id];
+            if (activeNotificationsMap[mapKey] === n) {
+              delete activeNotificationsMap[mapKey];
             }
-          }, 5000);
+          };
+
+          // 최신 1건 모드일 때만 X를 누르지 않아도 5초 뒤 자동으로 내려감
+          if (!isStackMode) {
+            activeOsNotificationTimer = setTimeout(function () {
+              try { n.close(); } catch (e) {}
+              if (activeOsNotification === n) activeOsNotification = null;
+              if (activeNotificationsMap[mapKey] === n) {
+                delete activeNotificationsMap[mapKey];
+              }
+            }, 5000);
+          }
 
           const tabMap = {
             office: 'officeField',
@@ -5765,6 +5812,31 @@
         if (!user) return;
         const fieldOn = user.notifyField !== false;
         const officeOn = user.notifyOffice !== false;
+        const displayMode = getUserNotifyDisplayMode(user);
+        const isStackMode = displayMode === 'stack';
+
+        const latestModeBtn = document.getElementById('selectNotifyModeLatestBtn');
+        const stackModeBtn = document.getElementById('selectNotifyModeStackBtn');
+        const modeHintEl = document.getElementById('notifyDisplayModeHint');
+        const previewBadgeEl = document.getElementById('notifyPreviewModeBadge');
+        const previewDescEl = document.getElementById('notifyPreviewModeDesc');
+        if (latestModeBtn && stackModeBtn) {
+          latestModeBtn.className = 'px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition flex items-center justify-center gap-1.5 ' + (!isStackMode ? 'bg-[#B30E2A] border-[#B30E2A] text-white shadow-xs' : 'bg-white border-slate-200 text-slate-500 hover:text-slate-800');
+          stackModeBtn.className = 'px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition flex items-center justify-center gap-1.5 ' + (isStackMode ? 'bg-[#B30E2A] border-[#B30E2A] text-white shadow-xs' : 'bg-white border-slate-200 text-slate-500 hover:text-slate-800');
+        }
+        if (modeHintEl) {
+          modeHintEl.textContent = isStackMode
+            ? '알림이 온 순서대로 계속 쌓이며, 직접 클릭하거나 X를 누를 때까지 화면에 유지됩니다.'
+            : '새 알림이 오면 이전 알림을 덮어쓰고 최신 1건만 5초간 표시됩니다.';
+        }
+        if (previewBadgeEl) {
+          previewBadgeEl.textContent = isStackMode ? '순서대로 쌓기 · 직접 닫기' : '최신 1건 · 5초 자동닫힘';
+        }
+        if (previewDescEl) {
+          previewDescEl.textContent = isStackMode
+            ? '버튼을 연속으로 눌러 알림이 온 순서대로 쌓이고, 직접 누르거나 X로 닫기 전까지 유지되는지 확인해 보세요.'
+            : '버튼을 연속으로 눌러 위로 쌓이지 않고 최신 1개만 뜨는지, 5초 뒤 자동으로 내려가는지, 클릭하면 해당 페이지로 이동하는지 바로 확인해 보세요.';
+        }
 
         const fieldBtn = document.getElementById('toggleNotifyFieldBtn');
         const fieldKnob = document.getElementById('toggleNotifyFieldKnob');
@@ -7169,6 +7241,7 @@
             workStatus: 'working',
             notifyField: true,
             notifyOffice: true,
+            notifyDisplayMode: 'latest',
             createdAt: Date.now()
           };
 
@@ -7309,28 +7382,61 @@
           closeLeaveModal();
         });
 
-        // --- 푸시 알림 미리보기 테스트 버튼 (최신 1건 교체 · 5초 자동닫힘 · 클릭 시 페이지 이동) ---
+        // --- 개인 알림 표시 방식 선택 (최신 1건 자동닫힘 / 순서대로 쌓기 유지) ---
+        function updateNotifyDisplayMode(nextMode) {
+          const user = getCurrentUser();
+          if (!user || !db) return;
+          const normalized = nextMode === 'stack' ? 'stack' : 'latest';
+          if (getUserNotifyDisplayMode(user) === normalized) return;
+          user.notifyDisplayMode = normalized;
+          renderNotifySettingsModal();
+          db.collection(COLLECTIONS.users).doc(docIdFromName(user.name)).update({
+            notifyDisplayMode: normalized
+          }).then(function () {
+            showToast(
+              normalized === 'stack'
+                ? '알림 표시 방식이 [순서대로 쌓기 (직접 닫기)]로 변경되었습니다.'
+                : '알림 표시 방식이 [최신 1건 (5초 자동 닫힘)]으로 변경되었습니다.'
+            );
+          }).catch(function (err) {
+            console.error('알림 표시 방식 변경 오류:', err);
+            showToast('알림 표시 방식 변경 중 오류가 발생했습니다.');
+          });
+        }
+        const latestModeBtnEl = document.getElementById('selectNotifyModeLatestBtn');
+        if (latestModeBtnEl) latestModeBtnEl.addEventListener('click', function () { updateNotifyDisplayMode('latest'); });
+        const stackModeBtnEl = document.getElementById('selectNotifyModeStackBtn');
+        if (stackModeBtnEl) stackModeBtnEl.addEventListener('click', function () { updateNotifyDisplayMode('stack'); });
+
+        // --- 푸시 알림 미리보기 테스트 버튼 (개인 알림 표시 방식 반영 · 클릭 시 페이지 이동) ---
         document.querySelectorAll('[data-test-push-tab]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             const tab = btn.dataset.testPushTab || 'field';
             const user = getCurrentUser();
+            const isStackMode = getUserNotifyDisplayMode(user) === 'stack';
             const samples = {
               field: {
                 cat: 'field',
                 title: '[알림] 미리보기 테스트 · 민속 알림',
-                body: '이 알림은 5초 뒤 자동으로 내려가며, 클릭하면 [알림] 탭으로 바로 이동합니다.',
+                body: isStackMode
+                  ? '순서대로 쌓기 모드입니다. 클릭하면 [알림] 탭으로 이동하며, 직접 닫기 전까지 유지됩니다.'
+                  : '이 알림은 5초 뒤 자동으로 내려가며, 클릭하면 [알림] 탭으로 바로 이동합니다.',
                 subTab: ''
               },
               returns: {
                 cat: 'returns',
                 title: '[반품관리] 미리보기 테스트',
-                body: '연속으로 눌러도 위로 쌓이지 않고 최신 1건만 표시됩니다. 클릭하면 [반품관리]로 이동!',
+                body: isStackMode
+                  ? '연속으로 누르면 온 순서대로 차곡차곡 쌓입니다. 클릭하면 [반품관리]로 이동!'
+                  : '연속으로 눌러도 위로 쌓이지 않고 최신 1건만 표시됩니다. 클릭하면 [반품관리]로 이동!',
                 subTab: 'field'
               },
               officeField: {
                 cat: 'office',
                 title: '[배송스케쥴] 미리보기 테스트 (배송대기)',
-                body: 'X를 누르지 않아도 5초 후 자동 종료됩니다. 클릭하면 [배송스케쥴]로 이동!',
+                body: isStackMode
+                  ? '직접 클릭하거나 X를 누를 때까지 유지됩니다. 클릭하면 [배송스케쥴]로 이동!'
+                  : 'X를 누르지 않아도 5초 후 자동 종료됩니다. 클릭하면 [배송스케쥴]로 이동!',
                 subTab: 'delivery'
               }
             };
@@ -9299,16 +9405,13 @@
         try {
           if (!IS_PROD_HOST || !db) return;
           getUsersForPush().then(function (users) {
-            const tokenSet = new Set();
+            const buckets = createPushTokenBuckets();
             users.forEach(function (u) {
               if (!u || isUserEffectivelyOff(u)) return;
               if (u.name === senderName) return;
-              collectUserTokens(u, tokenSet);
+              collectUserTokensByMode(u, buckets);
             });
-            const tokens = Array.from(tokenSet);
-            if (tokens.length === 0) return;
-            dispatchFcmPushRequest({
-              tokens: tokens,
+            dispatchFcmPushByBuckets(buckets, {
               title: '냉동 재고 현황',
               body: '냉동 재고 최신화 되었습니다.',
               targetTab: 'frozen'
