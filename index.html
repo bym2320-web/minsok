@@ -1297,7 +1297,7 @@
           <div id="todayLeaveOtherHalfBox" class="hidden pt-2 border-t border-slate-200/70"></div>
         </div>
 
-        <!-- 연간 사용 연차 자동 집계 (주말·공휴일 자동 제외 · 직원별 집계는 관리자 전용) -->
+        <!-- 연간 사용 연차 자동 집계 (주말·공휴일 자동 제외 · 직원별 집계는 관리자 전용 · 2027-01-01부터 총 연차/잔여 연차 자동 오픈) -->
         <div id="leaveAnnualSummaryBox" class="rounded-2xl bg-slate-50/80 border border-slate-200/80 px-3.5 py-3 space-y-2.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-1.5 flex-wrap">
@@ -1312,7 +1312,32 @@
               직원별 집계 보기 ▾
             </button>
           </div>
-          <div class="grid grid-cols-3 gap-2">
+
+          <!-- 2027-01-01부터 자동 표시: 본인 총 연차 입력/변경 바 -->
+          <div id="leaveQuotaEditorRow" class="hidden rounded-xl bg-white border border-slate-200/90 px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2 flex-wrap min-w-0">
+              <label for="leaveQuotaInput" id="leaveQuotaLabel" class="text-[11.5px] font-extrabold text-slate-800 whitespace-nowrap">내 총 연차</label>
+              <div class="flex items-center gap-1">
+                <input
+                  id="leaveQuotaInput"
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  max="60"
+                  placeholder="예: 15"
+                  class="w-20 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#B30E2A] text-xs font-extrabold text-slate-900 tabular-nums outline-none"
+                />
+                <span class="text-[11px] font-bold text-slate-500">일</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="cancelLeaveQuotaBtn" type="button" class="hidden px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-600 cursor-pointer transition">취소</button>
+              <button id="saveLeaveQuotaBtn" type="button" class="ms-brand-btn px-3 py-1 rounded-lg bg-[#B30E2A] hover:bg-[#960B22] text-white text-[11px] font-extrabold cursor-pointer transition">저장</button>
+            </div>
+          </div>
+
+          <!-- 2026년 기본 모드: 사용 일수 3칸 -->
+          <div id="leaveUsageOnlyGrid" class="grid grid-cols-3 gap-2">
             <div class="rounded-xl bg-white border border-slate-200/80 px-2.5 py-2 text-center">
               <p class="text-[10.5px] font-bold text-slate-400">총 사용</p>
               <p id="leaveMyTotalDays" class="text-sm sm:text-base font-extrabold text-[#B30E2A] tabular-nums mt-0.5">0일</p>
@@ -1326,11 +1351,45 @@
               <p id="leaveMyHalfDays" class="text-sm sm:text-base font-extrabold text-sky-600 tabular-nums mt-0.5">0회 (0일)</p>
             </div>
           </div>
+
+          <!-- 2027-01-01부터 자동 표시: 총 연차 / 사용 / 남은 연차 3칸 -->
+          <div id="leaveQuotaCardsGrid" class="hidden grid grid-cols-3 gap-2">
+            <div class="rounded-xl bg-white border border-slate-200/80 px-2 py-2 text-center space-y-0.5">
+              <div class="flex items-center justify-center gap-1">
+                <p class="text-[10.5px] font-bold text-slate-400">총 연차</p>
+                <button id="editLeaveQuotaBtn" type="button" class="hidden px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[9.5px] font-extrabold text-slate-600 cursor-pointer leading-none transition">변경</button>
+              </div>
+              <p id="leaveQuotaTotalVal" class="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums">미입력</p>
+              <p class="text-[10px] font-medium text-slate-400">올해 부여</p>
+            </div>
+            <div class="rounded-xl bg-white border border-slate-200/80 px-2 py-2 text-center space-y-0.5">
+              <p class="text-[10.5px] font-bold text-slate-400">사용</p>
+              <p id="leaveQuotaUsedVal" class="text-sm sm:text-base font-extrabold text-[#B30E2A] tabular-nums">0일</p>
+              <p id="leaveQuotaUsedSub" class="text-[10px] font-medium text-slate-400 truncate">연차 0 · 반차 0</p>
+            </div>
+            <div class="rounded-xl bg-white border border-slate-200/80 px-2 py-2 text-center space-y-0.5">
+              <p class="text-[10.5px] font-bold text-slate-400">남은 연차</p>
+              <p id="leaveQuotaRemainVal" class="text-sm sm:text-base font-extrabold text-emerald-600 tabular-nums">-</p>
+              <p id="leaveQuotaRemainHint" class="text-[10px] font-medium text-slate-400">총 연차 입력</p>
+            </div>
+          </div>
+
+          <!-- 2027-01-01부터 자동 표시: 사용률 막대 -->
+          <div id="leaveQuotaProgressWrap" class="hidden space-y-1">
+            <div class="w-full h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
+              <div id="leaveQuotaProgressBar" class="h-full rounded-full bg-[#B30E2A] transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <div class="flex items-center justify-between text-[10.5px] font-semibold text-slate-400 tabular-nums">
+              <span id="leaveQuotaProgressLeft"></span>
+              <span id="leaveQuotaProgressRight"></span>
+            </div>
+          </div>
+
           <p class="text-[10.5px] font-medium text-slate-400 leading-snug">※ 토요일 근무 포함 · 일요일 제외 · 5주차 토요일/공휴일 연차 1.5일(반차 불가) · 매년 1월 1일 자동 초기화</p>
           <div id="leaveTeamStatsBox" class="hidden pt-2 border-t border-slate-200/80">
             <div class="overflow-x-auto">
               <table class="w-full text-[11.5px] text-left border-collapse">
-                <thead>
+                <thead id="leaveTeamStatsHead">
                   <tr class="border-b border-slate-200 text-slate-400">
                     <th class="py-1.5 px-1.5 font-bold">직원</th>
                     <th class="py-1.5 px-1.5 font-bold text-right">연차</th>
@@ -2290,6 +2349,7 @@
         editingLeaveId: null,
         leaveSummaryYear: nowDate.getFullYear(),
         leaveShowTeamStats: false,
+        leaveEditingQuota: false,
         leaveCalYear: nowDate.getFullYear(),
         leaveCalMonth: nowDate.getMonth(),
         leaveSelectedDate: null,
@@ -2387,6 +2447,10 @@
         const notifyModal = document.getElementById('notifySettingsModal');
         if (notifyModal && !notifyModal.classList.contains('hidden')) {
           renderNotifySettingsModal();
+        }
+        const leaveModal = document.getElementById('leaveModal');
+        if (leaveModal && !leaveModal.classList.contains('hidden')) {
+          renderLeaveAnnualSummary(getCurrentUser());
         }
       }
 
@@ -6178,6 +6242,27 @@
         subEl.textContent = notes.length > 0 ? notes.join(' · ') : '평일·토요일 정상 근무일 기준 적용';
       }
 
+      // 개인별 총 연차 입력 및 남은 연차 계산 기능: 2027년 1월 1일 00:00부터 자동 활성화
+      const LEAVE_QUOTA_START_YEAR = 2027;
+
+      function isLeaveQuotaFeatureActive(targetYear) {
+        const nowYear = new Date().getFullYear();
+        if (nowYear < LEAVE_QUOTA_START_YEAR) return false;
+        if (typeof targetYear === 'number' && targetYear < LEAVE_QUOTA_START_YEAR) return false;
+        return true;
+      }
+
+      function getUserAnnualLeaveQuota(userObj, year) {
+        if (!userObj || !userObj.annualLeaveQuotas || typeof userObj.annualLeaveQuotas !== 'object') {
+          return null;
+        }
+        const raw = userObj.annualLeaveQuotas[String(year)];
+        if (raw === undefined || raw === null || raw === '') return null;
+        const num = Number(raw);
+        if (Number.isNaN(num) || num < 0) return null;
+        return Math.round(num * 10) / 10;
+      }
+
       function renderLeaveAnnualSummary(me) {
         if (!me) return;
         const curYear = new Date().getFullYear();
@@ -6195,14 +6280,36 @@
         }
 
         const targetYear = state.leaveSummaryYear || curYear;
+        const quotaActive = isLeaveQuotaFeatureActive(targetYear);
         if (window.MinsokHolidays && typeof window.MinsokHolidays.ensureYear === 'function') {
           window.MinsokHolidays.ensureYear(targetYear);
         }
 
         const titleEl = document.getElementById('leaveSummaryYearTitle');
-        if (titleEl) titleEl.textContent = `${targetYear}년 내 사용 연차`;
+        if (titleEl) {
+          titleEl.textContent = quotaActive ? `${targetYear}년 내 연차 현황` : `${targetYear}년 내 사용 연차`;
+        }
 
         const statsByUser = {};
+        if (quotaActive) {
+          (state.users || []).forEach(function (u) {
+            if (!u || !u.name) return;
+            const q = getUserAnnualLeaveQuota(u, targetYear);
+            if (q !== null) {
+              statsByUser[u.name] = {
+                name: u.name,
+                part: u.part || '',
+                quota: q,
+                full: 0,
+                halfCount: 0,
+                halfDays: 0,
+                sick: 0,
+                total: 0
+              };
+            }
+          });
+        }
+
         (state.annualLeaves || []).forEach(function (lv) {
           const s = lv.startDate || '';
           const e = lv.endDate || s;
@@ -6216,6 +6323,7 @@
             statsByUser[lv.userName] = {
               name: lv.userName,
               part: u ? u.part : (lv.userPart || ''),
+              quota: u ? getUserAnnualLeaveQuota(u, targetYear) : null,
               full: 0,
               halfCount: 0,
               halfDays: 0,
@@ -6238,18 +6346,106 @@
           }
         });
 
-        const mine = statsByUser[me.name] || { full: 0, halfCount: 0, halfDays: 0, sick: 0, total: 0 };
-        const totalEl = document.getElementById('leaveMyTotalDays');
-        const fullEl = document.getElementById('leaveMyFullDays');
-        const halfEl = document.getElementById('leaveMyHalfDays');
-        if (totalEl) totalEl.textContent = formatLeaveDaysKo(mine.total);
-        if (fullEl) fullEl.textContent = formatLeaveDaysKo(mine.full);
-        if (halfEl) halfEl.textContent = `${mine.halfCount}회 (${formatLeaveDaysKo(mine.halfDays)})`;
+        const mine = statsByUser[me.name] || {
+          full: 0,
+          halfCount: 0,
+          halfDays: 0,
+          sick: 0,
+          total: 0,
+          quota: getUserAnnualLeaveQuota(me, targetYear)
+        };
+        mine.total = Math.round(mine.total * 10) / 10;
+
+        const usageOnlyGrid = document.getElementById('leaveUsageOnlyGrid');
+        const quotaCardsGrid = document.getElementById('leaveQuotaCardsGrid');
+        const quotaEditorRow = document.getElementById('leaveQuotaEditorRow');
+        const quotaProgWrap = document.getElementById('leaveQuotaProgressWrap');
+
+        if (!quotaActive) {
+          // 2026년 또는 2027년 이전 연도 조회: 기존 사용 일수 3칸 유지
+          state.leaveEditingQuota = false;
+          if (usageOnlyGrid) usageOnlyGrid.classList.remove('hidden');
+          if (quotaCardsGrid) quotaCardsGrid.classList.add('hidden');
+          if (quotaEditorRow) quotaEditorRow.classList.add('hidden');
+          if (quotaProgWrap) quotaProgWrap.classList.add('hidden');
+
+          const totalEl = document.getElementById('leaveMyTotalDays');
+          const fullEl = document.getElementById('leaveMyFullDays');
+          const halfEl = document.getElementById('leaveMyHalfDays');
+          if (totalEl) totalEl.textContent = formatLeaveDaysKo(mine.total);
+          if (fullEl) fullEl.textContent = formatLeaveDaysKo(mine.full);
+          if (halfEl) halfEl.textContent = `${mine.halfCount}회 (${formatLeaveDaysKo(mine.halfDays)})`;
+        } else {
+          // 2027-01-01부터 자동 활성화: 총 연차 / 사용 / 남은 연차 모드
+          if (usageOnlyGrid) usageOnlyGrid.classList.add('hidden');
+          if (quotaCardsGrid) quotaCardsGrid.classList.remove('hidden');
+
+          const myQuota = getUserAnnualLeaveQuota(me, targetYear);
+          const hasQuota = myQuota !== null;
+          const showEditor = !hasQuota || state.leaveEditingQuota;
+
+          const qLabel = document.getElementById('leaveQuotaLabel');
+          const qInput = document.getElementById('leaveQuotaInput');
+          const qCancelBtn = document.getElementById('cancelLeaveQuotaBtn');
+          const qEditBtn = document.getElementById('editLeaveQuotaBtn');
+          if (qLabel) qLabel.textContent = `내 ${targetYear}년 총 연차`;
+          if (quotaEditorRow) quotaEditorRow.classList.toggle('hidden', !showEditor);
+          if (qCancelBtn) qCancelBtn.classList.toggle('hidden', !hasQuota);
+          if (qEditBtn) qEditBtn.classList.toggle('hidden', !hasQuota || showEditor);
+          if (showEditor && qInput && document.activeElement !== qInput) {
+            qInput.value = hasQuota ? String(myQuota) : '';
+          }
+
+          const qTotalEl = document.getElementById('leaveQuotaTotalVal');
+          const qUsedEl = document.getElementById('leaveQuotaUsedVal');
+          const qUsedSubEl = document.getElementById('leaveQuotaUsedSub');
+          const qRemainEl = document.getElementById('leaveQuotaRemainVal');
+          const qRemainHintEl = document.getElementById('leaveQuotaRemainHint');
+
+          if (qTotalEl) qTotalEl.textContent = hasQuota ? formatLeaveDaysKo(myQuota) : '미입력';
+          if (qUsedEl) qUsedEl.textContent = formatLeaveDaysKo(mine.total);
+          if (qUsedSubEl) qUsedSubEl.textContent = `연차 ${formatLeaveDaysKo(mine.full)} · 반차 ${mine.halfCount}회`;
+
+          if (hasQuota) {
+            const remain = Math.round((myQuota - mine.total) * 10) / 10;
+            if (qRemainEl) {
+              qRemainEl.textContent = formatLeaveDaysKo(remain);
+              if (remain < 0) {
+                qRemainEl.className = 'text-sm sm:text-base font-extrabold text-[#B30E2A] tabular-nums';
+              } else if (remain <= 2) {
+                qRemainEl.className = 'text-sm sm:text-base font-extrabold text-amber-500 tabular-nums';
+              } else {
+                qRemainEl.className = 'text-sm sm:text-base font-extrabold text-emerald-600 tabular-nums';
+              }
+            }
+            if (qRemainHintEl) {
+              qRemainHintEl.textContent = remain < 0 ? '초과 사용' : (remain <= 2 ? '잔여 적음' : '사용 가능');
+            }
+            if (quotaProgWrap) {
+              quotaProgWrap.classList.remove('hidden');
+              const pct = myQuota > 0 ? Math.min(100, Math.round((mine.total / myQuota) * 100)) : 0;
+              const barEl = document.getElementById('leaveQuotaProgressBar');
+              const leftEl = document.getElementById('leaveQuotaProgressLeft');
+              const rightEl = document.getElementById('leaveQuotaProgressRight');
+              if (barEl) barEl.style.width = `${pct}%`;
+              if (leftEl) leftEl.textContent = `사용률 ${pct}%`;
+              if (rightEl) rightEl.textContent = `${formatLeaveDaysKo(mine.total)} / ${formatLeaveDaysKo(myQuota)}`;
+            }
+          } else {
+            if (qRemainEl) {
+              qRemainEl.textContent = '-';
+              qRemainEl.className = 'text-sm sm:text-base font-extrabold text-slate-400 tabular-nums';
+            }
+            if (qRemainHintEl) qRemainHintEl.textContent = '위에서 총 연차 입력';
+            if (quotaProgWrap) quotaProgWrap.classList.add('hidden');
+          }
+        }
 
         // 직원별 연간 집계는 관리자만 열람 가능
         const isAdmin = me.isAdmin === true;
         const teamBtn = document.getElementById('toggleLeaveTeamStatsBtn');
         const teamBox = document.getElementById('leaveTeamStatsBox');
+        const teamHead = document.getElementById('leaveTeamStatsHead');
         const teamBody = document.getElementById('leaveTeamStatsBody');
 
         if (!isAdmin) {
@@ -6271,8 +6467,40 @@
             if (b.total !== a.total) return b.total - a.total;
             return a.name.localeCompare(b.name, 'ko');
           });
+          if (teamHead) {
+            teamHead.innerHTML = quotaActive
+              ? `<tr class="border-b border-slate-200 text-slate-400">
+                  <th class="py-1.5 px-1.5 font-bold">직원</th>
+                  <th class="py-1.5 px-1.5 font-bold text-right">총 연차</th>
+                  <th class="py-1.5 px-1.5 font-bold text-right">사용</th>
+                  <th class="py-1.5 px-1.5 font-bold text-right">병가</th>
+                  <th class="py-1.5 px-1.5 font-extrabold text-right text-slate-700">남은 연차</th>
+                </tr>`
+              : `<tr class="border-b border-slate-200 text-slate-400">
+                  <th class="py-1.5 px-1.5 font-bold">직원</th>
+                  <th class="py-1.5 px-1.5 font-bold text-right">연차</th>
+                  <th class="py-1.5 px-1.5 font-bold text-right">반차</th>
+                  <th class="py-1.5 px-1.5 font-bold text-right">병가/기타</th>
+                  <th class="py-1.5 px-1.5 font-extrabold text-right text-slate-700">총 사용</th>
+                </tr>`;
+          }
           if (rows.length === 0) {
             teamBody.innerHTML = '<tr><td colspan="5" class="py-3 text-center text-[11px] font-semibold text-slate-400">해당 연도의 연차 기록이 없습니다.</td></tr>';
+          } else if (quotaActive) {
+            teamBody.innerHTML = rows.map(function (r) {
+              const hasQ = r.quota !== null && r.quota !== undefined;
+              const rem = hasQ ? Math.round((r.quota - r.total) * 10) / 10 : null;
+              const remCls = !hasQ ? 'text-slate-400' : (rem < 0 ? 'text-[#B30E2A]' : (rem <= 2 ? 'text-amber-500' : 'text-emerald-600'));
+              return `
+                <tr>
+                  <td class="py-1.5 px-1.5 font-extrabold text-slate-800 whitespace-nowrap">${escapeHtml(r.name)}${r.part ? ` <span class="text-[10px] font-semibold text-slate-400">(${escapeHtml(r.part)})</span>` : ''}</td>
+                  <td class="py-1.5 px-1.5 text-right tabular-nums text-slate-600 font-semibold">${hasQ ? formatLeaveDaysKo(r.quota) : '미입력'}</td>
+                  <td class="py-1.5 px-1.5 text-right tabular-nums text-[#B30E2A] font-extrabold">${formatLeaveDaysKo(r.total)}</td>
+                  <td class="py-1.5 px-1.5 text-right tabular-nums text-slate-400 font-semibold">${formatLeaveDaysKo(r.sick)}</td>
+                  <td class="py-1.5 px-1.5 text-right tabular-nums font-extrabold ${remCls}">${hasQ ? formatLeaveDaysKo(rem) : '-'}</td>
+                </tr>
+              `;
+            }).join('');
           } else {
             teamBody.innerHTML = rows.map(function (r) {
               return `
@@ -6344,6 +6572,7 @@
         state.editingLeaveId = null;
         state.leaveSummaryYear = new Date().getFullYear();
         state.leaveShowTeamStats = false;
+        state.leaveEditingQuota = false;
         const startEl = document.getElementById('leaveStartDateInput');
         const endEl = document.getElementById('leaveEndDateInput');
         const typeEl = document.getElementById('leaveTypeSelect');
@@ -8057,7 +8286,73 @@
         if (leaveSummaryYearSel) {
           leaveSummaryYearSel.addEventListener('change', function () {
             state.leaveSummaryYear = Number(this.value) || new Date().getFullYear();
+            state.leaveEditingQuota = false;
             renderLeaveAnnualSummary(getCurrentUser());
+          });
+        }
+
+        const editLeaveQuotaBtn = document.getElementById('editLeaveQuotaBtn');
+        if (editLeaveQuotaBtn) {
+          editLeaveQuotaBtn.addEventListener('click', function () {
+            state.leaveEditingQuota = true;
+            renderLeaveAnnualSummary(getCurrentUser());
+            const qInput = document.getElementById('leaveQuotaInput');
+            if (qInput) {
+              qInput.focus();
+              qInput.select();
+            }
+          });
+        }
+
+        const cancelLeaveQuotaBtn = document.getElementById('cancelLeaveQuotaBtn');
+        if (cancelLeaveQuotaBtn) {
+          cancelLeaveQuotaBtn.addEventListener('click', function () {
+            state.leaveEditingQuota = false;
+            renderLeaveAnnualSummary(getCurrentUser());
+          });
+        }
+
+        function handleSaveMyLeaveQuota() {
+          const me = getCurrentUser();
+          if (!me || !db) return;
+          const targetYear = state.leaveSummaryYear || new Date().getFullYear();
+          if (!isLeaveQuotaFeatureActive(targetYear)) return;
+          const qInput = document.getElementById('leaveQuotaInput');
+          if (!qInput) return;
+          const raw = String(qInput.value || '').trim();
+          const val = Number(raw);
+          if (raw === '' || Number.isNaN(val) || val < 0 || val > 60) {
+            showToast('0 ~ 60 사이의 숫자를 입력해 주세요. (예: 15 또는 15.5)');
+            return;
+          }
+          const rounded = Math.round(val * 10) / 10;
+          const nextQuotas = Object.assign({}, me.annualLeaveQuotas || {});
+          nextQuotas[String(targetYear)] = rounded;
+
+          db.collection(COLLECTIONS.users).doc(docIdFromName(me.name)).update({
+            annualLeaveQuotas: nextQuotas
+          }).then(function () {
+            me.annualLeaveQuotas = nextQuotas;
+            state.leaveEditingQuota = false;
+            renderLeaveAnnualSummary(me);
+            showToast(`${targetYear}년 총 연차가 ${formatLeaveDaysKo(rounded)}로 저장되었습니다.`);
+          }).catch(function (err) {
+            console.error('총 연차 저장 오류:', err);
+            showToast('총 연차 저장 중 오류가 발생했습니다.');
+          });
+        }
+
+        const saveLeaveQuotaBtn = document.getElementById('saveLeaveQuotaBtn');
+        if (saveLeaveQuotaBtn) {
+          saveLeaveQuotaBtn.addEventListener('click', handleSaveMyLeaveQuota);
+        }
+        const leaveQuotaInputEl = document.getElementById('leaveQuotaInput');
+        if (leaveQuotaInputEl) {
+          leaveQuotaInputEl.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleSaveMyLeaveQuota();
+            }
           });
         }
 
@@ -9957,6 +10252,9 @@
             if (leaveModal && !leaveModal.classList.contains('hidden')) {
               renderLeaveModal();
             }
+            if (window.MinsokUpdates && typeof window.MinsokUpdates.checkAutoOpen === 'function') {
+              window.MinsokUpdates.checkAutoOpen();
+            }
           }
         }
       }
@@ -10470,7 +10768,7 @@
   <!-- 반품관리 분리 모듈 -->
   <script src="/returns.js?v=20261204-4"></script>
   <!-- 업데이트 소식 안내 모듈 -->
-  <script src="/updates.js?v=20261222-2"></script>
+  <script src="/updates.js?v=20261222-3"></script>
   <!-- 대한민국 공휴일 자동 연동 모듈 -->
   <script src="/holidays.js?v=20261222-1"></script>
 </body>

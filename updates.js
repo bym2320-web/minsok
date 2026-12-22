@@ -2,10 +2,29 @@
   'use strict';
 
   // 새 기능을 배포할 때마다 VERSION 날짜/번호를 올리면, 아직 안 본 이용자에게 최초 1회 자동 안내 팝업이 뜹니다.
-  const LATEST_VERSION = '2026-12-22-v2';
+  // activeFrom('YYYY-MM-DD')가 지정된 항목은 해당 날짜 00:00부터 자동으로 노출 및 팝업됩니다.
   const STORAGE_KEY = 'minsok_seen_update_version';
 
   const UPDATE_RELEASES = [
+    {
+      version: '2027-01-01-v1',
+      activeFrom: '2027-01-01',
+      date: '2027.01.01',
+      badge: 'NEW',
+      title: '2027년 새해 연차 오픈 · 개인 총 연차 입력 & 남은 연차 자동 계산',
+      items: [
+        {
+          icon: '🎯',
+          head: '내 올해 총 연차 입력하고 남은 연차 바로 확인',
+          desc: '연차 관리 화면 상단에서 본인의 2027년 총 연차 개수를 입력·저장하면, 올해 사용한 일수와 남은 연차·사용률이 자동으로 계산되어 표시됩니다.'
+        },
+        {
+          icon: '🔄',
+          head: '새해 연차 0일부터 자동 시작',
+          desc: '1월 1일 새해를 맞아 올해 사용 일수가 자동으로 초기화되었습니다. 작년 연차 기록은 연도 선택에서 언제든 다시 조회할 수 있습니다.'
+        }
+      ]
+    },
     {
       version: '2026-12-22-v2',
       date: '2026.12.22',
@@ -304,11 +323,30 @@
     }
   ];
 
-  let autoOpenedThisSession = false;
+  let lastAutoOpenedVersion = '';
+  let renderedModalVersion = '';
+
+  function getLocalTodayKey() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function getActiveReleases() {
+    const todayKey = getLocalTodayKey();
+    return UPDATE_RELEASES.filter(function (rel) {
+      return !rel.activeFrom || todayKey >= rel.activeFrom;
+    });
+  }
+
+  function getLatestActiveVersion() {
+    const active = getActiveReleases();
+    return active.length > 0 ? active[0].version : '';
+  }
 
   function hasUnreadUpdate() {
     try {
-      return localStorage.getItem(STORAGE_KEY) !== LATEST_VERSION;
+      const latest = getLatestActiveVersion();
+      return !!latest && localStorage.getItem(STORAGE_KEY) !== latest;
     } catch (e) {
       return false;
     }
@@ -316,7 +354,8 @@
 
   function markUpdateSeen() {
     try {
-      localStorage.setItem(STORAGE_KEY, LATEST_VERSION);
+      const latest = getLatestActiveVersion();
+      if (latest) localStorage.setItem(STORAGE_KEY, latest);
     } catch (e) {}
     syncHeaderBadge();
   }
@@ -329,15 +368,22 @@
   }
 
   function ensureModal() {
+    const latest = getLatestActiveVersion();
     let modal = document.getElementById('appUpdatesModal');
-    if (modal) return modal;
+    if (modal && renderedModalVersion === latest) return modal;
+    if (modal) {
+      modal.remove();
+    }
+    renderedModalVersion = latest;
 
     modal = document.createElement('div');
     modal.id = 'appUpdatesModal';
     modal.className = 'hidden fixed inset-0 z-[75] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4';
 
-    const sectionsHtml = UPDATE_RELEASES.map(function (rel, idx) {
+    const activeReleases = getActiveReleases();
+    const sectionsHtml = activeReleases.map(function (rel, idx) {
       const isLatest = idx === 0;
+      const badgeLabel = isLatest ? 'NEW' : '이전';
       const itemsHtml = rel.items.map(function (it) {
         return `
           <div class="rounded-2xl border ${isLatest ? 'border-slate-200 bg-white' : 'border-slate-100 bg-slate-50/70'} p-3 flex items-start gap-2.5">
@@ -353,7 +399,7 @@
       return `
         <div class="space-y-2">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isLatest ? 'bg-[#B30E2A] text-white' : 'bg-slate-200 text-slate-600'}">${rel.badge}</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isLatest ? 'bg-[#B30E2A] text-white' : 'bg-slate-200 text-slate-600'}">${badgeLabel}</span>
             <span class="text-xs font-extrabold text-slate-500">${rel.date}</span>
             <span class="text-xs sm:text-sm font-extrabold text-slate-900">${rel.title}</span>
           </div>
@@ -405,9 +451,10 @@
 
   function checkAutoOpen() {
     syncHeaderBadge();
-    if (autoOpenedThisSession) return;
+    const latest = getLatestActiveVersion();
+    if (!latest || lastAutoOpenedVersion === latest) return;
     if (!hasUnreadUpdate()) return;
-    autoOpenedThisSession = true;
+    lastAutoOpenedVersion = latest;
     setTimeout(function () {
       const confirmModal = document.getElementById('confirmModal');
       if (confirmModal && !confirmModal.classList.contains('hidden')) return;
