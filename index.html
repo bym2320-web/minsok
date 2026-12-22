@@ -198,6 +198,9 @@
         padding: 2px 5px !important;
         border-radius: 5px !important;
       }
+      .cal-holiday-label {
+        font-size: 10.5px !important;
+      }
       /* PC 전용: 우측 하단 단일 알림 배너 표시 */
       #pushBanner {
         top: auto !important;
@@ -292,6 +295,10 @@
         padding: 1px 2.5px !important;
         letter-spacing: -0.03em !important;
         white-space: nowrap !important;
+      }
+      .cal-holiday-label {
+        font-size: 8.5px !important;
+        letter-spacing: -0.05em !important;
       }
     }
 
@@ -789,6 +796,7 @@
               <div class="flex items-center gap-2 min-w-0">
                 <span class="px-2 py-0.5 rounded-md bg-slate-200/70 text-slate-700 text-[11px] font-extrabold shrink-0 whitespace-nowrap">일정</span>
                 <h3 id="officeDateTitle" class="text-sm font-extrabold text-slate-900 truncate"></h3>
+                <span id="officeHolidayBadge" class="hidden px-1.5 py-0.5 rounded-md bg-rose-50 border border-rose-200/80 text-red-600 text-[10.5px] font-extrabold shrink-0 whitespace-nowrap"></span>
               </div>
               <span id="officeSummaryText" class="text-xs font-semibold text-slate-500 shrink-0 whitespace-nowrap">0건</span>
             </div>
@@ -5040,6 +5048,10 @@
         const month = state.calViewMonth;
         const todayKey = getDateKey();
 
+        if (window.MinsokHolidays && typeof window.MinsokHolidays.ensureYearsForMonth === 'function') {
+          window.MinsokHolidays.ensureYearsForMonth(year, month);
+        }
+
         document.getElementById('calMonthTitle').textContent = `${year}년 ${month + 1}월`;
 
         const firstDayOfMonth = new Date(year, month, 1);
@@ -5059,16 +5071,24 @@
           const isToday = cellKey === todayKey;
           const isSelected = cellKey === state.selectedCalDate;
           const dayOfWeek = cellDate.getDay();
+          const holiday = window.MinsokHolidays && typeof window.MinsokHolidays.getHolidayInfo === 'function'
+            ? window.MinsokHolidays.getHolidayInfo(cellKey)
+            : null;
 
           const schedules = state.calendarSchedules[cellKey] || [];
 
           let dayNumColor = isCurrentMonth ? 'text-slate-800' : 'text-slate-300';
-          if (isCurrentMonth && dayOfWeek === 0) dayNumColor = 'text-red-500';
           if (isCurrentMonth && dayOfWeek === 6) dayNumColor = 'text-blue-600';
+          if (isCurrentMonth && (dayOfWeek === 0 || holiday)) dayNumColor = 'text-red-500';
+          if (!isCurrentMonth && holiday) dayNumColor = 'text-red-300';
 
           const dayNumHtml = isToday
-            ? `<span class="cal-day-num-today inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#B30E2A] text-white text-xs font-extrabold">${cellDate.getDate()}</span>`
-            : `<span class="cal-day-num text-xs font-bold ${dayNumColor}">${cellDate.getDate()}</span>`;
+            ? `<span class="cal-day-num-today inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#B30E2A] text-white text-xs font-extrabold shrink-0">${cellDate.getDate()}</span>`
+            : `<span class="cal-day-num text-xs font-bold shrink-0 ${dayNumColor}">${cellDate.getDate()}</span>`;
+
+          const holidayHtml = holiday
+            ? `<span class="cal-holiday-label text-[9.5px] font-bold ${isCurrentMonth ? 'text-red-500' : 'text-red-300'} truncate leading-none text-right min-w-0" title="${escapeHtml(holiday.fullName)}">${escapeHtml(holiday.shortName)}</span>`
+            : '';
 
           const schedulesHtml = schedules.map(function (sch) {
             const timePrefix = sch.time ? `${sch.time} ` : '';
@@ -5098,7 +5118,7 @@
               class="cal-day-cell relative min-h-[78px] p-1 border-r border-b border-slate-100 cursor-pointer transition flex flex-col justify-between ${selectedRing}"
             >
               <div class="cal-schedule-wrap min-w-0">
-                <div class="flex items-center justify-between">${dayNumHtml}</div>
+                <div class="flex items-center justify-between gap-0.5 min-w-0">${dayNumHtml}${holidayHtml}</div>
                 ${schedulesHtml}
               </div>
               ${badgesHtml}
@@ -5128,6 +5148,19 @@
         // --- 상단 패널: 선택한 날짜의 캘린더 일정 ---
         const dateTitleEl = document.getElementById('officeDateTitle');
         if (dateTitleEl) dateTitleEl.textContent = fullDateLabel;
+        const holidayBadgeEl = document.getElementById('officeHolidayBadge');
+        if (holidayBadgeEl) {
+          const selectedHoliday = window.MinsokHolidays && typeof window.MinsokHolidays.getHolidayInfo === 'function'
+            ? window.MinsokHolidays.getHolidayInfo(selectedKey)
+            : null;
+          if (selectedHoliday) {
+            holidayBadgeEl.textContent = selectedHoliday.fullName;
+            holidayBadgeEl.classList.remove('hidden');
+          } else {
+            holidayBadgeEl.textContent = '';
+            holidayBadgeEl.classList.add('hidden');
+          }
+        }
 
         const daySchedules = (state.calendarSchedules[selectedKey] || []).slice().sort(function (a, b) {
           const at = a.time || '99:99';
@@ -5973,6 +6006,10 @@
         const todayKey = getDateKey();
         titleEl.textContent = `${year}년 ${month + 1}월`;
 
+        if (window.MinsokHolidays && typeof window.MinsokHolidays.ensureYearsForMonth === 'function') {
+          window.MinsokHolidays.ensureYearsForMonth(year, month);
+        }
+
         const firstDay = new Date(year, month, 1);
         const startWeekday = firstDay.getDay();
         const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -5986,6 +6023,9 @@
           const isToday = cellKey === todayKey;
           const isSelected = cellKey === state.leaveSelectedDate;
           const dow = cellDate.getDay();
+          const holiday = window.MinsokHolidays && typeof window.MinsokHolidays.getHolidayInfo === 'function'
+            ? window.MinsokHolidays.getHolidayInfo(cellKey)
+            : null;
 
           const dayLeaves = (state.annualLeaves || []).filter(function (lv) {
             const s = lv.startDate || '';
@@ -5994,14 +6034,19 @@
           });
 
           let dayNumColor = isCurrentMonth ? 'text-slate-700' : 'text-slate-300';
-          if (isCurrentMonth && dow === 0) dayNumColor = 'text-red-500';
+          if (isCurrentMonth && (dow === 0 || holiday)) dayNumColor = 'text-red-500';
+          if (!isCurrentMonth && holiday) dayNumColor = 'text-red-300';
 
           const dayNumHtml = isToday
-            ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#B30E2A] text-white text-[11px] font-extrabold tabular-nums">${cellDate.getDate()}</span>`
-            : `<span class="text-[11px] font-bold tabular-nums ${dayNumColor}">${cellDate.getDate()}</span>`;
+            ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#B30E2A] text-white text-[11px] font-extrabold tabular-nums shrink-0">${cellDate.getDate()}</span>`
+            : `<span class="text-[11px] font-bold tabular-nums shrink-0 ${dayNumColor}">${cellDate.getDate()}</span>`;
 
           const countTag = dayLeaves.length >= 2
             ? `<span class="px-1 py-0.5 rounded text-[8.5px] sm:text-[9px] font-extrabold leading-none tabular-nums whitespace-nowrap shrink-0 ${dayLeaves.length >= 4 ? 'bg-rose-100 text-[#B30E2A]' : 'bg-slate-100 text-slate-500'}">${dayLeaves.length}명</span>`
+            : '';
+
+          const holidayTag = holiday
+            ? `<div class="mt-0.5 text-[8.5px] sm:text-[9.5px] tracking-tighter sm:tracking-normal font-bold ${isCurrentMonth ? 'text-red-500' : 'text-red-300'} truncate leading-tight" title="${escapeHtml(holiday.fullName)}">${escapeHtml(holiday.shortName)}</div>`
             : '';
 
           const nowForCal = new Date();
@@ -6020,7 +6065,8 @@
           html += `
             <div data-leave-cal-date="${cellKey}" class="relative min-h-[68px] sm:min-h-[82px] p-0.5 sm:p-1 border-r border-b border-slate-100 cursor-pointer transition ${cellBg}">
               <div class="flex items-center justify-between gap-0.5">${dayNumHtml}${countTag}</div>
-              <div class="mt-1">${pillsHtml}</div>
+              ${holidayTag}
+              <div class="mt-0.5">${pillsHtml}</div>
             </div>
           `;
         }
@@ -6116,7 +6162,10 @@
           if (state.leaveFilter === 'date') {
             const sd = parseDateKey(selectedKey);
             const wk = WEEKDAYS_KO[sd.getDay()];
-            shareTitleEl.textContent = `${sd.getMonth() + 1}/${sd.getDate()}(${wk}) 연차자 · ${filtered.length}명`;
+            const selectedHoliday = window.MinsokHolidays && typeof window.MinsokHolidays.getHolidayInfo === 'function'
+              ? window.MinsokHolidays.getHolidayInfo(selectedKey)
+              : null;
+            shareTitleEl.innerHTML = `${sd.getMonth() + 1}/${sd.getDate()}(${wk})${selectedHoliday ? ` <span class="text-red-500 font-extrabold">${escapeHtml(selectedHoliday.fullName)}</span>` : ''} 연차자 · ${filtered.length}명`;
           } else if (state.leaveFilter === 'month') {
             shareTitleEl.textContent = `${state.leaveCalMonth + 1}월 전체 연차 · ${filtered.length}건`;
           } else {
@@ -9844,6 +9893,21 @@
         if (window.MinsokUpdates && typeof window.MinsokUpdates.init === 'function') {
           window.MinsokUpdates.init();
         }
+        if (window.MinsokHolidays && typeof window.MinsokHolidays.onUpdate === 'function') {
+          window.MinsokHolidays.onUpdate(function () {
+            const curUser = getCurrentUser();
+            if (!curUser) return;
+            renderCalendar();
+            renderOfficeAndFieldPosts(curUser);
+            const lm = document.getElementById('leaveModal');
+            if (lm && !lm.classList.contains('hidden')) {
+              renderLeaveModal();
+            }
+          });
+          const curYear = new Date().getFullYear();
+          window.MinsokHolidays.ensureYear(curYear);
+          window.MinsokHolidays.ensureYear(curYear + 1);
+        }
 
         updateHeaderClockAndMidnightCheck();
         setInterval(updateHeaderClockAndMidnightCheck, 1000);
@@ -9860,5 +9924,7 @@
   <script src="/returns.js?v=20261204-4"></script>
   <!-- 업데이트 소식 안내 모듈 -->
   <script src="/updates.js?v=20261217-1"></script>
+  <!-- 대한민국 공휴일 자동 연동 모듈 -->
+  <script src="/holidays.js?v=20261222-1"></script>
 </body>
 </html>
