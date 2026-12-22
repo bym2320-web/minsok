@@ -389,8 +389,85 @@
     cell.border = Object.assign({}, cell.border || {}, styleObj);
   }
 
+  function formatMeatCheckText(meatType) {
+    const isHanwoo = meatType === '한우';
+    const isHandon = meatType === '한돈';
+    return `${isHanwoo ? '☑' : '☐'} 한우    ${isHandon ? '☑' : '☐'} 한돈`;
+  }
+
+  function formatChannelCheckText(channel) {
+    const isKakao = channel === '카카오채널';
+    const isPhone = channel === '전화';
+    return `${isKakao ? '☑' : '☐'} 카카오채널    ${isPhone ? '☑' : '☐'} 전화`;
+  }
+
+  // 사진 비율을 유지하면서 주어진 영역 안에 여백 낭비 없이 가장 콤팩트하게 배치할 위치 계산
+  function computeCompactPhotoLayout(sizes, boxW, boxH, padOuter, gap) {
+    const count = sizes.length;
+    if (count === 0) return [];
+    const candidatesMap = {
+      1: [[1, 1]],
+      2: [[2, 1], [1, 2]],
+      3: [[3, 1], [2, 2], [1, 3]],
+      4: [[2, 2], [4, 1]],
+      5: [[3, 2], [2, 3]],
+      6: [[3, 2], [2, 3]]
+    };
+    const candidates = candidatesMap[count] || [[3, 2]];
+    let best = candidates[0];
+    let bestArea = -1;
+
+    candidates.forEach(function (pair) {
+      const cols = pair[0];
+      const rows = pair[1];
+      const slotW = (boxW - padOuter * 2 - gap * (cols - 1)) / cols;
+      const slotH = (boxH - padOuter * 2 - gap * (rows - 1)) / rows;
+      if (slotW <= 0 || slotH <= 0) return;
+      let area = 0;
+      for (let i = 0; i < count; i++) {
+        const nat = sizes[i];
+        const sc = Math.min(slotW / nat.width, slotH / nat.height);
+        area += (nat.width * sc) * (nat.height * sc);
+      }
+      if (area > bestArea) {
+        bestArea = area;
+        best = pair;
+      }
+    });
+
+    const gridCols = best[0];
+    const gridRows = best[1];
+    const slotW = (boxW - padOuter * 2 - gap * (gridCols - 1)) / gridCols;
+    const slotH = (boxH - padOuter * 2 - gap * (gridRows - 1)) / gridRows;
+    const rects = [];
+
+    for (let i = 0; i < count; i++) {
+      const nat = sizes[i];
+      const sc = Math.min(slotW / nat.width, slotH / nat.height);
+      const drawW = Math.max(10, nat.width * sc);
+      const drawH = Math.max(10, nat.height * sc);
+
+      const gr = Math.floor(i / gridCols);
+      const gc = i % gridCols;
+      const isLastRow = gr === gridRows - 1;
+      const rowCount = isLastRow ? (count - gr * gridCols) : gridCols;
+      const rowStartX = padOuter + ((gridCols - rowCount) * (slotW + gap)) / 2;
+
+      const slotLeft = rowStartX + gc * (slotW + gap);
+      const slotTop = padOuter + gr * (slotH + gap);
+      rects.push({
+        x: slotLeft + (slotW - drawW) / 2,
+        y: slotTop + (slotH - drawH) / 2,
+        w: drawW,
+        h: drawH
+      });
+    }
+    return rects;
+  }
+
   async function generateComplaintExcel(formData, photoDataUrls) {
     const ExcelJS = await ensureExcelJsLoaded();
+    const isOfficeMode = formData.kind !== 'field';
     const workbook = new ExcelJS.Workbook();
     workbook.creator = '민속 반품관리';
     workbook.created = new Date();
@@ -407,7 +484,7 @@
       }
     });
 
-    // 열 너비 설정 (A: 여백, B: 항목명, C~G: 본문, H~J: 결재란)
+    // 열 너비 설정 (A: 여백, B: 항목명, C~F: 본문/구분값, G: 간격, H~J: 결재란)
     const colWidths = [3, 21, 11, 11, 11, 11, 11, 5, 12, 13];
     colWidths.forEach(function (w, i) {
       ws.getColumn(i + 1).width = w;
@@ -416,9 +493,9 @@
     // 행 높이 설정
     ws.getRow(1).height = 38;
     ws.getRow(2).height = 10;
-    ws.getRow(3).height = 22;
-    ws.getRow(4).height = 25;
-    ws.getRow(5).height = 25;
+    ws.getRow(3).height = 24;
+    ws.getRow(4).height = 24;
+    ws.getRow(5).height = 22;
     for (let r = 6; r <= 11; r++) {
       ws.getRow(r).height = 30;
     }
@@ -437,14 +514,50 @@
     // 1. 제목 (B1:J1)
     ws.mergeCells('B1:J1');
     const titleCell = ws.getCell('B1');
-    titleCell.value = '고객불만접수 처리대장';
+    titleCell.value = isOfficeMode ? '고객불만 접수대장' : '고객불만접수 처리대장';
     titleCell.font = { name: '맑은 고딕', size: 18, bold: true, color: { argb: 'FF0F172A' } };
     titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
     for (let c = 2; c <= 10; c++) {
       applyCellBorder(ws.getCell(1, c), { bottom: { style: 'double', color: { argb: 'FF0F172A' } } });
     }
 
-    // 2. 결재란 (H3:J5)
+    // 2-1. 결재란 왼쪽 구분 / 접수경로 표 (B3:F4)
+    const metaRows = [];
+    if (isOfficeMode) {
+      metaRows.push(['구분', formatMeatCheckText(formData.meatType)]);
+      metaRows.push(['접수경로', formatChannelCheckText(formData.channel)]);
+    } else if (formData.meatType) {
+      metaRows.push(['구분', formatMeatCheckText(formData.meatType)]);
+    }
+    if (metaRows.length > 0) {
+      const startMetaRow = 3;
+      const endMetaRow = startMetaRow + metaRows.length - 1;
+      metaRows.forEach(function (pair, idx) {
+        const r = startMetaRow + idx;
+        ws.mergeCells(r, 3, r, 6);
+        const lbl = ws.getCell(r, 2);
+        lbl.value = pair[0];
+        lbl.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF111827' } };
+        lbl.alignment = { horizontal: 'center', vertical: 'middle' };
+        lbl.fill = labelFill;
+
+        const val = ws.getCell(r, 3);
+        val.value = pair[1];
+        val.font = { name: '맑은 고딕', size: 10.5, bold: true, color: { argb: 'FF0F172A' } };
+        val.alignment = { horizontal: 'center', vertical: 'middle' };
+
+        for (let c = 2; c <= 6; c++) {
+          ws.getCell(r, c).border = {
+            top: r === startMetaRow ? medSide : thinSide,
+            bottom: r === endMetaRow ? medSide : thinSide,
+            left: c === 2 ? medSide : thinSide,
+            right: c === 6 ? medSide : thinSide
+          };
+        }
+      });
+    }
+
+    // 2-2. 결재란 (H3:J5)
     ws.mergeCells('H3:H5');
     ws.mergeCells('I4:I5');
     ws.mergeCells('J4:J5');
@@ -480,11 +593,11 @@
 
     // 3. 본문 6개 항목 (6~11행)
     const rowsData = [
-      ['반품일', formData.returnDate || ''],
+      [isOfficeMode ? '접수일' : '반품일', formData.returnDate || ''],
       ['제품명 및 중량', formData.productAndWeight || ''],
       ['거래처명', formData.vendor || ''],
       ['제품생산일', formData.prodDate || ''],
-      ['원인 및 제품상태', formData.reason || ''],
+      [isOfficeMode ? '사유 및 제품상태' : '원인 및 제품상태', formData.reason || ''],
       ['조치내용', formData.action || '']
     ];
 
@@ -530,23 +643,23 @@
       }
     }
 
-    // 5. 선택된 사진들을 C12:J27 영역 안에 비율 유지해 깔끔하게 배치
+    // 5. 선택된 사진들을 C12:J27 영역 안에 비율 유지해 콤팩트하게 딱 맞게 배치 (two-cell anchor)
     const validPhotos = (photoDataUrls || []).filter(function (u) {
       return typeof u === 'string' && u.startsWith('data:image/');
     }).slice(0, 6);
 
     if (validPhotos.length > 0) {
-      const photoColsPx = colWidths.slice(2).map(function (w) { return w * 7.5; });
-      const totalBoxW = photoColsPx.reduce(function (a, b) { return a + b; }, 0); // ~637px
+      const photoColsPx = colWidths.slice(2).map(function (w) { return Math.round(w * 7 + 5); });
+      const totalBoxW = photoColsPx.reduce(function (a, b) { return a + b; }, 0); // ~635px
       const rowPx = PHOTO_ROW_PT * (96 / 72); // 32px per row
       const totalBoxH = (PHOTO_END_ROW - PHOTO_START_ROW + 1) * rowPx; // ~512px
 
       const pxToCol = function (xPx) {
-        let rem = Math.max(0, xPx);
+        let rem = Math.max(0, Math.min(totalBoxW, xPx));
         let colIdx = 2; // Col C (0-based)
         for (let i = 0; i < photoColsPx.length; i++) {
           if (rem <= photoColsPx[i] || i === photoColsPx.length - 1) {
-            return colIdx + Math.min(0.99, rem / photoColsPx[i]);
+            return colIdx + Math.min(0.995, rem / photoColsPx[i]);
           }
           rem -= photoColsPx[i];
           colIdx++;
@@ -554,18 +667,12 @@
         return colIdx;
       };
       const pxToRow = function (yPx) {
-        return (PHOTO_START_ROW - 1) + (Math.max(0, yPx) / rowPx);
+        const clamped = Math.max(0, Math.min(totalBoxH - 1, yPx));
+        return (PHOTO_START_ROW - 1) + (clamped / rowPx);
       };
 
-      const count = validPhotos.length;
-      const gridCols = count === 1 ? 1 : (count <= 4 ? 2 : 3);
-      const gridRows = count <= 2 ? 1 : 2;
-      const padOuter = 14;
-      const gap = 12;
-      const slotW = (totalBoxW - padOuter * 2 - gap * (gridCols - 1)) / gridCols;
-      const slotH = (totalBoxH - padOuter * 2 - gap * (gridRows - 1)) / gridRows;
-
       const sizes = await Promise.all(validPhotos.map(getImageNaturalSize));
+      const rects = computeCompactPhotoLayout(sizes, totalBoxW, totalBoxH, 10, 8);
 
       for (let i = 0; i < validPhotos.length; i++) {
         const dataUrl = validPhotos[i];
@@ -574,26 +681,16 @@
         const base64Part = dataUrl.split(',')[1] || '';
         if (!base64Part) continue;
 
-        const nat = sizes[i];
-        const scale = Math.min(slotW / nat.width, slotH / nat.height);
-        const drawW = Math.max(40, Math.round(nat.width * scale));
-        const drawH = Math.max(40, Math.round(nat.height * scale));
-
-        const gc = i % gridCols;
-        const gr = Math.floor(i / gridCols);
-        const slotLeft = padOuter + gc * (slotW + gap);
-        const slotTop = padOuter + gr * (slotH + gap);
-        const offsetX = slotLeft + (slotW - drawW) / 2;
-        const offsetY = slotTop + (slotH - drawH) / 2;
-
+        const rect = rects[i];
         const imgId = workbook.addImage({
           base64: base64Part,
           extension: ext
         });
 
         ws.addImage(imgId, {
-          tl: { col: pxToCol(offsetX), row: pxToRow(offsetY) },
-          ext: { width: drawW, height: drawH }
+          tl: { col: pxToCol(rect.x), row: pxToRow(rect.y) },
+          br: { col: pxToCol(rect.x + rect.w), row: pxToRow(rect.y + rect.h) },
+          editAs: 'oneCell'
         });
       }
     }
@@ -605,7 +702,8 @@
     const safeVendor = String(formData.vendor || '반품').replace(/[\\/:*?"<>|]/g, '_').trim() || '반품';
     const meatPrefix = formData.meatType ? `_${formData.meatType}` : '';
     const datePart = String(formData.returnDate || formatFullDateDot(getTodayKey())).replace(/[\\/:*?"<>|]/g, '.');
-    const fileName = `고객불만접수_처리대장${meatPrefix}_${safeVendor}_${datePart}.xlsx`;
+    const filePrefix = isOfficeMode ? '고객불만_접수대장' : '고객불만접수_처리대장';
+    const fileName = `${filePrefix}${meatPrefix}_${safeVendor}_${datePart}.xlsx`;
 
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -620,8 +718,252 @@
     return fileName;
   }
 
+  // 고객불만 접수대장 / 처리대장 A4 1장 바로 인쇄 (엑셀 양식 그대로 + 사진 콤팩트 배치)
+  async function printComplaintSheet(formData, photoDataUrls) {
+    const isOfficeMode = formData.kind !== 'field';
+    const docTitle = isOfficeMode ? '고객불만 접수대장' : '고객불만접수 처리대장';
+    const validPhotos = (photoDataUrls || []).filter(function (u) {
+      return typeof u === 'string' && u.startsWith('data:image/');
+    }).slice(0, 6);
+
+    const boxWMm = 142;
+    const boxHMm = 136;
+    let photoItemsHtml = '';
+    if (validPhotos.length > 0) {
+      const sizes = await Promise.all(validPhotos.map(getImageNaturalSize));
+      const rects = computeCompactPhotoLayout(sizes, boxWMm, boxHMm, 3, 2.5);
+      photoItemsHtml = validPhotos.map(function (src, idx) {
+        const r = rects[idx];
+        return `<img src="${src}" alt="첨부사진 ${idx + 1}" style="position:absolute;left:${r.x.toFixed(2)}mm;top:${r.y.toFixed(2)}mm;width:${r.w.toFixed(2)}mm;height:${r.h.toFixed(2)}mm;object-fit:contain;" />`;
+      }).join('');
+    }
+
+    const metaTableHtml = isOfficeMode
+      ? `
+        <table class="meta-table">
+          <tr>
+            <th>구분</th>
+            <td>${esc(formatMeatCheckText(formData.meatType))}</td>
+          </tr>
+          <tr>
+            <th>접수경로</th>
+            <td>${esc(formatChannelCheckText(formData.channel))}</td>
+          </tr>
+        </table>
+      `
+      : (formData.meatType
+          ? `
+            <table class="meta-table">
+              <tr>
+                <th>구분</th>
+                <td>${esc(formatMeatCheckText(formData.meatType))}</td>
+              </tr>
+            </table>
+          `
+          : '<div></div>');
+
+    const rowsHtml = [
+      [isOfficeMode ? '접수일' : '반품일', formData.returnDate || ''],
+      ['제품명 및 중량', formData.productAndWeight || ''],
+      ['거래처명', formData.vendor || ''],
+      ['제품생산일', formData.prodDate || ''],
+      [isOfficeMode ? '사유 및 제품상태' : '원인 및 제품상태', formData.reason || ''],
+      ['조치내용', formData.action || '']
+    ].map(function (pair) {
+      return `
+        <tr>
+          <th>${esc(pair[0])}</th>
+          <td class="val-cell">${esc(pair[1])}</td>
+        </tr>
+      `;
+    }).join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<title>${esc(docTitle)}</title>
+<style>
+  @page { size: A4 portrait; margin: 12mm 14mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0;
+    color: #0F172A;
+    font-family: 'Malgun Gothic', '맑은 고딕', 'Apple SD Gothic Neo', sans-serif;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .sheet {
+    width: 100%;
+    max-width: 182mm;
+    margin: 0 auto;
+  }
+  .title-box {
+    text-align: center;
+    font-size: 19pt;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    padding: 2mm 0 3.5mm;
+    border-bottom: 3.5px double #0F172A;
+    margin-bottom: 4mm;
+  }
+  .top-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6mm;
+    margin-bottom: 4mm;
+  }
+  .meta-table {
+    border-collapse: collapse;
+    border: 1.5px solid #0F172A;
+    font-size: 9.5pt;
+  }
+  .meta-table th {
+    width: 24mm;
+    background: #F3F4F6;
+    border: 1px solid #334155;
+    padding: 2mm 2.5mm;
+    text-align: center;
+    font-weight: 700;
+  }
+  .meta-table td {
+    min-width: 62mm;
+    border: 1px solid #334155;
+    padding: 2mm 4mm;
+    text-align: center;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .sign-table {
+    border-collapse: collapse;
+    border: 1.5px solid #0F172A;
+    font-size: 9pt;
+  }
+  .sign-table th {
+    background: #F3F4F6;
+    border: 1px solid #334155;
+    font-weight: 700;
+    text-align: center;
+    padding: 1.5mm 2.5mm;
+  }
+  .sign-table td {
+    border: 1px solid #334155;
+    width: 22mm;
+    height: 13mm;
+  }
+  .sign-table .sign-vert {
+    width: 9mm;
+    line-height: 1.5;
+  }
+  .main-table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1.6px solid #0F172A;
+    table-layout: fixed;
+    font-size: 10.5pt;
+  }
+  .main-table th {
+    width: 38mm;
+    background: #F3F4F6;
+    border: 1px solid #334155;
+    text-align: center;
+    font-weight: 700;
+    padding: 2.8mm 2mm;
+    vertical-align: middle;
+  }
+  .main-table td.val-cell {
+    border: 1px solid #334155;
+    padding: 2.8mm 4mm;
+    vertical-align: middle;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    line-height: 1.4;
+    height: 10.5mm;
+  }
+  .photo-cell {
+    border: 1px solid #334155;
+    padding: 0;
+    vertical-align: top;
+    height: ${boxHMm}mm;
+  }
+  .photo-stage {
+    position: relative;
+    width: ${boxWMm}mm;
+    height: ${boxHMm}mm;
+    margin: 0 auto;
+    overflow: hidden;
+  }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="title-box">${esc(docTitle)}</div>
+    <div class="top-row">
+      ${metaTableHtml}
+      <table class="sign-table">
+        <tr>
+          <th rowspan="2" class="sign-vert">결<br/>재</th>
+          <th>담당</th>
+          <th>HACCP팀장</th>
+        </tr>
+        <tr>
+          <td></td>
+          <td></td>
+        </tr>
+      </table>
+    </div>
+    <table class="main-table">
+      ${rowsHtml}
+      <tr>
+        <th>사진첨부</th>
+        <td class="photo-cell">
+          <div class="photo-stage">${photoItemsHtml}</div>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>`;
+
+    let iframe = document.getElementById('retComplaintPrintFrame');
+    if (iframe) iframe.remove();
+    iframe = document.createElement('iframe');
+    iframe.id = 'retComplaintPrintFrame';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    const imgs = Array.from(doc.querySelectorAll('img'));
+    await Promise.all(imgs.map(function (im) {
+      if (im.complete) return Promise.resolve();
+      return new Promise(function (resolve) {
+        im.onload = resolve;
+        im.onerror = resolve;
+        setTimeout(resolve, 1500);
+      });
+    }));
+
+    setTimeout(function () {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    }, 150);
+  }
+
   let currentExcelModalItem = null;
   let currentExcelModalPhotos = [];
+  let currentExcelMeatType = '한우';
+  let currentExcelChannel = '카카오채널';
 
   function openExcelExportModal(item) {
     if (!item) return;
@@ -630,6 +972,9 @@
     const showWithPhotos = function (photoList) {
       currentExcelModalItem = item;
       currentExcelModalPhotos = Array.isArray(photoList) ? photoList.slice() : [];
+      const isOfficeItem = item.kind !== 'field';
+      currentExcelMeatType = item.meatType === '한돈' ? '한돈' : (item.meatType === '한우' ? '한우' : '');
+      currentExcelChannel = item.channel === '전화' ? '전화' : '카카오채널';
 
       let modal = document.getElementById('retExcelExportModal');
       if (!modal) {
@@ -640,21 +985,37 @@
           <form id="retExcelExportForm" class="w-full max-w-[540px] max-h-[92vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden" novalidate>
             <div class="px-5 py-3.5 border-b border-slate-100 flex items-start justify-between gap-2 shrink-0">
               <div>
-                <h3 class="text-base font-extrabold text-slate-900">📊 고객불만접수 처리대장 엑셀 변환</h3>
-                <p class="text-[11px] font-semibold text-slate-500 mt-0.5">아래 내용을 확인·보완한 뒤 사진이 포함된 엑셀(.xlsx) 파일로 다운로드합니다.</p>
+                <h3 id="retExcelModalHeading" class="text-base font-extrabold text-slate-900">📊 고객불만 접수대장 엑셀 · 인쇄</h3>
+                <p class="text-[11px] font-semibold text-slate-500 mt-0.5">아래 내용을 확인·보완한 뒤 엑셀(.xlsx) 저장 또는 바로 인쇄할 수 있습니다.</p>
               </div>
               <button type="button" id="retExcelCloseX" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer shrink-0">✕</button>
             </div>
 
             <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
-              <!-- 엑셀 양식 상단 미리보기 (제목 + 결재란) -->
+              <!-- 엑셀 양식 상단 미리보기 (제목 + 구분/접수경로 + 결재란) -->
               <div class="rounded-2xl border border-slate-300 bg-slate-50/70 p-3 space-y-2">
                 <div class="text-center pb-1.5 border-b-2 border-slate-800">
-                  <span class="text-sm font-extrabold tracking-wide text-slate-900">고객불만접수 처리대장</span>
+                  <span id="retExcelSheetTitlePreview" class="text-sm font-extrabold tracking-wide text-slate-900">고객불만 접수대장</span>
                   <span id="retExcelMeatBadgeSlot" class="ml-1.5 align-middle"></span>
                 </div>
-                <div class="flex justify-end">
-                  <table class="border-collapse text-[10px] font-bold text-slate-700 bg-white">
+                <div class="flex items-start justify-between gap-2 flex-wrap">
+                  <div id="retExcelMetaPreviewBox" class="space-y-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-[10px] font-extrabold text-slate-500 w-11">구분</span>
+                      <div class="inline-flex rounded-lg bg-white border border-slate-200 p-0.5 gap-0.5">
+                        <button type="button" data-ret-excel-meat="한우" class="px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition">한우</button>
+                        <button type="button" data-ret-excel-meat="한돈" class="px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition">한돈</button>
+                      </div>
+                    </div>
+                    <div id="retExcelChannelRow" class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-[10px] font-extrabold text-slate-500 w-11">접수경로</span>
+                      <div class="inline-flex rounded-lg bg-white border border-slate-200 p-0.5 gap-0.5">
+                        <button type="button" data-ret-excel-channel="카카오채널" class="px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition">카카오채널</button>
+                        <button type="button" data-ret-excel-channel="전화" class="px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition">전화</button>
+                      </div>
+                    </div>
+                  </div>
+                  <table class="border-collapse text-[10px] font-bold text-slate-700 bg-white shrink-0">
                     <tr>
                       <td rowspan="2" class="border border-slate-400 bg-slate-100 px-1.5 py-1 text-center leading-tight">결<br/>재</td>
                       <td class="border border-slate-400 bg-slate-100 px-3 py-0.5 text-center">담당</td>
@@ -672,12 +1033,12 @@
               <div class="space-y-2.5">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label for="retExcelReturnDate" class="block text-[11px] font-extrabold text-slate-700 mb-1">반품일</label>
-                    <input id="retExcelReturnDate" type="text" placeholder="예: 2026.12.02" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-600 outline-none text-xs sm:text-sm font-bold" />
+                    <label id="retExcelDateLabel" for="retExcelReturnDate" class="block text-[11px] font-extrabold text-slate-700 mb-1">접수일</label>
+                    <input id="retExcelReturnDate" type="text" placeholder="예: 2026.12.22" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-600 outline-none text-xs sm:text-sm font-bold" />
                   </div>
                   <div>
                     <label for="retExcelProdDate" class="block text-[11px] font-extrabold text-slate-700 mb-1">제품생산일 <span class="text-slate-400 font-normal">(라벨 확인 후 입력)</span></label>
-                    <input id="retExcelProdDate" type="text" placeholder="예: 2026.11.28" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-600 outline-none text-xs sm:text-sm font-bold" />
+                    <input id="retExcelProdDate" type="text" placeholder="예: 2026.12.18" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-600 outline-none text-xs sm:text-sm font-bold" />
                   </div>
                 </div>
 
@@ -693,12 +1054,12 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label for="retExcelReason" class="block text-[11px] font-extrabold text-slate-700 mb-1">원인 및 제품상태</label>
+                    <label id="retExcelReasonLabel" for="retExcelReason" class="block text-[11px] font-extrabold text-slate-700 mb-1">사유 및 제품상태</label>
                     <input id="retExcelReason" type="text" placeholder="예: 갈변, 근염, 농, 과지방" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-600 outline-none text-xs sm:text-sm font-bold" />
                   </div>
                   <div>
                     <label for="retExcelAction" class="block text-[11px] font-extrabold text-slate-700 mb-1">조치내용</label>
-                    <input id="retExcelAction" type="text" placeholder="예: 현장 폐기, 반품 폐기" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-600 outline-none text-xs sm:text-sm font-bold" />
+                    <input id="retExcelAction" type="text" placeholder="예: 현장 폐기, 반품 폐기, 쿠폰 발행" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-emerald-600 outline-none text-xs sm:text-sm font-bold" />
                   </div>
                 </div>
               </div>
@@ -706,7 +1067,7 @@
               <!-- 첨부 사진 선택 영역 -->
               <div class="space-y-1.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-extrabold text-slate-700">📷 엑셀에 첨부할 사진 선택</span>
+                  <span class="text-[11px] font-extrabold text-slate-700">📷 엑셀·인쇄에 첨부할 사진 선택</span>
                   <span id="retExcelPhotoCountInfo" class="text-[11px] font-bold text-emerald-700"></span>
                 </div>
                 <div id="retExcelPhotoGrid" class="grid grid-cols-3 gap-2"></div>
@@ -715,8 +1076,9 @@
               <p id="retExcelError" class="hidden text-xs font-bold text-red-600"></p>
             </div>
 
-            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
-              <button type="button" id="retExcelCancelBtn" class="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-extrabold cursor-pointer transition">취소</button>
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2 flex-wrap shrink-0">
+              <button type="button" id="retExcelCancelBtn" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-extrabold cursor-pointer transition">취소</button>
+              <button type="button" id="retExcelPrintBtn" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-extrabold shadow-sm cursor-pointer transition">🖨️ 바로 인쇄</button>
               <button type="submit" id="retExcelDownloadBtn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm cursor-pointer transition">📥 엑셀(.xlsx) 다운로드</button>
             </div>
           </form>
@@ -728,10 +1090,72 @@
           currentExcelModalItem = null;
           currentExcelModalPhotos = [];
         };
+
+        const syncExcelToggleButtons = function () {
+          modal.querySelectorAll('[data-ret-excel-meat]').forEach(function (btn) {
+            const active = btn.dataset.retExcelMeat === currentExcelMeatType;
+            btn.className = 'px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition ' +
+              (active ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900');
+          });
+          modal.querySelectorAll('[data-ret-excel-channel]').forEach(function (btn) {
+            const active = btn.dataset.retExcelChannel === currentExcelChannel;
+            btn.className = 'px-2 py-0.5 rounded-md text-[10.5px] font-extrabold cursor-pointer transition ' +
+              (active ? 'bg-[#B30E2A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900');
+          });
+          modal.querySelector('#retExcelMeatBadgeSlot').innerHTML = renderMeatTypeBadge(currentExcelMeatType);
+        };
+        modal._syncExcelToggleButtons = syncExcelToggleButtons;
+
+        const collectExcelFormData = function () {
+          const targetItem = currentExcelModalItem;
+          const formData = {
+            kind: targetItem && targetItem.kind === 'field' ? 'field' : 'office',
+            meatType: currentExcelMeatType || '',
+            channel: currentExcelChannel || '카카오채널',
+            returnDate: modal.querySelector('#retExcelReturnDate').value.trim(),
+            productAndWeight: modal.querySelector('#retExcelProduct').value.trim(),
+            vendor: modal.querySelector('#retExcelVendor').value.trim(),
+            prodDate: modal.querySelector('#retExcelProdDate').value.trim(),
+            reason: modal.querySelector('#retExcelReason').value.trim(),
+            action: modal.querySelector('#retExcelAction').value.trim()
+          };
+          const selectedUrls = [];
+          modal.querySelectorAll('[data-ret-excel-photo-chk]').forEach(function (chk) {
+            if (chk.checked) {
+              const idx = Number(chk.dataset.retExcelPhotoChk);
+              if (currentExcelModalPhotos[idx]) selectedUrls.push(currentExcelModalPhotos[idx]);
+            }
+          });
+          return { formData: formData, selectedUrls: selectedUrls };
+        };
+
+        const saveExcelMemoFields = function (targetItem, formData) {
+          const bridge = getBridge();
+          const db = bridge ? bridge.getDb() : null;
+          if (db && targetItem && targetItem.id) {
+            db.collection(COLLECTION).doc(targetItem.id).update({
+              excelProduct: formData.productAndWeight,
+              excelProdDate: formData.prodDate
+            }).catch(function () {});
+          }
+        };
+
         modal.querySelector('#retExcelCloseX').addEventListener('click', closeModal);
         modal.querySelector('#retExcelCancelBtn').addEventListener('click', closeModal);
         modal.addEventListener('click', function (e) {
           if (e.target === modal) closeModal();
+        });
+        modal.querySelectorAll('[data-ret-excel-meat]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            currentExcelMeatType = btn.dataset.retExcelMeat;
+            syncExcelToggleButtons();
+          });
+        });
+        modal.querySelectorAll('[data-ret-excel-channel]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            currentExcelChannel = btn.dataset.retExcelChannel;
+            syncExcelToggleButtons();
+          });
         });
         modal.querySelector('#retExcelPhotoGrid').addEventListener('change', function (e) {
           if (!e.target || e.target.dataset.retExcelPhotoChk == null) return;
@@ -746,6 +1170,34 @@
           if (infoEl) infoEl.textContent = `총 ${currentExcelModalPhotos.length}장 중 ${checkedCount}장 선택`;
         });
 
+        modal.querySelector('#retExcelPrintBtn').addEventListener('click', function () {
+          if (!currentExcelModalItem) return;
+          const targetItem = currentExcelModalItem;
+          const prtBtn = modal.querySelector('#retExcelPrintBtn');
+          const errEl = modal.querySelector('#retExcelError');
+          if (errEl) errEl.classList.add('hidden');
+          const collected = collectExcelFormData();
+          saveExcelMemoFields(targetItem, collected.formData);
+          if (prtBtn) {
+            prtBtn.disabled = true;
+            prtBtn.textContent = '⏳ 인쇄 준비 중...';
+          }
+          printComplaintSheet(collected.formData, collected.selectedUrls)
+            .catch(function (err) {
+              console.error('접수대장 인쇄 오류:', err);
+              if (errEl) {
+                errEl.textContent = '인쇄 화면을 준비하는 중 오류가 발생했습니다.';
+                errEl.classList.remove('hidden');
+              }
+            })
+            .finally(function () {
+              if (prtBtn) {
+                prtBtn.disabled = false;
+                prtBtn.textContent = '🖨️ 바로 인쇄';
+              }
+            });
+        });
+
         modal.querySelector('#retExcelExportForm').addEventListener('submit', function (e) {
           e.preventDefault();
           if (!currentExcelModalItem) return;
@@ -755,23 +1207,9 @@
           const errEl = modal.querySelector('#retExcelError');
           if (errEl) errEl.classList.add('hidden');
 
-          const formData = {
-            meatType: targetItem.meatType || '',
-            returnDate: modal.querySelector('#retExcelReturnDate').value.trim(),
-            productAndWeight: modal.querySelector('#retExcelProduct').value.trim(),
-            vendor: modal.querySelector('#retExcelVendor').value.trim(),
-            prodDate: modal.querySelector('#retExcelProdDate').value.trim(),
-            reason: modal.querySelector('#retExcelReason').value.trim(),
-            action: modal.querySelector('#retExcelAction').value.trim()
-          };
-
-          const selectedUrls = [];
-          modal.querySelectorAll('[data-ret-excel-photo-chk]').forEach(function (chk) {
-            if (chk.checked) {
-              const idx = Number(chk.dataset.retExcelPhotoChk);
-              if (currentExcelModalPhotos[idx]) selectedUrls.push(currentExcelModalPhotos[idx]);
-            }
-          });
+          const collected = collectExcelFormData();
+          const formData = collected.formData;
+          const selectedUrls = collected.selectedUrls;
 
           if (dlBtn) {
             dlBtn.disabled = true;
@@ -780,14 +1218,7 @@
 
           generateComplaintExcel(formData, selectedUrls)
             .then(function (fileName) {
-              // 다음 변환 시 편하도록 제품명·생산일을 조용히 기억
-              const db = bridge ? bridge.getDb() : null;
-              if (db && targetItem.id) {
-                db.collection(COLLECTION).doc(targetItem.id).update({
-                  excelProduct: formData.productAndWeight,
-                  excelProdDate: formData.prodDate
-                }).catch(function () {});
-              }
+              saveExcelMemoFields(targetItem, formData);
               if (bridge) bridge.showToast(`엑셀 파일이 다운로드되었습니다. (${fileName})`);
               closeModal();
             })
@@ -808,10 +1239,22 @@
       }
 
       const meatLabel = item.meatType ? (item.meatType === '한돈' ? '친한돈' : '한우') : '';
-      const defaultProduct = item.excelProduct || [meatLabel, item.memo, item.weight].filter(Boolean).join(' ').trim();
-      const defaultAction = item.officeComment || '';
+      const defaultProduct = isOfficeItem
+        ? (item.excelProduct || item.product || '')
+        : (item.excelProduct || [meatLabel, item.memo, item.weight].filter(Boolean).join(' ').trim());
+      const defaultAction = isOfficeItem ? (item.handling || '') : (item.officeComment || '');
 
-      modal.querySelector('#retExcelMeatBadgeSlot').innerHTML = renderMeatTypeBadge(item.meatType);
+      modal.querySelector('#retExcelModalHeading').textContent = isOfficeItem
+        ? '📊 고객불만 접수대장 엑셀 · 인쇄'
+        : '📊 고객불만접수 처리대장 엑셀 · 인쇄';
+      modal.querySelector('#retExcelSheetTitlePreview').textContent = isOfficeItem
+        ? '고객불만 접수대장'
+        : '고객불만접수 처리대장';
+      modal.querySelector('#retExcelDateLabel').textContent = isOfficeItem ? '접수일' : '반품일';
+      modal.querySelector('#retExcelReasonLabel').textContent = isOfficeItem ? '사유 및 제품상태' : '원인 및 제품상태';
+      modal.querySelector('#retExcelChannelRow').classList.toggle('hidden', !isOfficeItem);
+      if (typeof modal._syncExcelToggleButtons === 'function') modal._syncExcelToggleButtons();
+
       modal.querySelector('#retExcelReturnDate').value = formatFullDateDot(item.dateKey);
       modal.querySelector('#retExcelProdDate').value = item.excelProdDate || '';
       modal.querySelector('#retExcelProduct').value = defaultProduct;
@@ -1172,7 +1615,7 @@
     lines.push(`제품:${it.product || ''}`);
     lines.push(`사유:${it.reason || ''}`);
     if (it.pickupDate) lines.push(`회수일자:${it.pickupDate}`);
-    if (it.handling) lines.push(`처리방법:${it.handling}`);
+    if (it.handling) lines.push(`조치내용:${it.handling}`);
     return lines.join('\n');
   }
 
@@ -2037,7 +2480,7 @@
             <input id="retReasonInput" type="text" value="${esc(retState.reason)}" placeholder="예: 이자, 근출, 파손" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-slate-500 mb-1">처리방법</label>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">조치내용</label>
             <input id="retHandlingInput" type="text" value="${esc(retState.handling)}" placeholder="예: 쿠폰 224g 발행완료, 반품회수" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#B30E2A] outline-none text-xs font-bold" />
           </div>
         </div>
@@ -2083,7 +2526,7 @@
 
             <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
               <button type="button" data-ret-print-off="${esc(it.id)}" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-[11px] font-extrabold cursor-pointer transition">인쇄</button>
-              <button type="button" data-ret-copy-off="${esc(it.id)}" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">복사</button>
+              <button type="button" data-ret-excel-off="${esc(it.id)}" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">엑셀</button>
               ${canEdit ? `<button type="button" data-ret-edit-off="${esc(it.id)}" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition">수정</button>` : ''}
               ${canEdit ? (!it.done
                 ? `<button type="button" data-ret-done-off="${esc(it.id)}" class="ms-primary-btn px-3 py-1.5 rounded-xl text-white text-[11px] font-extrabold cursor-pointer transition">처리완료</button>`
@@ -2094,24 +2537,24 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 pt-2.5 border-t border-slate-100 text-xs sm:text-[13px]">
             <div class="flex items-baseline gap-2">
-              <span class="text-slate-400 font-semibold shrink-0 w-12">제품</span>
+              <span class="text-slate-400 font-semibold shrink-0 w-14">제품</span>
               <span class="text-slate-800 font-semibold break-words">${esc(it.product || '-')}</span>
             </div>
             ${it.reason ? `
               <div class="flex items-baseline gap-2">
-                <span class="text-slate-400 font-semibold shrink-0 w-12">사유</span>
+                <span class="text-slate-400 font-semibold shrink-0 w-14">사유</span>
                 <span class="text-slate-800 font-semibold break-words">${esc(it.reason)}</span>
               </div>
             ` : ''}
             ${it.pickupDate ? `
               <div class="flex items-baseline gap-2">
-                <span class="text-slate-400 font-semibold shrink-0 w-12">회수일</span>
+                <span class="text-slate-400 font-semibold shrink-0 w-14">회수일</span>
                 <span class="text-slate-700 font-semibold tabular-nums">${esc(it.pickupDate)}</span>
               </div>
             ` : ''}
             ${it.handling ? `
               <div class="flex items-baseline gap-2 sm:col-span-2">
-                <span class="text-slate-400 font-semibold shrink-0 w-12">처리</span>
+                <span class="text-slate-400 font-semibold shrink-0 w-14">조치내용</span>
                 <span class="text-[#B30E2A] font-bold break-words">${esc(it.handling)}</span>
               </div>
             ` : ''}
@@ -2578,6 +3021,13 @@
         return;
       }
 
+      const excelOffBtn = e.target.closest('[data-ret-excel-off]');
+      if (excelOffBtn) {
+        const found = retState.officeItems.find(function (x) { return x.id === excelOffBtn.dataset.retExcelOff; });
+        if (found) openExcelExportModal(found);
+        return;
+      }
+
       const excelFldBtn = e.target.closest('[data-ret-excel-field]');
       if (excelFldBtn) {
         const found = retState.fieldItems.find(function (x) { return x.id === excelFldBtn.dataset.retExcelField; });
@@ -2766,13 +3216,6 @@
             openFieldEdit([], []);
           }
         }
-        return;
-      }
-
-      const copyBtn = e.target.closest('[data-ret-copy-off]');
-      if (copyBtn) {
-        const found = retState.officeItems.find(function (x) { return x.id === copyBtn.dataset.retCopyOff; });
-        if (found) copyText(formatOfficeItemCopy(found), '반품 양식이 복사되었습니다.');
         return;
       }
 
