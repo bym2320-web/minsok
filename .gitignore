@@ -3,5 +3,8 @@ _backup_*/
 .shop_sync_last.log
 .backup_daily_last.log
 .chilled_excel_path.txt
+.minsok_internal_key
+.env
+.env.*
 *.xlsx
 ~$*
