@@ -9,7 +9,7 @@
   ];
 
   const HANWOO_BYPRODUCT_BOX_ITEMS = [
-    '우지방', '4각머리(두)', '우설X머리', '택배머리', '골발머리', '알꼬리', '골발우설X'
+    '우지방', '4각머리(두)', '우설X머리', '택배머리', '골발머리', '알꼬리', '골발우설X', '한우우설(냉동)'
   ];
 
   const HANWOO_MEAT_ITEMS = [
@@ -363,7 +363,8 @@
     const boxSingleMap = {
       '우지방': ['우지방(두태지방)', '우지방'],
       '골발머리': ['한우머리 골발(머리뼈 없음)1두분', '한우머리 골발'],
-      '알꼬리': ['알꼬리(등급무관)', '알꼬리']
+      '알꼬리': ['알꼬리(등급무관)', '알꼬리'],
+      '한우우설(냉동)': ['한우우설(냉동)', '한우우설']
     };
     Object.keys(boxSingleMap).forEach(function (name) {
       const webItem = findWebItem(webList, boxSingleMap[name]);
