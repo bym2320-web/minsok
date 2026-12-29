@@ -1058,30 +1058,43 @@
       });
   }
 
-  function renderFrozenShopCellHtml(cmp, hasStock) {
+  function renderFrozenShopCellHtml(cmp, hasStock, compact) {
     if (!cmp) {
       return '<span class="text-slate-300">-</span>';
     }
     const numCls = cmp.needUpload
       ? 'font-extrabold text-[#B30E2A]'
       : (hasStock ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-500');
+    const subLabel = compact ? `${cmp.threshold} 미만` : `기준 ${cmp.threshold} 미만`;
     return `
       <span class="${numCls}">${formatStockNum(cmp.webQty)}</span>
-      <span class="block text-[10px] text-slate-400 font-medium">기준 ${cmp.threshold} 미만</span>
+      <span class="block text-[10px] text-slate-400 font-medium">${subLabel}</span>
     `;
   }
 
-  function renderFrozenStatusBadgeHtml(cmp, hasStock) {
+  function renderFrozenStatusBadgeHtml(cmp, hasStock, compact) {
+    const padCls = compact ? 'px-1.5 py-1 text-[10.5px]' : 'px-2.5 py-1 text-[11px]';
     if (cmp && cmp.needUpload) {
-      return '<span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-[#B30E2A] text-white shadow-xs">보충 필요</span>';
+      return `<span class="inline-flex items-center justify-center ${padCls} rounded-lg font-extrabold bg-[#B30E2A] text-white shadow-xs">보충 필요</span>`;
     }
     if (hasStock) {
       if (!cmp) {
-        return '<span class="text-[11px] font-semibold text-slate-400">보유 중</span>';
+        return '<span class="text-[10.5px] font-semibold text-slate-400">보유 중</span>';
       }
-      return '<span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-emerald-600 text-white shadow-xs">충분</span>';
+      return `<span class="inline-flex items-center justify-center ${padCls} rounded-lg font-extrabold bg-emerald-600 text-white shadow-xs">충분</span>`;
     }
-    return '<span class="text-[11px] text-slate-400">재고 없음</span>';
+    return '<span class="text-[10.5px] text-slate-400">재고 없음</span>';
+  }
+
+  // 냉동한돈 품목명이 절대 잘리지 않도록 긴 괄호 설명은 바로 아래 줄에 작게 표시
+  function renderHandonItemNameHtml(name, isShort) {
+    const raw = String(name || '').trim();
+    const m = raw.match(/^(.+?)\s*(\([^()]{3,}\))$/);
+    if (m) {
+      const subCls = isShort ? 'text-rose-500/80' : 'text-slate-400';
+      return `<span class="block leading-snug break-keep">${esc(m[1])}</span><span class="block text-[10.5px] font-medium ${subCls} leading-tight mt-0.5 break-all">${esc(m[2])}</span>`;
+    }
+    return `<span class="block leading-snug break-keep">${esc(raw)}</span>`;
   }
 
   function renderHanwooHtml(editable, hwComp) {
@@ -1623,11 +1636,11 @@
 
         return `
           <tr class="${rowBg} transition">
-            <td class="py-2.5 pl-3 pr-1 text-xs sm:text-sm ${nameCls} truncate" title="${esc(it.name)}${cmp ? ' / 쇼핑몰: ' + esc(cmp.webName) : ''}">
-              <div class="flex items-center gap-1 min-w-0">
-                ${rec ? '<span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" title="오늘 변경됨"></span>' : ''}
-                <span class="truncate">${esc(it.name)}</span>
-                ${editable ? `<button type="button" data-hd-delete="${esc(it.id)}" class="shrink-0 w-4 h-4 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 text-[10px] font-bold cursor-pointer transition" title="품목 삭제">✕</button>` : ''}
+            <td class="py-2 pl-3 pr-1 text-xs sm:text-[13px] ${nameCls} whitespace-normal" title="${esc(it.name)}${cmp ? ' / 쇼핑몰: ' + esc(cmp.webName) : ''}">
+              <div class="flex items-start gap-1 min-w-0">
+                ${rec ? '<span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 mt-1.5" title="오늘 변경됨"></span>' : ''}
+                <div class="min-w-0 flex-1">${renderHandonItemNameHtml(it.name, isShort)}</div>
+                ${editable ? `<button type="button" data-hd-delete="${esc(it.id)}" class="shrink-0 w-4 h-4 mt-0.5 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 text-[10px] font-bold cursor-pointer transition" title="품목 삭제">✕</button>` : ''}
               </div>
             </td>
             <td class="py-1.5 px-1 ${editable ? '' : 'text-right'} whitespace-nowrap text-xs sm:text-sm" style="font-variant-numeric:tabular-nums;">
@@ -1639,10 +1652,10 @@
               ${prevExtHint}
             </td>
             <td class="py-2 px-1 text-right whitespace-nowrap leading-tight text-xs sm:text-sm" style="font-variant-numeric:tabular-nums;">
-              ${renderFrozenShopCellHtml(cmp, hasStock)}
+              ${renderFrozenShopCellHtml(cmp, hasStock, true)}
             </td>
             <td class="py-2 pl-1 pr-2.5 text-center whitespace-nowrap">
-              ${renderFrozenStatusBadgeHtml(cmp, hasStock)}
+              ${renderFrozenStatusBadgeHtml(cmp, hasStock, true)}
             </td>
           </tr>
         `;
@@ -1664,10 +1677,10 @@
               <thead>
                 <tr class="border-b border-slate-200 bg-slate-50 text-[11px] sm:text-xs text-slate-500">
                   <th class="py-2 pl-3 pr-1 font-bold">품목</th>
-                  <th class="py-2 px-1 font-bold ${editable ? 'text-center' : 'text-right'} w-[58px] sm:w-[66px]">회사</th>
-                  <th class="py-2 px-1 font-bold ${editable ? 'text-center' : 'text-right'} w-[58px] sm:w-[66px] text-sky-700">외부</th>
-                  <th class="py-2 px-1 font-bold text-right w-[66px] sm:w-[74px]">쇼핑몰</th>
-                  <th class="py-2 pl-1 pr-2.5 font-bold text-center w-[66px] sm:w-[72px]">상태</th>
+                  <th class="py-2 px-1 font-bold ${editable ? 'text-center' : 'text-right'} w-[50px] sm:w-[56px]">회사</th>
+                  <th class="py-2 px-1 font-bold ${editable ? 'text-center' : 'text-right'} w-[50px] sm:w-[56px] text-sky-700">외부</th>
+                  <th class="py-2 px-1 font-bold text-right w-[52px] sm:w-[58px]">쇼핑몰</th>
+                  <th class="py-2 pl-1 pr-2.5 font-bold text-center w-[58px] sm:w-[62px]">상태</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
