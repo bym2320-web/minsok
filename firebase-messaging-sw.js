@@ -1,8 +1,8 @@
-importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
 
 firebase.initializeApp({
-  apiKey: "AIzaSyDw1ovHdCcr3ttVwZdljoZXOpDglovF7M4",
+  apiKey: "AIzaSyDw1ovHdCcr3ttVwZdIjoZXOpDglovF7M4",
   authDomain: "minsok-d0af1.firebaseapp.com",
   databaseURL: "https://minsok-d0af1-default-rtdb.firebaseio.com",
   projectId: "minsok-d0af1",
