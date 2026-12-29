@@ -71,7 +71,7 @@
   function createDefaultHandonData() {
     return {
       items: DEFAULT_HANDON_ITEMS.map(function (name, idx) {
-        return { id: 'hd_' + (idx + 1), name: name, qty: '' };
+        return { id: 'hd_' + (idx + 1), name: name, qty: '', extQty: '' };
       }),
       dailyChanges: {},
       updatedAt: null,
@@ -114,7 +114,7 @@
   const invState = {
     subTab: 'chilled', // 'chilled' | 'hanwoo' | 'handon'
     hanwooFilter: 'all', // 'all' | 'hasStock' | 'shortage'
-    handonFilter: 'all', // 'all' | 'changed' | 'hasStock' | 'shortage'
+    handonFilter: 'all', // 'all' | 'changed' | 'hasStock' | 'extStock' | 'shortage'
     chilledFilter: 'all', // 'all' | 'hasStock' | 'shortage'
     hanwoo: createDefaultHanwooData(),
     handon: createDefaultHandonData(),
@@ -182,11 +182,22 @@
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }
 
+  function getHandonExtQty(it) {
+    return parseStockQty(it && it.extQty);
+  }
+
+  function getHandonTotalQty(it) {
+    return parseStockQty(it && it.qty) + getHandonExtQty(it);
+  }
+
   function syncHandonSavedQtyMap(items) {
     const map = {};
     (items || []).forEach(function (it) {
       if (it && it.id) {
-        map[it.id] = it.qty != null ? String(it.qty) : '';
+        map[it.id] = {
+          qty: it.qty != null ? String(it.qty) : '',
+          extQty: it.extQty != null ? String(it.extQty) : ''
+        };
       }
     });
     invState.handonSavedQtyMap = map;
@@ -431,18 +442,22 @@
     const byId = {};
     const alerts = [];
 
-    // 삼겹살(냉동/진공) 3종 합산 그룹 계산 (기준: 55개 미만)
+    // 삼겹살(냉동/진공) 3종 합산 그룹 계산 (회사 + 외부 합산, 기준: 55개 미만)
     const samgyeopWeb = findWebItem(webList, ['삼겹살(냉동/진공)']);
     const samgyeopItems = items.filter(function (it) { return isHandonSamgyeopGroupItem(it.name); });
     if (samgyeopWeb && samgyeopItems.length > 0) {
       const sumQ = samgyeopItems.reduce(function (acc, it) {
-        return acc + parseStockQty(it.qty);
+        return acc + getHandonTotalQty(it);
+      }, 0);
+      const extSumQ = samgyeopItems.reduce(function (acc, it) {
+        return acc + getHandonExtQty(it);
       }, 0);
       const threshold = HANDON_SAMGYEOP_THRESHOLD;
       const needUpload = sumQ > 0 && samgyeopWeb.qty < threshold;
       const groupNames = samgyeopItems.map(function (it) { return it.name; }).join(' + ');
       const info = {
         appQty: sumQ,
+        extQty: extSumQ,
         webQty: samgyeopWeb.qty,
         webName: samgyeopWeb.name,
         threshold: threshold,
@@ -456,6 +471,7 @@
         alerts.push({
           label: samgyeopItems.length > 1 ? `삼겹살 합계 (${groupNames})` : samgyeopItems[0].name,
           appQty: sumQ,
+          extQty: extSumQ,
           webName: samgyeopWeb.name,
           webQty: samgyeopWeb.qty,
           threshold: threshold
@@ -463,18 +479,22 @@
       }
     }
 
-    // 뼈삼겹(냉동/미박/박피) 합산 그룹 계산: 박피 갈비삼겹(냉동) + 미박 갈비삼겹(냉동) (기준: 15개 미만)
+    // 뼈삼겹(냉동/미박/박피) 합산 그룹 계산: 박피 갈비삼겹(냉동) + 미박 갈비삼겹(냉동) (회사 + 외부 합산, 기준: 15개 미만)
     const boneSamgyeopWeb = findWebItem(webList, ['뼈삼겹(냉동/미박/박피)', '뼈삼겹']);
     const boneSamgyeopItems = items.filter(function (it) { return !byId[it.id] && isHandonBoneSamgyeopGroupItem(it.name); });
     if (boneSamgyeopWeb && boneSamgyeopItems.length > 0) {
       const sumQ = boneSamgyeopItems.reduce(function (acc, it) {
-        return acc + parseStockQty(it.qty);
+        return acc + getHandonTotalQty(it);
+      }, 0);
+      const extSumQ = boneSamgyeopItems.reduce(function (acc, it) {
+        return acc + getHandonExtQty(it);
       }, 0);
       const threshold = DEFAULT_LOW_STOCK_THRESHOLD;
       const needUpload = sumQ > 0 && boneSamgyeopWeb.qty < threshold;
       const groupNames = boneSamgyeopItems.map(function (it) { return it.name; }).join(' + ');
       const info = {
         appQty: sumQ,
+        extQty: extSumQ,
         webQty: boneSamgyeopWeb.qty,
         webName: boneSamgyeopWeb.name,
         threshold: threshold,
@@ -488,6 +508,7 @@
         alerts.push({
           label: boneSamgyeopItems.length > 1 ? `뼈삼겹 합계 (${groupNames})` : boneSamgyeopItems[0].name,
           appQty: sumQ,
+          extQty: extSumQ,
           webName: boneSamgyeopWeb.name,
           webQty: boneSamgyeopWeb.qty,
           threshold: threshold
@@ -495,16 +516,18 @@
       }
     }
 
-    // 나머지 한돈 품목 1:1 매칭 (기준: 15개 미만)
+    // 나머지 한돈 품목 1:1 매칭 (회사 + 외부 합산, 기준: 15개 미만)
     items.forEach(function (it) {
       if (byId[it.id]) return;
       const webItem = findWebItem(webList, [it.name]);
       if (!webItem) return;
-      const appQty = parseStockQty(it.qty);
+      const appQty = getHandonTotalQty(it);
+      const extQty = getHandonExtQty(it);
       const threshold = DEFAULT_LOW_STOCK_THRESHOLD;
       const needUpload = appQty > 0 && webItem.qty < threshold;
       byId[it.id] = {
         appQty: appQty,
+        extQty: extQty,
         webQty: webItem.qty,
         webName: webItem.name,
         threshold: threshold,
@@ -515,6 +538,7 @@
         alerts.push({
           label: it.name,
           appQty: appQty,
+          extQty: extQty,
           webName: webItem.name,
           webQty: webItem.qty,
           threshold: threshold
@@ -719,7 +743,8 @@
     } else if (stock) {
       if (count > 0) {
         const chips = alerts.map(function (a) {
-          return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-red-300 text-red-700 text-[11px] font-extrabold shadow-2xs"><span>${esc(a.label)}</span><span class="text-slate-500 font-bold">(재고 ${formatStockNum(a.appQty)} · 쇼핑몰 ${formatStockNum(a.webQty)})</span></span>`;
+          const extPart = a.extQty > 0 ? ` · 외부 ${formatStockNum(a.extQty)}` : '';
+          return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-red-300 text-red-700 text-[11px] font-extrabold shadow-2xs"><span>${esc(a.label)}</span><span class="text-slate-500 font-bold">(재고 ${formatStockNum(a.appQty)}${extPart} · 쇼핑몰 ${formatStockNum(a.webQty)})</span></span>`;
         }).join('');
         const titleSuffix = kindLabel === '냉동한돈' ? '' : ` (${count}건)`;
         bodyHtml = `
@@ -845,13 +870,18 @@
       Object.keys(remote.dailyChanges).forEach(function (id) {
         const rec = remote.dailyChanges[id];
         if (rec && typeof rec === 'object' && rec.dateKey) {
-          dailyChanges[id] = {
+          const entry = {
             prevQty: rec.prevQty != null ? String(rec.prevQty) : '',
             newQty: rec.newQty != null ? String(rec.newQty) : '',
             dateKey: String(rec.dateKey),
             changedAt: Number(rec.changedAt || 0),
             changedBy: rec.changedBy ? String(rec.changedBy) : ''
           };
+          if (rec.prevExtQty != null || rec.newExtQty != null) {
+            entry.prevExtQty = rec.prevExtQty != null ? String(rec.prevExtQty) : '';
+            entry.newExtQty = rec.newExtQty != null ? String(rec.newExtQty) : '';
+          }
+          dailyChanges[id] = entry;
         }
       });
     }
@@ -860,7 +890,8 @@
         return {
           id: it.id || ('hd_' + Date.now() + '_' + idx),
           name: String(it.name || ''),
-          qty: it.qty != null ? String(it.qty) : ''
+          qty: it.qty != null ? String(it.qty) : '',
+          extQty: it.extQty != null ? String(it.extQty) : ''
         };
       }),
       dailyChanges: dailyChanges,
@@ -980,15 +1011,20 @@
       }
     });
 
-    // 직전 저장 개수와 달라진 품목 기록 (직전 개수 기준)
+    // 직전 저장 개수와 달라진 품목 기록 (회사 재고 · 외부창고 재고 모두 추적)
     (invState.handon.items || []).forEach(function (it) {
       if (!it || !it.id) return;
-      const before = String(prevMap[it.id] != null ? prevMap[it.id] : '').trim();
+      const savedEntry = prevMap[it.id] || { qty: '', extQty: '' };
+      const before = String(savedEntry.qty != null ? savedEntry.qty : '').trim();
       const after = String(it.qty != null ? it.qty : '').trim();
-      if (before !== after) {
+      const beforeExt = String(savedEntry.extQty != null ? savedEntry.extQty : '').trim();
+      const afterExt = String(it.extQty != null ? it.extQty : '').trim();
+      if (before !== after || beforeExt !== afterExt) {
         nextDailyChanges[it.id] = {
           prevQty: before,
           newQty: after,
+          prevExtQty: beforeExt,
+          newExtQty: afterExt,
           dateKey: todayKey,
           changedAt: now,
           changedBy: user.name
@@ -1322,14 +1358,17 @@
       ? items.find(function (x) { return x.id === invState.handonMoveSourceId; })
       : null;
 
-    const hasStockCount = items.filter(function (it) { return parseStockQty(it.qty) > 0; }).length;
+    const hasStockCount = items.filter(function (it) { return getHandonTotalQty(it) > 0; }).length;
+    const extStockCount = items.filter(function (it) { return getHandonExtQty(it) > 0; }).length;
     const activeChanges = getActiveHandonDailyChanges();
     const changedItems = items.filter(function (it) { return !!activeChanges[it.id]; });
     const filteredItems = items.filter(function (it) {
       const cmp = byId[it.id];
-      const hasStock = parseStockQty(it.qty) > 0;
+      const hasStock = getHandonTotalQty(it) > 0;
+      const hasExt = getHandonExtQty(it) > 0;
       if (filter === 'changed') return !!activeChanges[it.id];
       if (filter === 'hasStock') return hasStock;
+      if (filter === 'extStock') return hasExt;
       if (filter === 'shortage') return !!(cmp && cmp.needUpload);
       return true;
     });
@@ -1341,6 +1380,14 @@
         }
         return changedItems.length > 0
           ? 'px-3 py-2 rounded-xl text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 cursor-pointer transition'
+          : 'px-3 py-2 rounded-xl text-xs font-extrabold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 cursor-pointer transition';
+      }
+      if (key === 'extStock') {
+        if (filter === 'extStock') {
+          return 'px-3 py-2 rounded-xl text-xs font-extrabold bg-sky-600 text-white shadow-xs cursor-pointer transition';
+        }
+        return extStockCount > 0
+          ? 'px-3 py-2 rounded-xl text-xs font-extrabold bg-sky-50 text-sky-800 border border-sky-300 hover:bg-sky-100 cursor-pointer transition'
           : 'px-3 py-2 rounded-xl text-xs font-extrabold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 cursor-pointer transition';
       }
       return filter === key
@@ -1368,22 +1415,46 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             ${changedItems.map(function (it) {
               const rec = activeChanges[it.id];
+              const qtyChanged = rec.prevQty !== rec.newQty;
+              const extChanged = rec.prevExtQty !== undefined && rec.prevExtQty !== rec.newExtQty;
               const prevLabel = rec.prevQty !== '' ? rec.prevQty : '0';
               const newLabel = rec.newQty !== '' ? rec.newQty : '0';
+              const prevExtLabel = rec.prevExtQty ? rec.prevExtQty : '0';
+              const newExtLabel = rec.newExtQty ? rec.newExtQty : '0';
               const metaParts = [];
               if (rec.changedAt) metaParts.push(formatHourMin(rec.changedAt));
               if (rec.changedBy) metaParts.push(rec.changedBy);
+              const diffRows = [];
+              if (qtyChanged || !extChanged) {
+                diffRows.push(`
+                  <div class="flex items-center justify-end gap-1.5" style="font-variant-numeric:tabular-nums;">
+                    ${extChanged ? '<span class="px-1 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-600">회사</span>' : ''}
+                    <span class="text-[11px] font-semibold text-slate-400 line-through">${esc(prevLabel)}</span>
+                    <span class="text-[11px] text-slate-400">→</span>
+                    <span class="text-xs sm:text-sm font-extrabold text-slate-900">${esc(newLabel)}</span>
+                    ${formatHandonDiffBadge(rec.prevQty, rec.newQty, false)}
+                  </div>
+                `);
+              }
+              if (extChanged) {
+                diffRows.push(`
+                  <div class="flex items-center justify-end gap-1.5" style="font-variant-numeric:tabular-nums;">
+                    <span class="px-1 py-0.5 rounded bg-sky-100 text-[10px] font-extrabold text-sky-700">외부</span>
+                    <span class="text-[11px] font-semibold text-slate-400 line-through">${esc(prevExtLabel)}</span>
+                    <span class="text-[11px] text-slate-400">→</span>
+                    <span class="text-xs sm:text-sm font-extrabold text-sky-900">${esc(newExtLabel)}</span>
+                    ${formatHandonDiffBadge(rec.prevExtQty, rec.newExtQty, false)}
+                  </div>
+                `);
+              }
               return `
                 <div class="rounded-xl border border-amber-200/80 bg-white px-3 py-2 flex items-center justify-between gap-2 shadow-2xs">
                   <div class="min-w-0">
                     <p class="text-xs font-extrabold text-slate-900 truncate" title="${esc(it.name)}">${esc(it.name)}</p>
                     ${metaParts.length > 0 ? `<p class="text-[10.5px] font-medium text-slate-400 mt-0.5">${esc(metaParts.join(' · '))}</p>` : ''}
                   </div>
-                  <div class="flex items-center gap-1.5 shrink-0" style="font-variant-numeric:tabular-nums;">
-                    <span class="text-[11px] font-semibold text-slate-400 line-through">${esc(prevLabel)}</span>
-                    <span class="text-[11px] text-slate-400">→</span>
-                    <span class="text-xs sm:text-sm font-extrabold text-slate-900">${esc(newLabel)}</span>
-                    ${formatHandonDiffBadge(rec.prevQty, rec.newQty, false)}
+                  <div class="flex flex-col items-end gap-1 shrink-0">
+                    ${diffRows.join('')}
                   </div>
                 </div>
               `;
@@ -1432,6 +1503,7 @@
                 <span class="inline-flex items-center justify-center w-5 h-5 rounded-md ${isSelectedSource ? 'bg-[#B30E2A] text-white' : 'bg-slate-100 text-slate-600'} text-[10px] font-extrabold shrink-0">${globalIdx + 1}</span>
                 <span class="text-xs sm:text-sm font-bold ${isSelectedSource ? 'text-[#B30E2A]' : 'text-slate-900'} truncate" title="${esc(it.name)}">${esc(it.name)}</span>
                 ${it.qty ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-500 shrink-0">${esc(it.qty)}</span>` : ''}
+                ${getHandonExtQty(it) > 0 ? `<span class="px-1.5 py-0.5 rounded bg-sky-100 text-[10px] font-bold text-sky-700 shrink-0">외부 ${esc(it.extQty)}</span>` : ''}
               </div>
             </td>
             <td class="py-2 pl-1 pr-3 text-right whitespace-nowrap">
@@ -1508,42 +1580,68 @@
       const renderHandonRow = function (it) {
         const cmp = byId[it.id];
         const rec = activeChanges[it.id];
-        const hasStock = parseStockQty(it.qty) > 0;
+        const hasCompany = parseStockQty(it.qty) > 0;
+        const hasExt = getHandonExtQty(it) > 0;
+        const hasStock = hasCompany || hasExt;
+        const qtyChanged = !!(rec && rec.prevQty !== rec.newQty);
+        const extChanged = !!(rec && rec.prevExtQty !== undefined && rec.prevExtQty !== rec.newExtQty);
         const isShort = !!(cmp && cmp.needUpload);
         const rowBg = isShort
           ? 'bg-rose-50/70'
           : (rec ? 'bg-amber-50/60 hover:bg-amber-50' : 'bg-white hover:bg-slate-50');
         const nameCls = isShort ? 'font-extrabold text-[#B30E2A]' : (hasStock ? 'font-bold text-slate-900' : 'font-medium text-slate-500');
-        const inputBorderCls = rec ? 'border-amber-400' : 'border-slate-200';
+        const inputBorderCls = qtyChanged ? 'border-amber-400' : 'border-slate-200';
+        const extInputCls = extChanged
+          ? 'border-amber-400 bg-white text-slate-900'
+          : (hasExt ? 'border-sky-300 bg-sky-50/60 text-sky-900' : 'border-slate-200 bg-white text-slate-900');
+
         const stockCell = editable
-          ? `<input type="text" data-hd-qty="${esc(it.id)}" value="${esc(it.qty)}" placeholder="-" class="w-full px-1.5 py-1.5 rounded-lg border ${inputBorderCls} bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-center text-xs sm:text-sm font-extrabold text-slate-900" />`
-          : (hasStock
+          ? `<input type="text" inputmode="decimal" data-hd-qty="${esc(it.id)}" value="${esc(it.qty)}" placeholder="-" class="w-full px-1 py-1.5 rounded-lg border ${inputBorderCls} bg-white focus:border-[#B30E2A] focus:ring-2 focus:ring-[#B30E2A]/15 outline-none text-center text-xs sm:text-sm font-extrabold text-slate-900" />`
+          : (hasCompany
               ? `<span class="font-extrabold text-slate-900">${esc(it.qty)}</span>`
               : `<span class="text-slate-300">${esc(it.qty || '-')}</span>`);
-        const prevQtyHint = rec
-          ? `<div class="mt-0.5 flex items-center ${editable ? 'justify-center' : 'justify-end'} gap-1 text-[10px] leading-tight">
-               <span class="text-slate-400 font-semibold">전 ${esc(rec.prevQty !== '' ? rec.prevQty : '0')}</span>
+
+        const extCell = editable
+          ? `<input type="text" inputmode="decimal" data-hd-ext-qty="${esc(it.id)}" value="${esc(it.extQty || '')}" placeholder="-" class="w-full px-1 py-1.5 rounded-lg border ${extInputCls} focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 outline-none text-center text-xs sm:text-sm font-extrabold" />`
+          : (hasExt
+              ? `<span class="font-extrabold text-sky-700">${esc(it.extQty)}</span>`
+              : `<span class="text-slate-300">-</span>`);
+
+        const prevQtyHint = qtyChanged
+          ? `<div class="mt-0.5 flex items-center ${editable ? 'justify-center' : 'justify-end'} gap-0.5 text-[10px] leading-tight">
+               <span class="text-slate-400 font-semibold">${esc(rec.prevQty !== '' ? rec.prevQty : '0')}</span>
                ${formatHandonDiffBadge(rec.prevQty, rec.newQty, true)}
+             </div>`
+          : '';
+
+        const prevExtHint = extChanged
+          ? `<div class="mt-0.5 flex items-center ${editable ? 'justify-center' : 'justify-end'} gap-0.5 text-[10px] leading-tight">
+               <span class="text-slate-400 font-semibold">${esc(rec.prevExtQty !== '' ? rec.prevExtQty : '0')}</span>
+               ${formatHandonDiffBadge(rec.prevExtQty, rec.newExtQty, true)}
              </div>`
           : '';
 
         return `
           <tr class="${rowBg} transition">
-            <td class="py-2.5 pl-3.5 pr-1.5 text-xs sm:text-sm ${nameCls} truncate" title="${esc(it.name)}${cmp ? ' / 쇼핑몰: ' + esc(cmp.webName) : ''}">
+            <td class="py-2.5 pl-3 pr-1 text-xs sm:text-sm ${nameCls} truncate" title="${esc(it.name)}${cmp ? ' / 쇼핑몰: ' + esc(cmp.webName) : ''}">
               <div class="flex items-center gap-1 min-w-0">
                 ${rec ? '<span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" title="오늘 변경됨"></span>' : ''}
                 <span class="truncate">${esc(it.name)}</span>
-                ${editable ? `<button type="button" data-hd-delete="${esc(it.id)}" class="shrink-0 w-5 h-5 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 text-[10px] font-bold cursor-pointer transition" title="품목 삭제">✕</button>` : ''}
+                ${editable ? `<button type="button" data-hd-delete="${esc(it.id)}" class="shrink-0 w-4 h-4 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 text-[10px] font-bold cursor-pointer transition" title="품목 삭제">✕</button>` : ''}
               </div>
             </td>
-            <td class="py-1.5 px-1.5 ${editable ? '' : 'text-right'} whitespace-nowrap text-xs sm:text-sm" style="font-variant-numeric:tabular-nums;">
+            <td class="py-1.5 px-1 ${editable ? '' : 'text-right'} whitespace-nowrap text-xs sm:text-sm" style="font-variant-numeric:tabular-nums;">
               ${stockCell}
               ${prevQtyHint}
             </td>
-            <td class="py-2 px-1.5 text-right whitespace-nowrap leading-tight text-xs sm:text-sm" style="font-variant-numeric:tabular-nums;">
+            <td class="py-1.5 px-1 ${editable ? '' : 'text-right'} whitespace-nowrap text-xs sm:text-sm" style="font-variant-numeric:tabular-nums;">
+              ${extCell}
+              ${prevExtHint}
+            </td>
+            <td class="py-2 px-1 text-right whitespace-nowrap leading-tight text-xs sm:text-sm" style="font-variant-numeric:tabular-nums;">
               ${renderFrozenShopCellHtml(cmp, hasStock)}
             </td>
-            <td class="py-2 pl-1 pr-3 text-center whitespace-nowrap">
+            <td class="py-2 pl-1 pr-2.5 text-center whitespace-nowrap">
               ${renderFrozenStatusBadgeHtml(cmp, hasStock)}
             </td>
           </tr>
@@ -1565,10 +1663,11 @@
             <table class="w-full text-left border-collapse table-fixed">
               <thead>
                 <tr class="border-b border-slate-200 bg-slate-50 text-[11px] sm:text-xs text-slate-500">
-                  <th class="py-2 pl-3.5 pr-1.5 font-bold">품목</th>
-                  <th class="py-2 px-1.5 font-bold ${editable ? 'text-center' : 'text-right'} w-[78px] sm:w-[88px]">보유 재고</th>
-                  <th class="py-2 px-1.5 font-bold text-right w-[74px] sm:w-[82px]">쇼핑몰</th>
-                  <th class="py-2 pl-1 pr-3 font-bold text-center w-[70px] sm:w-[76px]">상태</th>
+                  <th class="py-2 pl-3 pr-1 font-bold">품목</th>
+                  <th class="py-2 px-1 font-bold ${editable ? 'text-center' : 'text-right'} w-[58px] sm:w-[66px]">회사</th>
+                  <th class="py-2 px-1 font-bold ${editable ? 'text-center' : 'text-right'} w-[58px] sm:w-[66px] text-sky-700">외부</th>
+                  <th class="py-2 px-1 font-bold text-right w-[66px] sm:w-[74px]">쇼핑몰</th>
+                  <th class="py-2 pl-1 pr-2.5 font-bold text-center w-[66px] sm:w-[72px]">상태</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
@@ -1642,8 +1741,10 @@
             <button type="button" data-hd-filter="all" class="${fBtnCls('all')}">전체 품목 (${items.length})</button>
             <button type="button" data-hd-filter="changed" class="${fBtnCls('changed')}">수정 품목 (${changedItems.length})</button>
             <button type="button" data-hd-filter="hasStock" class="${fBtnCls('hasStock')}">재고 품목 (${hasStockCount})</button>
+            <button type="button" data-hd-filter="extStock" class="${fBtnCls('extStock')}">외부창고 (${extStockCount})</button>
             <button type="button" data-hd-filter="shortage" class="${fBtnCls('shortage')}">보충 필요 품목 (${alerts.length})</button>
           </div>
+          <span class="text-[11px] font-medium text-slate-400">* 회사+외부 합산 재고 기준 쇼핑몰 부족 시 보충 표시</span>
         </div>
       ` : ''}
 
@@ -2048,7 +2149,8 @@
         invState.handon.items.push({
           id: 'hd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
           name: name,
-          qty: ''
+          qty: '',
+          extQty: ''
         });
         invState.handonDirty = true;
         render();
@@ -2109,12 +2211,29 @@
         return;
       }
 
-      // 한돈 수량 변경
+      // 한돈 회사 수량 변경
       if (target.dataset.hdQty) {
         const id = target.dataset.hdQty;
         const found = invState.handon.items.find(function (x) { return x.id === id; });
         if (found) {
           found.qty = target.value;
+          if (!invState.handonDirty) {
+            invState.handonDirty = true;
+          }
+        }
+        return;
+      }
+
+      // 한돈 외부창고 수량 변경 (숫자만 허용)
+      if (target.dataset.hdExtQty) {
+        const id = target.dataset.hdExtQty;
+        const cleaned = String(target.value || '').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+        if (cleaned !== target.value) {
+          target.value = cleaned;
+        }
+        const found = invState.handon.items.find(function (x) { return x.id === id; });
+        if (found) {
+          found.extQty = cleaned;
           if (!invState.handonDirty) {
             invState.handonDirty = true;
           }
