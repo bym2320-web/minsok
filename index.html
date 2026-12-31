@@ -2347,7 +2347,7 @@
         leaveFilter: 'date', // 'date' | 'month' | 'mine'
         leaveFormOpen: false,
         editingLeaveId: null,
-        leaveSummaryYear: nowDate.getFullYear(),
+        leaveSummaryYear: Math.max(nowDate.getFullYear(), 2027),
         leaveShowTeamStats: false,
         leaveEditingQuota: false,
         leaveCalYear: nowDate.getFullYear(),
@@ -6241,14 +6241,12 @@
         subEl.textContent = notes.length > 0 ? notes.join(' · ') : '평일·토요일 정상 근무일 기준 적용';
       }
 
-      // 개인별 총 연차 입력 및 남은 연차 계산 기능: 2027년 1월 1일 00:00부터 자동 활성화
+      // 개인별 총 연차 입력 및 남은 연차 계산 기능: 2027년 연차부터 활성화
       const LEAVE_QUOTA_START_YEAR = 2027;
 
       function isLeaveQuotaFeatureActive(targetYear) {
-        const nowYear = new Date().getFullYear();
-        if (nowYear < LEAVE_QUOTA_START_YEAR) return false;
-        if (typeof targetYear === 'number' && targetYear < LEAVE_QUOTA_START_YEAR) return false;
-        return true;
+        const y = typeof targetYear === 'number' ? targetYear : new Date().getFullYear();
+        return y >= LEAVE_QUOTA_START_YEAR;
       }
 
       function getUserAnnualLeaveQuota(userObj, year) {
@@ -6265,10 +6263,11 @@
       function renderLeaveAnnualSummary(me) {
         if (!me) return;
         const curYear = new Date().getFullYear();
+        const defaultYear = Math.max(curYear, LEAVE_QUOTA_START_YEAR);
         const yearSel = document.getElementById('leaveSummaryYearSelect');
         if (yearSel) {
           const years = [curYear - 1, curYear, curYear + 1];
-          if (years.indexOf(state.leaveSummaryYear) === -1) state.leaveSummaryYear = curYear;
+          if (years.indexOf(state.leaveSummaryYear) === -1) state.leaveSummaryYear = defaultYear;
           const expectedHtml = years.map(function (y) {
             return `<option value="${y}" ${y === state.leaveSummaryYear ? 'selected' : ''}>${y}년</option>`;
           }).join('');
@@ -6278,7 +6277,7 @@
           yearSel.value = String(state.leaveSummaryYear);
         }
 
-        const targetYear = state.leaveSummaryYear || curYear;
+        const targetYear = state.leaveSummaryYear || defaultYear;
         const quotaActive = isLeaveQuotaFeatureActive(targetYear);
         if (window.MinsokHolidays && typeof window.MinsokHolidays.ensureYear === 'function') {
           window.MinsokHolidays.ensureYear(targetYear);
@@ -6569,7 +6568,7 @@
         state.leaveFilter = 'date';
         state.leaveFormOpen = false;
         state.editingLeaveId = null;
-        state.leaveSummaryYear = new Date().getFullYear();
+        state.leaveSummaryYear = Math.max(new Date().getFullYear(), LEAVE_QUOTA_START_YEAR);
         state.leaveShowTeamStats = false;
         state.leaveEditingQuota = false;
         const startEl = document.getElementById('leaveStartDateInput');
@@ -10778,7 +10777,7 @@
   <!-- 반품관리 분리 모듈 -->
   <script src="/returns.js?v=20261222-1"></script>
   <!-- 업데이트 소식 안내 모듈 -->
-  <script src="/updates.js?v=20261229-1"></script>
+  <script src="/updates.js?v=20261231-1"></script>
   <!-- 대한민국 공휴일 자동 연동 모듈 -->
   <script src="/holidays.js?v=20261222-1"></script>
 </body>
